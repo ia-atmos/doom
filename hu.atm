@@ -17,7 +17,7 @@
 ;;      :hu.key         a key goes down, in a level (HU_Responder); it is
 ;;                      in `hu_ev`, and a task that takes it sets `hu_eat`
 
-```:prelude
+```:prelude.c
 #include "doomdef.h"
 #include "doomkeys.h"
 #include "doomstat.h"
@@ -30,6 +30,7 @@
 #include "hu_lib.h"
 #include "hu_stuff.h"
 #include "m_controls.h"
+#include "m_menu.h"
 #include "m_misc.h"
 #include "s_sound.h"
 #include "w_wad.h"
@@ -292,7 +293,7 @@ func hu_talk_to_self () {
         n < 32 => `:string HUSTR_TALKTOSELF4`
         else   => `:string HUSTR_TALKTOSELF5`
     }
-    `plr->message = DEH_String(A_STR_OF($text)->s);`
+    `hu_say(DEH_String(A_STR_OF($text)->s));`     ;; a copy that lasts
 }
 
 ;; Who a key starts a chat with (HU_BROADCAST for all, or a player
@@ -428,3 +429,5 @@ task Hud () {
 }
 
 spawn Hud()
+
+[H=H]

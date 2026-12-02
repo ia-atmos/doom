@@ -15,7 +15,7 @@
 ;;                  `am_ev`, and a task that takes it sets `am_eat`
 ;;      :am.tic     once per tic of a level (AM_Ticker)
 
-```:prelude
+```:prelude.c
 #include <limits.h>
 
 #include "doomdef.h"
@@ -115,6 +115,14 @@ static void am_cheat (void) {
     }
 }
 
+// A message of the player, which the screen shows later: it must last,
+// so it is kept here.
+static void am_say (const char* text) {
+    static char last[80];
+    M_StringCopy(last, text, sizeof(last));
+    players[consoleplayer].message = last;
+}
+
 static void am_mark (void) {
     static char buffer[20];
     M_snprintf(buffer, sizeof(buffer), "%s %d",
@@ -153,7 +161,7 @@ func zoom (how) {
 
 ;; A message of the player.
 func say (text) {
-    `players[consoleplayer].message = DEH_String(A_STR_OF($text)->s);`
+    `am_say(DEH_String(A_STR_OF($text)->s));`
 }
 
 ;; The keys, by the codes that the configuration binds (read when the
@@ -263,3 +271,5 @@ task Automap () {
 }
 
 spawn Automap()
+
+[]

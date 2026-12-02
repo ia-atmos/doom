@@ -9,7 +9,7 @@
 ;; In the engine, it was engine/src/doom/f_wipe.c, and half of
 ;; D_RunFrame, of d_main.c.
 
-```:prelude
+```:prelude.c
 #include "i_timer.h"
 #include "i_video.h"
 #include "m_random.h"
@@ -118,3 +118,5 @@ task Wipe () {
     await :frame
     `wipe_free();`
 }
+
+[Wipe=Wipe]

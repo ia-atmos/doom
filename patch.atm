@@ -3,7 +3,7 @@
 ;; The graphics of the WAD ("patches"), by their names. The engine
 ;; draws them into the screen (V_DrawPatch).
 
-```:prelude
+```:prelude.c
 #include "deh_main.h"
 #include "i_swap.h"
 #include "v_video.h"
@@ -65,3 +65,14 @@ func font_width (text) {
     }
     w
 }
+
+[
+    draw       = patch_draw,
+    width      = patch_width,
+    height     = patch_height,
+    left       = patch_left,
+    top        = patch_top,
+    center     = patch_center,
+    font       = font_patch,
+    font_width = font_width,
+]

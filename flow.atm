@@ -26,7 +26,7 @@
 ;;      :page.tic       a tic of a page of the title (D_PageTicker)
 ;;      :page.draw      a page must be drawn (D_PageDrawer)
 
-```:prelude
+```:prelude.c
 #include <strings.h>
 
 #include "deh_main.h"
@@ -115,6 +115,8 @@ void D_PageTicker (void) { doom_emit("page.tic");  }
 void D_PageDrawer (void) { doom_emit("page.draw"); }
 ```
 
+val patch = import "patch.atm"
+
 ;; THE TITLE
 ;;
 ;; Pages and demos, in a cycle. A step lasts until the engine asks for
@@ -132,7 +134,7 @@ task Page (name, tics) {
     }
     spawn {
         loop on :page.draw {
-            patch_draw(0, 0, page)
+            patch.draw(0, 0, page)
         }
     }
     await (tics + 1, :page.tic)
@@ -262,12 +264,14 @@ spawn {
             set start = await <:g.newgame || :g.loadgame || :g.playdemo>
         }
         ;; a new game (or the title) ends the one that runs
-        val _, next = watching <:g.newgame || :g.loadgame || :g.playdemo || :title.start> {
+        val _, then = watching <:g.newgame || :g.loadgame || :g.playdemo || :title.start> {
             await Game(start)
         }
-        set start = next
+        set start = then
         if start == "title.start" {
             set start = nil
         }
     }
 }
+
+[]

@@ -5,17 +5,23 @@
 ;; game (a level begins, an intermission, ...), a wipe takes the next
 ;; frames, and the game waits.
 
-loop on :frame {
-    `I_StartFrame();`
-    `TryRunTics(); st = a_chk_aborted(DOOM_ST);`
-    `S_UpdateSounds(players[consoleplayer].mo);`
-    if `:boolean screenvisible && !nodrawers` {
-        val wipe = `:boolean D_Display()`
-        `st = a_chk_aborted(DOOM_ST);`
-        if wipe {
-            await Wipe()
-        } else {
-            `I_FinishUpdate();`
+val wipe = import "wipe.atm"
+
+task Frames () {
+    loop on :frame {
+        `I_StartFrame();`
+        `TryRunTics(); st = a_chk_aborted(DOOM_ST);`
+        `S_UpdateSounds(players[consoleplayer].mo);`
+        if `:boolean screenvisible && !nodrawers` {
+            val changed = `:boolean D_Display()`
+            `st = a_chk_aborted(DOOM_ST);`
+            if changed {
+                await wipe.Wipe()
+            } else {
+                `I_FinishUpdate();`
+            }
         }
     }
 }
+
+[Frames=Frames]

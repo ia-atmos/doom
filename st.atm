@@ -13,7 +13,7 @@
 ;;      :st.face        once per tic of a level (ST_Ticker), to the task
 ;;                      Face only
 
-```:prelude
+```:prelude.c
 #include "doomdef.h"
 #include "doomstat.h"
 #include "d_player.h"
@@ -106,7 +106,7 @@ task Face () {
     var count   = 0
     var rampage = -1                ;; the tics of fire before the rage
 
-    func show (p, face, n) {
+    val func show (p, face, n) {
         set prio  = p
         set count = n
         `st_faceindex = a_dbl($face);`
@@ -178,3 +178,5 @@ task Face () {
 }
 
 spawn Face()
+
+[]

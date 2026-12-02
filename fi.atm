@@ -14,7 +14,7 @@
 ;;      :fi.draw        once per frame, to draw the finale
 ;;      :fi.key         a key went down, during the cast
 
-```:prelude
+```:prelude.c
 #include <string.h>
 
 #include "deh_main.h"
@@ -231,6 +231,8 @@ static void fi_cast_sprite (int st) {
 }
 ```
 
+val patch = import "patch.atm"
+
 func fi_sound (id) {
     `S_StartSound(NULL, a_dbl($id));`
 }
@@ -260,11 +262,11 @@ task FI_Text (text) {
                 set x = 10
                 set y += 11
             } else {
-                val name = font_patch(c)
+                val name = patch.font(c)
                 if name {
-                    val w = patch_width(name)
+                    val w = patch.width(name)
                     until (x + w) > 320
-                    patch_draw(x, y, name)
+                    patch.draw(x, y, name)
                     set x += w
                 } else {
                     set x += 4
@@ -295,7 +297,7 @@ task FI_Bunny () {
         `fi_scroll(a_dbl($scrolled));`
         if tics >= 1130 {
             if tics < 1180 {
-                patch_draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, "END0")
+                patch.draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, "END0")
                 set FI_END = 0
             } else {
                 val step = math.min(6, (tics - 1180) // 5)
@@ -303,7 +305,7 @@ task FI_Bunny () {
                     fi_sound(`:number sfx_pistol`)
                     set FI_END = step
                 }
-                patch_draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, "END" ++ step)
+                patch.draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, "END" ++ step)
             }
         }
     }
@@ -319,7 +321,7 @@ task FI_Art (episode) {
             episode == 4 => "ENDPIC"
         }
         loop on :fi.draw until name {
-            patch_draw(0, 0, name)
+            patch.draw(0, 0, name)
         }
     }
 }
@@ -351,14 +353,14 @@ task FI_Cast () {
 
     spawn {
         loop on :fi.draw {
-            patch_draw(0, 0, "BOSSBACK")
+            patch.draw(0, 0, "BOSSBACK")
             val name = `:string DEH_String(FI_ORDER[(int)a_dbl($num)].name)`
-            var x = 160 - (font_width(name) // 2)
+            var x = 160 - (patch.font_width(name) // 2)
             loop i in #name {
-                val p = font_patch(string.byte(name, i))
+                val p = patch.font(string.byte(name, i))
                 if p {
-                    patch_draw(x, 180, p)
-                    set x += patch_width(p)
+                    patch.draw(x, 180, p)
+                    set x += patch.width(p)
                 } else {
                     set x += 4
                 }
@@ -522,3 +524,5 @@ spawn {
         }
     }
 }
+
+[]

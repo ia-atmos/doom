@@ -23,7 +23,7 @@
 ;;      :m.draw     the menus are drawn, over everything (M_Drawer)
 ;;      :m.tic      once per tic (M_Ticker)
 
-```:prelude
+```:prelude.c
 #include <ctype.h>
 
 #include "doomdef.h"
@@ -301,6 +301,9 @@ static const char* m_opl_dev (void) {
 }
 ```
 
+val patch = import "patch.atm"
+val hu = import "hu.atm"
+
 val LINEHEIGHT = 16
 val SKULLXOFF  = -32
 
@@ -382,13 +385,13 @@ func m_text (x, y, text) {
             set cx = x
             set cy += 12
         } else {
-            val name = font_patch(c)
+            val name = patch.font(c)
             if !name {
                 set cx += 4
             } else {
-                val w = patch_width(name)
+                val w = patch.width(name)
                 until (cx + w) > 320
-                patch_draw(cx, cy, name)
+                patch.draw(cx, cy, name)
                 set cx += w
             }
         }
@@ -398,35 +401,35 @@ func m_text (x, y, text) {
 ;; A text of lines, each one in the middle of the screen, all of them in
 ;; the middle too (a line has at most 79 characters).
 func m_message (text) {
-    val h     = patch_height("STCFN033")
+    val h     = patch.height("STCFN033")
     val lines = string.split(text, "\n")
     var y = 100 - ((h * #lines) // 2)
     loop _, line in lines {
         val l = string.sub(line, 0, 78)
-        m_text(160 - (font_width(l) // 2), y, l)
+        m_text(160 - (patch.font_width(l) // 2), y, l)
         set y += h
     }
 }
 
 ;; A bar with `w` steps and its mark at `dot`.
 func m_thermo (x, y, w, dot) {
-    patch_draw(x, y, "M_THERML")
+    patch.draw(x, y, "M_THERML")
     loop i in w {
-        patch_draw(x + 8 + (i * 8), y, "M_THERMM")
+        patch.draw(x + 8 + (i * 8), y, "M_THERMM")
     }
-    patch_draw(x + 8 + (w * 8), y, "M_THERMR")
-    patch_draw(x + 8 + (dot * 8), y, "M_THERMO")
+    patch.draw(x + 8 + (w * 8), y, "M_THERMR")
+    patch.draw(x + 8 + (dot * 8), y, "M_THERMO")
 }
 
 ;; The frame of the name of a saved game, and the name.
 func m_slots (menu) {
     loop i in 6 {
         val y = menu.y + (LINEHEIGHT * i)
-        patch_draw(menu.x - 8, y + 7, "M_LSLEFT")
+        patch.draw(menu.x - 8, y + 7, "M_LSLEFT")
         loop j in 24 {
-            patch_draw(menu.x + (j * 8), y + 7, "M_LSCNTR")
+            patch.draw(menu.x + (j * 8), y + 7, "M_LSCNTR")
         }
-        patch_draw(menu.x + (24 * 8), y + 7, "M_LSRGHT")
+        patch.draw(menu.x + (24 * 8), y + 7, "M_LSRGHT")
         m_text(menu.x, y, M.saves@i)
     }
 }
@@ -438,7 +441,7 @@ func m_slots (menu) {
 ;; taken). It takes the keys and the drawing from the menus behind it,
 ;; which see nothing until it ends. The question to quit also takes the
 ;; close button of the window, as a yes. It returns the key, and leaves
-;; the menus to close when the one that asked is done (see `act`).
+;; the menus to close when the one that asked is done (see `Act`).
 task Asking (text, question, quit) {
     par :any {
         loop on :m.draw {
@@ -501,26 +504,26 @@ val HOLE = [name="", key=0, kind=-1, act=nil]
 
 pin MAIN = [
     x=97, y=64, last=0, prev=nil,
-    draw = \{ patch_draw(94, 2, "M_DOOM") },
+    draw = \{ patch.draw(94, 2, "M_DOOM") },
 ]
 pin EPISODE = [
     x=48, y=63, last=0, prev=MAIN,
-    draw = \{ patch_draw(54, 38, "M_EPISOD") },
+    draw = \{ patch.draw(54, 38, "M_EPISOD") },
 ]
 pin SKILL = [
     x=48, y=63, last=2, prev=EPISODE,
     draw = \{
-        patch_draw(96, 14, "M_NEWG")
-        patch_draw(54, 38, "M_SKILL")
+        patch.draw(96, 14, "M_NEWG")
+        patch.draw(54, 38, "M_SKILL")
     },
 ]
 pin OPTIONS = [
     x=60, y=37, last=0, prev=MAIN,
     draw = \{
-        patch_draw(108, 15, "M_OPTTTL")
-        patch_draw(60 + 175, 37 + (LINEHEIGHT * 2),
+        patch.draw(108, 15, "M_OPTTTL")
+        patch.draw(60 + 175, 37 + (LINEHEIGHT * 2),
                    if `:boolean detailLevel` => "M_GDLOW" => "M_GDHIGH")
-        patch_draw(60 + 120, 37 + (LINEHEIGHT * 1),
+        patch.draw(60 + 120, 37 + (LINEHEIGHT * 1),
                    if `:boolean showMessages` => "M_MSGON" => "M_MSGOFF")
         m_thermo(60, 37 + (LINEHEIGHT * 6), 10, `:number mouseSensitivity`)
         m_thermo(60, 37 + (LINEHEIGHT * 4), 9, M.size)
@@ -529,7 +532,7 @@ pin OPTIONS = [
 pin SOUND = [
     x=80, y=64, last=0, prev=OPTIONS,
     draw = \{
-        patch_draw(60, 38, "M_SVOL")
+        patch.draw(60, 38, "M_SVOL")
         m_thermo(80, 64 + (LINEHEIGHT * 1), 16, `:number sfxVolume`)
         m_thermo(80, 64 + (LINEHEIGHT * 3), 16, `:number musicVolume`)
     },
@@ -538,31 +541,31 @@ pin READ1 = [
     x=280, y=185, last=0, prev=MAIN,
     draw = \{
         `inhelpscreens = true;`
-        patch_draw(0, 0, "HELP2")
+        patch.draw(0, 0, "HELP2")
     },
 ]
 pin READ2 = [
     x=330, y=175, last=0, prev=READ1,
     draw = \{
         `inhelpscreens = true;`
-        patch_draw(0, 0, "HELP1")
+        patch.draw(0, 0, "HELP1")
     },
 ]
 pin LOAD = [
     x=80, y=54, last=0, prev=MAIN,
     draw = \{
-        patch_draw(72, 28, "M_LOADG")
+        patch.draw(72, 28, "M_LOADG")
         m_slots(M.cur)
     },
 ]
 pin SAVE = [
     x=80, y=54, last=0, prev=MAIN,
     draw = \{
-        patch_draw(72, 28, "M_SAVEG")
+        patch.draw(72, 28, "M_SAVEG")
         m_slots(M.cur)
         if M.typing {
             val y = M.cur.y + (LINEHEIGHT * M.typing)
-            m_text(M.cur.x + font_width(M.saves@(M.typing)), y, "_")
+            m_text(M.cur.x + patch.font_width(M.saves@(M.typing)), y, "_")
         }
     },
 ]
@@ -673,8 +676,8 @@ task SaveSelect (choice) {
                 }
                 else => {
                     val c = `:number m_typed()`
-                    val fits = (c >= 32) && (c <= 127) && (#name < 23) && (font_width(name) < 176)
-                    if fits && ((c == 32) || font_patch(c)) {
+                    val fits = (c >= 32) && (c <= 127) && (#name < 23) && (patch.font_width(name) < 176)
+                    if fits && ((c == 32) || patch.font(c)) {
                         set M.saves@choice = name ++ string.char(c)
                     }
                 }
@@ -795,7 +798,7 @@ task QuitDOOM (choice) {
 func change_messages (choice) {
     `showMessages = 1 - showMessages;`
     `players[consoleplayer].message = DEH_String(showMessages ? MSGON : MSGOFF);`
-    set H.stay = true               ;; the message stays (hu.atm)
+    set hu.H.stay = true               ;; the message stays (hu.atm)
 }
 
 func change_detail (choice) {
@@ -889,7 +892,7 @@ func versions () {
     if `:boolean gameversion >= exe_final && gameversion <= exe_final2` {
         set READ2.draw = \{
             `inhelpscreens = true;`
-            patch_draw(0, 0, "HELP")
+            patch.draw(0, 0, "HELP")
         }
     }
     if `:boolean gamemode == commercial` {
@@ -898,7 +901,7 @@ func versions () {
         set SKILL.prev = MAIN
         set READ1.draw = \{
             `inhelpscreens = true;`
-            patch_draw(0, 0, "HELP")
+            patch.draw(0, 0, "HELP")
         }
         set READ1.x = 330
         set READ1.y = 165
@@ -919,7 +922,7 @@ func versions () {
 ;; of the key comes after the action starts, before it waits for an
 ;; answer, as in the original. A question or a notice closes the menus
 ;; when the action is done.
-task act (f, choice, sfx) {
+task Act (f, choice, sfx) {
     set M.asked = false
     if f ?? :task {
         pin t = spawn f(choice)
@@ -973,12 +976,12 @@ task Closed () {
                 k == K.save => {
                     open()
                     sound(SFX.swtchn)
-                    await act(SaveGame, 0, nil)
+                    await Act(SaveGame, 0, nil)
                 }
                 k == K.load => {
                     open()
                     sound(SFX.swtchn)
-                    await act(LoadGame, 0, nil)
+                    await Act(LoadGame, 0, nil)
                 }
                 k == K.volume => {
                     open()
@@ -992,11 +995,11 @@ task Closed () {
                 }
                 k == K.qsave => {
                     sound(SFX.swtchn)
-                    await act(QuickSave, 0, nil)
+                    await Act(QuickSave, 0, nil)
                 }
                 k == K.endgame => {
                     sound(SFX.swtchn)
-                    await act(EndGame, 0, nil)
+                    await Act(EndGame, 0, nil)
                 }
                 k == K.messages => {
                     change_messages(0)
@@ -1004,11 +1007,11 @@ task Closed () {
                 }
                 k == K.qload => {
                     sound(SFX.swtchn)
-                    await act(QuickLoad, 0, nil)
+                    await Act(QuickLoad, 0, nil)
                 }
                 k == K.quit => {
                     sound(SFX.swtchn)
-                    await act(QuitDOOM, 0, nil)
+                    await Act(QuitDOOM, 0, nil)
                 }
                 k == K.gamma => {
                     `usegamma = (usegamma + 1) % 5;`
@@ -1055,16 +1058,16 @@ task Open () {
             (k == K.left) || (k == K.right) => {
                 if it.act && (it.kind == 2) {
                     sound(SFX.stnmov)
-                    await act(it.act, if k == K.right => 1 => 0, nil)
+                    await Act(it.act, if k == K.right => 1 => 0, nil)
                 }
             }
             k == K.forward => {
                 if it.act && (it.kind != 0) {
                     set menu.last = M.item
                     if it.kind == 2 {
-                        await act(it.act, 1, SFX.stnmov)       ;; as the right arrow
+                        await Act(it.act, 1, SFX.stnmov)       ;; as the right arrow
                     } else {
-                        await act(it.act, M.item, SFX.pistol)
+                        await Act(it.act, M.item, SFX.pistol)
                     }
                 }
             }
@@ -1134,10 +1137,10 @@ task Menus () {
                     loop i, it in menu.items {
                         val name = it.name
                         if (#name > 0) && `:boolean W_CheckNumForName(DEH_String(A_STR_OF($name)->s)) > 0` {
-                            patch_draw(menu.x, menu.y + (LINEHEIGHT * i), name)
+                            patch.draw(menu.x, menu.y + (LINEHEIGHT * i), name)
                         }
                     }
-                    patch_draw(menu.x + SKULLXOFF, (menu.y - 5) + (M.item * LINEHEIGHT),
+                    patch.draw(menu.x + SKULLXOFF, (menu.y - 5) + (M.item * LINEHEIGHT),
                                if M.skull == 1 => "M_SKULL2" => "M_SKULL1")
                 }
             }
@@ -1150,7 +1153,7 @@ task Menus () {
                     }
                 }
                 sound(SFX.swtchn)
-                await act(QuitDOOM, 0, nil)
+                await Act(QuitDOOM, 0, nil)
                 close()
             }
         }
@@ -1158,3 +1161,5 @@ task Menus () {
 }
 
 spawn Menus()
+
+[]

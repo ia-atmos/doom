@@ -24,11 +24,11 @@
 ;;      am.atm      the keys of the automap
 ;;      flow.atm    the flow: the title, the demos, the levels
 ;;
-;; The program is game.atm, which includes this file and then the loop
-;; of frames (frames.atm). The variant of the study (var.atm) includes
-;; its parts between them.
+;; The program is game.atm, which imports this module and then runs the
+;; loop of frames (frames.atm). The variant of the study (var.atm)
+;; imports its parts between them.
 
-```:prelude
+```:prelude.h
 #include "doomdef.h"
 #include "doomstat.h"
 
@@ -40,18 +40,27 @@
 
 boolean D_Display (void);
 
+// The glue between the engine and the program, which every part uses
+// (see below, in the :prelude.c).
+extern AStatus DOOM_ST;
+void doom_start (void);
+void doom_emit (const char* tag);
+void doom_emit_to (AVal to, const char* tag);
+```
+
+```:prelude.c
 // The program starts at the first call from the engine, which may come
 // before D_DoomFrames: D_DoomMain starts the title, and runs a first tic.
-static int DOOM_ON = 0;
+int DOOM_ON = 0;
 
 // An event from the engine to the program, by its tag. The engine calls
 // functions of the parts that left it (the intermission, ...), which
 // emit. Since the program is inside a call to the engine at that time,
 // the status of the emits is kept for the literal that made the call:
 //      `TryRunTics(); st = a_chk_aborted(DOOM_ST);`
-static AStatus DOOM_ST = A_OK;
+AStatus DOOM_ST = A_OK;
 
-static void doom_start (void) {
+void doom_start (void) {
     if (!DOOM_ON) {
         DOOM_ON = 1;
         atm_init(myargc, myargv);
@@ -59,7 +68,7 @@ static void doom_start (void) {
     }
 }
 
-static void doom_emit (const char* tag) {
+void doom_emit (const char* tag) {
     doom_start();
     if (DOOM_ST == A_OK) {
         AVal evt = a_strz(tag);
@@ -72,7 +81,7 @@ static void doom_emit (const char* tag) {
 // traversal of the rest of the program: for an event that only that
 // task awaits, and that comes at each tic. A broadcast costs about 180
 // instructions for each task that awaits another event.
-static void doom_emit_to (AVal to, const char* tag) {
+void doom_emit_to (AVal to, const char* tag) {
     doom_start();
     if (DOOM_ST == A_OK) {
         AVal evt = a_strz(tag);
@@ -103,12 +112,17 @@ void D_DoomFrames (void) {
 }
 ```
 
-include "patch.atm"
-include "wipe.atm"
-include "wi.atm"
-include "fi.atm"
-include "st.atm"
-include "hu.atm"
-include "menu.atm"
-include "am.atm"
-include "flow.atm"
+
+;; The parts, each a module, in this order: their tasks start in it, and
+;; awake in it at each event.
+import "patch.atm"
+import "wipe.atm"
+import "wi.atm"
+import "fi.atm"
+import "st.atm"
+import "hu.atm"
+import "menu.atm"
+import "am.atm"
+import "flow.atm"
+
+[]

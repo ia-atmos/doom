@@ -22,7 +22,7 @@
 ;;
 ;;      :door.spawn         a normal door starts (DOOR_NEW)
 
-```:prelude
+```:prelude.c
 #define EV_DoDoor       EV_DoDoor_C
 #define EV_VerticalDoor EV_VerticalDoor_C
 #include "p_doors.c"
@@ -179,7 +179,7 @@ task Door (d) {
 
     var dir = 1                         ;; 1: up, 0: at the top, -1: down
     loop {
-        val next = par :any {
+        val to = par :any {
             if dir == 1 {
                 loop on :door.tic {
                     until `:boolean door_move(DOOR($d), 1) == pastdest`
@@ -209,8 +209,8 @@ task Door (d) {
             val e = await :door.use until (dir == -1) || (it == "door.use.player")
             if dir == -1 => 1 => (-1)
         }
-        until next == :end
-        set dir = next
+        until to == :end
+        set dir = to
     }
 }
 
@@ -230,3 +230,5 @@ spawn {
         }
     }
 }
+
+[]

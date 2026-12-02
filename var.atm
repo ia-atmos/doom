@@ -1,7 +1,8 @@
 ;; The variant of the study: the program of the main build, with one door
 ;; (var/doors.atm) and the zombieman (var/zombie.atm) as tasks. No saved games. See doom.atm, and the plan.
 
-include "doom.atm"
-include "var/doors.atm"
-include "var/zombie.atm"
-include "frames.atm"
+import "doom.atm"
+import "var/doors.atm"
+import "var/zombie.atm"
+val frames = import "frames.atm"
+await frames.Frames()

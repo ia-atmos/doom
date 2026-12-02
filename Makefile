@@ -58,13 +58,23 @@ $(OUT)/doom-c: $(C_OBJS) $(ENG_OBJS)
 $(OUT)/doom-c-tst: $(C_OBJS) $(TST_OBJS)
 	$(CC) -o $@ $^ $(SDL_L) -lm
 
-# the program in Atmos, through C
-$(OUT)/doom.atm.c: $(wildcard *.atm) $(ATMOS)/atmos
-	@mkdir -p $(dir $@)
-	$(ATMOS)/atmos -c game.atm > $@
+# the program in Atmos, through C: one unit per module (main.c, and one
+# per file that it imports), each compiled, then joined into one object
+ATM_SRCS := $(wildcard *.atm var/*.atm)
+ATM_CC    = $(CC) $(CFLAGS) -I$(ATMOS)/src/runtime
 
-$(OUT)/doom.atm.o: $(OUT)/doom.atm.c
-	$(CC) $(CFLAGS) -I$(ATMOS)/rt -c $< -o $@
+# $(call atm,<program>,<dir>,<flags>): the units of the program in
+# <dir>, compiled with <flags>, joined into <dir>.o
+define atm
+	@mkdir -p $(2)
+	@rm -f $(2)/*.c $(2)/*.o
+	$(ATMOS)/atmos --emit=c:$(2) $(1) > /dev/null
+	for c in $(2)/*.c; do $(ATM_CC) $(3) -c $$c -o $${c%.c}.o || exit 1; done
+	$(CC) -r -nostdlib -o $(2).o $(2)/*.o
+endef
+
+$(OUT)/doom.atm.o: $(ATM_SRCS) $(ATMOS)/atmos
+	$(call atm,game.atm,$(OUT)/doom.atm,)
 
 # THE VARIANT of the study (var.atm): a door and the zombieman as tasks;
 # no saved games
@@ -75,12 +85,8 @@ var: $(OUT)/doom-var-tst
 $(OUT)/doom-var-tst: $(OUT)/var.atm.o $(filter-out $(VAR_OUT), $(TST_OBJS))
 	$(CC) -o $@ $^ $(ATM_LIB) $(SDL_L) -lm
 
-$(OUT)/var.atm.c: $(wildcard *.atm var/*.atm) $(ATMOS)/atmos
-	@mkdir -p $(dir $@)
-	$(ATMOS)/atmos -c var.atm > $@
-
-$(OUT)/var.atm.o: $(OUT)/var.atm.c
-	$(CC) $(CFLAGS) -DDOOM_VARIANT -I$(ATMOS)/rt -c $< -o $@
+$(OUT)/var.atm.o: $(ATM_SRCS) $(ATMOS)/atmos
+	$(call atm,var.atm,$(OUT)/var.atm,-DDOOM_VARIANT)
 
 test: $(OUT)/doom-tst
 	tst/run.sh

@@ -33,7 +33,7 @@
 ;; action calls the engine back, so the jump is kept (`pending`) and the
 ;; task takes it when the action returns.
 
-```:prelude
+```:prelude.c
 #include "p_local.h"
 
 // The functions of p_mobj.c that are renamed, declared before it, since
@@ -410,3 +410,5 @@ spawn {
         }
     }
 }
+
+[]
