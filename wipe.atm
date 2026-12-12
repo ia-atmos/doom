@@ -9,6 +9,8 @@
 ;; In the engine, it was engine/src/doom/f_wipe.c, and half of
 ;; D_RunFrame, of d_main.c.
 
+import math
+
 ```:prelude.c
 #include "i_timer.h"
 #include "i_video.h"
@@ -71,7 +73,9 @@ val WIPE_COLS = 160     ;; the columns, 2 pixels wide
 ;; A column waits `wait` steps, and then falls: slow at first, 1 row
 ;; more at each step, and then 8 rows per step.
 task Column (col, wait) {
-    await (wait, :wipe.step)
+    if wait > 0 {
+        await :wipe.step -> drop(wait - 1)
+    }
     var y = 0
     loop on :wipe.step {
         val dy = if y < 16 => y+1 => 8
@@ -92,7 +96,7 @@ task Wipe () {
     pin cols = tasks()
     var wait = `:number M_Random()` % 16
     spawn @cols Column(0, wait)
-    loop col in (1, 2*WIPE_COLS-1) {
+    loop col in (1, 2*WIPE_COLS) {
         val r = (`:number M_Random()` % 3) - 1
         set wait = math.max(0, math.min(15, wait-r))
         if col < WIPE_COLS {

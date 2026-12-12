@@ -161,7 +161,7 @@ func zoom (how) {
 
 ;; A message of the player.
 func say (text) {
-    `am_say(DEH_String(A_STR_OF($text)->s));`
+    `am_say(DEH_String($text:text));`
 }
 
 ;; The keys, by the codes that the configuration binds (read when the
@@ -174,17 +174,17 @@ func am_keys () {
     set KEYS_DOWN = [
         @(`:number key_map_clearmark`) = \{
             `AM_clearMarks();`
-            say(`:string AMSTR_MARKSCLEARED`)
+            say(`:bytes AMSTR_MARKSCLEARED`)
         },
         @(`:number key_map_mark`)    = \{ `am_mark();` },
         @(`:number key_map_grid`)    = \{
             `grid = !grid;`
-            say(if `:boolean grid` => `:string AMSTR_GRIDON` => `:string AMSTR_GRIDOFF`)
+            say(if `:boolean grid` => `:bytes AMSTR_GRIDON` => `:bytes AMSTR_GRIDOFF`)
         },
         @(`:number key_map_follow`)  = \{
             `followplayer = !followplayer;`
             `f_oldloc.x = INT_MAX;`
-            say(if `:boolean followplayer` => `:string AMSTR_FOLLOWON` => `:string AMSTR_FOLLOWOFF`)
+            say(if `:boolean followplayer` => `:bytes AMSTR_FOLLOWON` => `:bytes AMSTR_FOLLOWOFF`)
         },
         @(`:number key_map_maxzoom`) = \{
             set A.big = !A.big
@@ -219,14 +219,14 @@ task Automap () {
     am_keys()
     loop {
         ;; closed: only the key of the map (or the button) is taken
-        await :am.key until `:boolean am_joy() || am_key(key_map_toggle)`
+        await :am.key -> filter \{ `:boolean am_joy() || am_key(key_map_toggle)` }
         `AM_Start();`
         `viewactive = false;`
         `am_eat = true;`
 
         ;; open (the watching awakes before its body: a tic that finds the
         ;; map closed by the engine moves nothing)
-        watching :am.tic until !`:boolean automapactive` {
+        watching :am.tic -> filter \{ !`:boolean automapactive` } {
             par :any {
                 loop on :am.tic {
                     `amclock++;`

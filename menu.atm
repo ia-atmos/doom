@@ -23,6 +23,8 @@
 ;;      :m.draw     the menus are drawn, over everything (M_Drawer)
 ;;      :m.tic      once per tic (M_Ticker)
 
+import math, string, vector
+
 ```:prelude.c
 #include <ctype.h>
 
@@ -379,9 +381,8 @@ pin M = [
 func m_text (x, y, text) {
     var cx = x
     var cy = y
-    loop i in #text {
-        val c = string.byte(text, i)
-        if c == 10 {
+    loop _, c in text {
+        if c == '\n' {
             set cx = x
             set cy += 12
         } else {
@@ -402,10 +403,10 @@ func m_text (x, y, text) {
 ;; the middle too (a line has at most 79 characters).
 func m_message (text) {
     val h     = patch.height("STCFN033")
-    val lines = string.split(text, "\n")
+    val lines = vector.slices(text, "\n")
     var y = 100 - ((h * #lines) // 2)
     loop _, line in lines {
-        val l = string.sub(line, 0, 78)
+        val l = line@(0, math.min(79, #line))
         m_text(160 - (patch.font_width(l) // 2), y, l)
         set y += h
     }
@@ -448,7 +449,7 @@ task Asking (text, question, quit) {
             m_message(text)
         }
     } with {
-        await :m.quit until quit
+        await :m.quit -> filter \{ quit }
         K.confirm
     } with {
         loop on :m.key {
@@ -483,7 +484,7 @@ task Ask (text, question, quit) {
 
 ;; A text of the engine, which DeHackEd may replace.
 func deh (text) {
-    `:string DEH_String(A_STR_OF($text)->s)`
+    `:bytes DEH_String($text:text)`
 }
 
 ;; THE MENUS
@@ -495,10 +496,10 @@ func deh (text) {
 ;; skull skips), and its action.
 
 func item (name, key, act) {
-    [name=name, key=string.byte(key), kind=1, act=act]
+    [name=name, key=key, kind=1, act=act]
 }
 func slider (name, key, act) {
-    [name=name, key=string.byte(key), kind=2, act=act]
+    [name=name, key=key, kind=2, act=act]
 }
 val HOLE = [name="", key=0, kind=-1, act=nil]
 
@@ -595,7 +596,7 @@ func close () {
 
 func read_saves () {
     loop i in 6 {
-        val name = `:string m_save_name((int) a_dbl($i))`
+        val name = `:bytes m_save_name((int) a_dbl($i))`
         set M.saves@i = if name => name => "empty slot"
         val it = LOAD.items@i
         set it.kind = if name => 1 => 0
@@ -604,7 +605,7 @@ func read_saves () {
 
 func do_save (slot) {
     val name = M.saves@slot
-    `G_SaveGame((int) a_dbl($slot), A_STR_OF($name)->s);`
+    `G_SaveGame((int) a_dbl($slot), $name:text);`
     close()
     if M.quick == -2 {          ;; the quick save picks its slot
         set M.quick = slot
@@ -618,7 +619,7 @@ func load_select (choice) {
 
 task LoadGame (choice) {
     if `:boolean netgame` {
-        await Ask(deh(`:string LOADNET`), false, false)
+        await Ask(deh(`:bytes LOADNET`), false, false)
     } else {
         setup(LOAD)
         read_saves()
@@ -627,7 +628,7 @@ task LoadGame (choice) {
 
 task SaveGame (choice) {
     ifs {
-        !`:boolean usergame` => await Ask(deh(`:string SAVEDEAD`), false, false)
+        !`:boolean usergame` => await Ask(deh(`:bytes SAVEDEAD`), false, false)
         `:boolean gamestate == GS_LEVEL` => {
             setup(SAVE)
             read_saves()
@@ -640,10 +641,10 @@ task SaveGame (choice) {
 ;; the keys from the menus.
 task SaveSelect (choice) {
     val old = M.saves@choice
-    if old == "empty slot" {
+    if old ?? ("empty slot") {
         set M.saves@choice = if `:boolean m_joypad_save` {
             `m_joypad_save = false;`
-            `:string m_default_name()`
+            `:bytes m_default_name()`
         } else {
             ""
         }
@@ -660,7 +661,9 @@ task SaveSelect (choice) {
             ifs {
                 k == K.backspace => {
                     if #name > 0 {
-                        set M.saves@choice = string.sub(name, 0, -2)
+                        val s = name ++ ""
+                        set s@# = nil
+                        set M.saves@choice = s
                     }
                 }
                 k == K.escape => {
@@ -678,7 +681,9 @@ task SaveSelect (choice) {
                     val c = `:number m_typed()`
                     val fits = (c >= 32) && (c <= 127) && (#name < 23) && (patch.font_width(name) < 176)
                     if fits && ((c == 32) || patch.font(c)) {
-                        set M.saves@choice = name ++ string.char(c)
+                        val s = name ++ ""
+                        set s@+ = c
+                        set M.saves@choice = s
                     }
                 }
             }
@@ -700,7 +705,7 @@ task QuickSave () {
             set M.quick = -2
         }
         else => {
-            val text = string.format(deh(`:string QSPROMPT`), M.saves@(M.quick))
+            val text = string.format(deh(`:bytes QSPROMPT`), M.saves@(M.quick))
             if (await Ask(text, true, false)) == K.confirm {
                 do_save(M.quick)
                 sound(SFX.swtchx)
@@ -711,10 +716,10 @@ task QuickSave () {
 
 task QuickLoad () {
     ifs {
-        `:boolean netgame` => await Ask(deh(`:string QLOADNET`), false, false)
-        M.quick < 0        => await Ask(deh(`:string QSAVESPOT`), false, false)
+        `:boolean netgame` => await Ask(deh(`:bytes QLOADNET`), false, false)
+        M.quick < 0        => await Ask(deh(`:bytes QSAVESPOT`), false, false)
         else => {
-            val text = string.format(deh(`:string QLPROMPT`), M.saves@(M.quick))
+            val text = string.format(deh(`:bytes QLPROMPT`), M.saves@(M.quick))
             if (await Ask(text, true, false)) == K.confirm {
                 load_select(M.quick)
                 sound(SFX.swtchx)
@@ -725,7 +730,7 @@ task QuickLoad () {
 
 task NewGame (choice) {
     if `:boolean netgame && !demoplayback` {
-        await Ask(deh(`:string NEWGAME`), false, false)
+        await Ask(deh(`:bytes NEWGAME`), false, false)
     } else {
         setup(if `:boolean gamemode == commercial || gameversion == exe_chex` => SKILL => EPISODE)
     }
@@ -734,7 +739,7 @@ task NewGame (choice) {
 task Episode (choice) {
     if `:boolean gamemode == shareware` && (choice != 0) {
         setup(READ1)
-        await Ask(deh(`:string SWSTRING`), false, false)
+        await Ask(deh(`:bytes SWSTRING`), false, false)
     } else {
         set M.epi = choice
         setup(SKILL)
@@ -743,7 +748,7 @@ task Episode (choice) {
 
 task ChooseSkill (choice) {
     if choice == 4 {                ;; nightmare
-        if (await Ask(deh(`:string NIGHTMARE`), true, false)) == K.confirm {
+        if (await Ask(deh(`:bytes NIGHTMARE`), true, false)) == K.confirm {
             val epi = M.epi
             `G_DeferedInitNew(a_dbl($choice), a_dbl($epi) + 1, 1);`
             close()
@@ -758,9 +763,9 @@ task ChooseSkill (choice) {
 task EndGame (choice) {
     ifs {
         !`:boolean usergame` => sound(SFX.oof)
-        `:boolean netgame`   => await Ask(deh(`:string NETEND`), false, false)
+        `:boolean netgame`   => await Ask(deh(`:bytes NETEND`), false, false)
         else => {
-            if (await Ask(deh(`:string ENDGAME`), true, false)) == K.confirm {
+            if (await Ask(deh(`:bytes ENDGAME`), true, false)) == K.confirm {
                 set M.cur.last = M.item
                 close()
                 `D_StartTitle();`
@@ -780,11 +785,11 @@ val QUIT_SOUNDS2 = [
 
 task QuitDOOM (choice) {
     val msg = if `:boolean logical_gamemission == doom` {
-        `:string doom1_endmsg[gametic % NUM_QUITMESSAGES]`
+        `:bytes doom1_endmsg[gametic % NUM_QUITMESSAGES]`
     } else {
-        `:string doom2_endmsg[gametic % NUM_QUITMESSAGES]`
+        `:bytes doom2_endmsg[gametic % NUM_QUITMESSAGES]`
     }
-    val text = string.format(deh(`:string "%s\n\n" DOSY`), deh(msg))
+    val text = string.format(deh(`:bytes "%s\n\n" DOSY`), deh(msg))
     if (await Ask(text, true, true)) == K.confirm {
         if !`:boolean netgame` {
             val i = (`:number gametic` >> 2) & 7
@@ -825,46 +830,46 @@ func size_display (choice) {
 }
 
 set MAIN.items = [
-    item("M_NGAME",  "n", NewGame),
-    item("M_OPTION", "o", \{ setup(OPTIONS) }),
-    item("M_LOADG",  "l", LoadGame),
-    item("M_SAVEG",  "s", SaveGame),
-    item("M_RDTHIS", "r", \{ setup(READ1) }),       ;; another hickup with Special edition
-    item("M_QUITG",  "q", QuitDOOM),
+    item("M_NGAME", 'n', NewGame),
+    item("M_OPTION", 'o', \{ setup(OPTIONS) }),
+    item("M_LOADG", 'l', LoadGame),
+    item("M_SAVEG", 's', SaveGame),
+    item("M_RDTHIS", 'r', \{ setup(READ1) }),       ;; another hickup with Special edition
+    item("M_QUITG", 'q', QuitDOOM),
 ]
 set EPISODE.items = [
-    item("M_EPI1", "k", Episode),
-    item("M_EPI2", "t", Episode),
-    item("M_EPI3", "i", Episode),
-    item("M_EPI4", "t", Episode),
+    item("M_EPI1", 'k', Episode),
+    item("M_EPI2", 't', Episode),
+    item("M_EPI3", 'i', Episode),
+    item("M_EPI4", 't', Episode),
 ]
 set SKILL.items = [
-    item("M_JKILL", "i", ChooseSkill),
-    item("M_ROUGH", "h", ChooseSkill),
-    item("M_HURT",  "h", ChooseSkill),
-    item("M_ULTRA", "u", ChooseSkill),
-    item("M_NMARE", "n", ChooseSkill),
+    item("M_JKILL", 'i', ChooseSkill),
+    item("M_ROUGH", 'h', ChooseSkill),
+    item("M_HURT", 'h', ChooseSkill),
+    item("M_ULTRA", 'u', ChooseSkill),
+    item("M_NMARE", 'n', ChooseSkill),
 ]
 set OPTIONS.items = [
-    item("M_ENDGAM",   "e", EndGame),
-    item("M_MESSG",    "m", change_messages),
-    item("M_DETAIL",   "g", change_detail),
-    slider("M_SCRNSZ", "s", size_display),
+    item("M_ENDGAM", 'e', EndGame),
+    item("M_MESSG", 'm', change_messages),
+    item("M_DETAIL", 'g', change_detail),
+    slider("M_SCRNSZ", 's', size_display),
     HOLE,
-    slider("M_MSENS",  "m", \{
+    slider("M_MSENS", 'm', \{
         val v = step(`:number mouseSensitivity`, it, 9)
         `mouseSensitivity = a_dbl($v);`
     }),
     HOLE,
-    item("M_SVOL",     "s", \{ setup(SOUND) }),
+    item("M_SVOL", 's', \{ setup(SOUND) }),
 ]
 set SOUND.items = [
-    slider("M_SFXVOL", "s", \{
+    slider("M_SFXVOL", 's', \{
         val v = step(`:number sfxVolume`, it, 15)
         `sfxVolume = a_dbl($v); S_SetSfxVolume(sfxVolume * 8);`
     }),
     HOLE,
-    slider("M_MUSVOL", "m", \{
+    slider("M_MUSVOL", 'm', \{
         val v = step(`:number musicVolume`, it, 15)
         `musicVolume = a_dbl($v); S_SetMusicVolume(musicVolume * 8);`
     }),
@@ -873,12 +878,12 @@ set SOUND.items = [
 set READ1.items = [ [name="", key=0, kind=1, act=\{ setup(READ2) }] ]
 set READ2.items = [ [name="", key=0, kind=1, act=\{ setup(MAIN) }] ]
 set LOAD.items = [
-    item("", "1", load_select), item("", "2", load_select), item("", "3", load_select),
-    item("", "4", load_select), item("", "5", load_select), item("", "6", load_select),
+    item("", '1', load_select), item("", '2', load_select), item("", '3', load_select),
+    item("", '4', load_select), item("", '5', load_select), item("", '6', load_select),
 ]
 set SAVE.items = [
-    item("", "1", SaveSelect), item("", "2", SaveSelect), item("", "3", SaveSelect),
-    item("", "4", SaveSelect), item("", "5", SaveSelect), item("", "6", SaveSelect),
+    item("", '1', SaveSelect), item("", '2', SaveSelect), item("", '3', SaveSelect),
+    item("", '4', SaveSelect), item("", '5', SaveSelect), item("", '6', SaveSelect),
 ]
 
 ;; The versions of the game: the Ultimate Doom has one page of help, Doom
@@ -953,7 +958,7 @@ func shot (k) {
 task Closed () {
     loop {
         val e = await <:m.key || :m.open>
-        if e == "m.open" {
+        if e == :m.open {
             open()
         } else {
             val k = `:number m_key`
@@ -1086,7 +1091,7 @@ task Open () {
             (ch != 0) || `:boolean m_key == KEY_PAUSE || m_key == KEY_CAPSLOCK || m_key == KEY_SCRLCK || m_key == KEY_NUMLOCK` => {
                 ;; the next item with the shortcut, from the skull on and
                 ;; around (Vanilla jumps to the holes with some keys: kept)
-                val found = loop j in (1, n) {
+                val found = loop j in (1, n + 1) {
                     val i = (M.item + j) % n
                     until (menu.items@i).key == ch, i
                 }
@@ -1119,15 +1124,15 @@ task Menus () {
     stage <:m.key || :m.draw || :m.quit> {
         par {
             ;; the skull blinks, the first time after 10 tics, then every 8
-            await (10, :m.tic)
+            await :m.tic -> drop(9)
             loop {
                 set M.skull = 1 - M.skull
-                await (8, :m.tic)
+                await :m.tic -> drop(7)
             }
         } with {
             loop on :m.draw {
                 if M.opl {
-                    loop i, line in string.split(`:string m_opl_dev()`, "\n") {
+                    loop i, line in vector.slices(`:bytes m_opl_dev()`, "\n") {
                         m_text(0, i * 8, line)
                     }
                 }
@@ -1136,7 +1141,7 @@ task Menus () {
                     menu.draw()
                     loop i, it in menu.items {
                         val name = it.name
-                        if (#name > 0) && `:boolean W_CheckNumForName(DEH_String(A_STR_OF($name)->s)) > 0` {
+                        if (#name > 0) && `:boolean W_CheckNumForName(DEH_String($name:text)) > 0` {
                             patch.draw(menu.x, menu.y + (LINEHEIGHT * i), name)
                         }
                     }

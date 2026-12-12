@@ -127,7 +127,7 @@ val patch = import "patch.atm"
 task Page (name, tics) {
     `gamestate = GS_DEMOSCREEN;`
     ;; The Doom 3: BFG Edition has no TITLEPIC
-    val page = if (name == "TITLEPIC") && `:boolean gamevariant == bfgedition && W_CheckNumForName("titlepic") < 0` {
+    val page = if (name ?? ("TITLEPIC")) && `:boolean gamevariant == bfgedition && W_CheckNumForName("titlepic") < 0` {
         "INTERPIC"
     } else {
         name
@@ -137,7 +137,7 @@ task Page (name, tics) {
             patch.draw(0, 0, page)
         }
     }
-    await (tics + 1, :page.tic)
+    await :page.tic -> drop(tics)
     `D_AdvanceDemo();`
     await false                    ;; stays on screen until the next step
 }
@@ -152,7 +152,7 @@ func title_music () {
 
 ;; A demo of the game: the engine plays it, as a game (see Game below).
 task Demo (name) {
-    `G_DeferedPlayDemo(DEH_String(A_STR_OF($name)->s));`
+    `G_DeferedPlayDemo(DEH_String($name:text));`
     await false
 }
 
@@ -203,9 +203,9 @@ task Title () {
 
 task Game (start) {
     ifs {
-        start == "g.newgame"  => `G_DoNewGame();`
-        start == "g.loadgame" => `FLOW_LOAD();`
-        start == "g.playdemo" => `G_DoPlayDemo();`
+        start == :g.newgame  => `G_DoNewGame();`
+        start == :g.loadgame => `FLOW_LOAD();`
+        start == :g.playdemo => `G_DoPlayDemo();`
         ;; "g.warp": the engine started the game by itself (-warp)
     }
 
@@ -258,7 +258,7 @@ spawn {
 spawn {
     ;; a game that the engine started before this program (-warp): the
     ;; view is only active after a level starts
-    var start = if `:boolean viewactive` => "g.warp" => nil
+    var start = if `:boolean viewactive` => :g.warp => nil
     loop {
         if start == nil {
             set start = await <:g.newgame || :g.loadgame || :g.playdemo>
@@ -268,7 +268,7 @@ spawn {
             await Game(start)
         }
         set start = then
-        if start == "title.start" {
+        if start == :title.start {
             set start = nil
         }
     }

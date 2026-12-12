@@ -319,7 +319,7 @@ task XDeath (z) {
     await Tics(z)
     enter(z, S_XDIE1 + 2, fall)
     await Tics(z)
-    loop i in (3, 7) {
+    loop i in (3, 8) {
         enter(z, S_XDIE1 + i, nil)
         await Tics(z)
     }

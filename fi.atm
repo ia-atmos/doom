@@ -14,6 +14,8 @@
 ;;      :fi.draw        once per frame, to draw the finale
 ;;      :fi.key         a key went down, during the cast
 
+import math, string
+
 ```:prelude.c
 #include <string.h>
 
@@ -242,22 +244,23 @@ func fi_sound (id) {
 ;; One more character at each 3 tics, after the first 10.
 
 task FI_Text (text) {
-    val flat = `:string FI_FLAT`
+    val flat = `:bytes FI_FLAT`
     var chars = 0
 
     spawn {
-        await (10, :fi.tic)
-        loop on 3, :fi.tic {
+        await :fi.tic -> drop(9)
+        loop {                      ;; a character every 3 tics
+            await :fi.tic -> drop(2)
             set chars += 1
         }
     }
 
     loop on :fi.draw {
-        `fi_tile(A_STR_OF($flat)->s);`
+        `fi_tile($flat:text);`
         var x = 10
         var y = 10
         loop i in math.min(chars, #text) {
-            val c = string.byte(text, i)
+            val c = text@i
             if c == 10 {                ;; a new line
                 set x = 10
                 set y += 11
@@ -305,7 +308,7 @@ task FI_Bunny () {
                     fi_sound(`:number sfx_pistol`)
                     set FI_END = step
                 }
-                patch.draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, "END" ++ step)
+                patch.draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, string.format("END%d", step))
             }
         }
     }
@@ -320,7 +323,7 @@ task FI_Art (episode) {
             episode == 2 => "VICTORY2"
             episode == 4 => "ENDPIC"
         }
-        loop on :fi.draw until name {
+        loop on :fi.draw -> filter \{ name } {
             patch.draw(0, 0, name)
         }
     }
@@ -354,10 +357,10 @@ task FI_Cast () {
     spawn {
         loop on :fi.draw {
             patch.draw(0, 0, "BOSSBACK")
-            val name = `:string DEH_String(FI_ORDER[(int)a_dbl($num)].name)`
+            val name = `:bytes DEH_String(FI_ORDER[(int)a_dbl($num)].name)`
             var x = 160 - (patch.font_width(name) // 2)
-            loop i in #name {
-                val p = patch.font(string.byte(name, i))
+            loop _, b in name {
+                val p = patch.font(b)
                 if p {
                     patch.draw(x, 180, p)
                     set x += patch.width(p)
@@ -373,8 +376,8 @@ task FI_Cast () {
     var tics = `:number states[(int)a_dbl($st)].tics` - 1
     loop {
         ;; the tics of the row, unless a key kills the monster first
-        val done = watching :fi.key until !dying {
-            await (math.max(1, tics), :fi.tic)
+        val done = watching :fi.key -> filter \{ !dying } {
+            await :fi.tic -> drop(math.max(0, tics - 1))
         }
 
         if !done {
@@ -458,7 +461,7 @@ task FI_Cast () {
 
 task FI_Finale () {
     val commercial = `:boolean gamemode == commercial`
-    val text       = `:string FI_TEXT`
+    val text       = `:bytes FI_TEXT`
 
     if `:boolean logical_gamemission == doom` {
         `S_ChangeMusic(mus_victor, true);`
@@ -480,7 +483,7 @@ task FI_Finale () {
     } else {
         ;; Doom: the text stays 250 tics after its last character, and
         ;; then the last screen comes, with a wipe.
-        watching ((#text * 3) + 251), :fi.tic {
+        watching :fi.tic -> drop((#text * 3) + 250) {
             await FI_Text(text)
         }
         `wipegamestate = -1;`       ;; forces a screen wipe
@@ -500,7 +503,7 @@ spawn {
                 ;; Doom 2: after 50 tics, a button of any player skips
                 ;; the text
                 if `:boolean gamemode == commercial` {
-                    await (52, :fi.tic)
+                    await :fi.tic -> drop(51)
                     loop {
                         var pressed = false
                         loop i in 4 {

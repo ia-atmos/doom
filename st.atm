@@ -13,6 +13,8 @@
 ;;      :st.face        once per tic of a level (ST_Ticker), to the task
 ;;                      Face only
 
+import math
+
 ```:prelude.c
 #include "doomdef.h"
 #include "doomstat.h"

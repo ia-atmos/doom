@@ -17,6 +17,8 @@
 ;;
 ;;      :wi.accel       a player pressed fire or use, to skip a stage
 
+import math, string
+
 ```:prelude.c
 #include "deh_main.h"
 #include "doomdef.h"
@@ -106,7 +108,7 @@ func wi_draw_num (x, y, n, digits) {
         var cur = x
         loop in d {
             set cur -= w
-            patch.draw(cur, y, "WINUM" ++ (v % 10))
+            patch.draw(cur, y, string.format("WINUM%d", v % 10))
             set v = v // 10
         }
         if n < 0 {
@@ -288,10 +290,10 @@ task WI_Anim (i, a, stats) {
 
     par {
         if kind == :always {
-            await ((`:number M_Random()` % period) + 1, :wi.tic)
+            await :wi.tic -> drop(`:number M_Random()` % period)
             loop {
                 set frame = (frame + 1) % frames
-                await (period, :wi.tic)
+                await :wi.tic -> drop(period - 1)
             }
         } else {
             ;; the animation 7 of the episode 1 is hidden in the
@@ -300,14 +302,14 @@ task WI_Anim (i, a, stats) {
             if (WI.next == level) && (!(stats && (i == 7))) {
                 loop {
                     set frame = math.min(frame + 1, frames - 1)
-                    await (period, :wi.tic)
+                    await :wi.tic -> drop(period - 1)
                 }
             }
         }
     } with {
         ;; the animation 8 of the episode 1 has the graphics of the 4
         val j = if (WI.epsd == 1) && (i == 8) => 4 => i
-        loop on :wi.draw until frame >= 0 {
+        loop on :wi.draw -> filter \{ frame >= 0 } {
             patch.draw(x, y, string.format("WIA%d%02d%02d", WI.epsd, j, frame))
         }
     }
@@ -381,13 +383,13 @@ task WI_Stats () {
     }
 
     val done = watching :wi.accel {
-        await (35, :wi.tic)
-        await WI_Count(cnt, "kills", WI.kills)
-        await (35, :wi.tic)
-        await WI_Count(cnt, "items", WI.items)
-        await (35, :wi.tic)
-        await WI_Count(cnt, "secret", WI.secret)
-        await (35, :wi.tic)
+        await :wi.tic -> drop(34)
+        await WI_Count(cnt, :kills, WI.kills)
+        await :wi.tic -> drop(34)
+        await WI_Count(cnt, :items, WI.items)
+        await :wi.tic -> drop(34)
+        await WI_Count(cnt, :secret, WI.secret)
+        await :wi.tic -> drop(34)
 
         ;; the time and the par, 3 seconds at each tic
         loop on :wi.tic {
@@ -397,7 +399,7 @@ task WI_Stats () {
             until (cnt.par >= WI.par) && (cnt.time >= WI.time)
         }
         wi_sound(`:number sfx_barexp`)
-        await (35, :wi.tic)
+        await :wi.tic -> drop(34)
     }
 
     if !done {
@@ -474,7 +476,7 @@ task WI_Stats_Net () {
             var y = 50 + patch.height("WIOSTK")
             loop _, p in WI.players {
                 val cnt  = cnts@(p.i)
-                val face = "STPB" ++ p.i
+                val face = string.format("STPB%d", p.i)
                 patch.draw(x0 - patch.width(face), y, face)
                 if p.i == WI.me {
                     patch.draw(x0 - patch.width(face), y, "STFST01")
@@ -492,16 +494,16 @@ task WI_Stats_Net () {
 
     val done = watching :wi.accel {
         val bang = `:number sfx_barexp`
-        await (35, :wi.tic)
-        await WI_Count_All(cnts, "kills", "kills", 2, bang)
-        await (35, :wi.tic)
-        await WI_Count_All(cnts, "items", "items", 2, bang)
-        await (35, :wi.tic)
-        await WI_Count_All(cnts, "secret", "secret", 2, bang)
-        await (35, :wi.tic)
+        await :wi.tic -> drop(34)
+        await WI_Count_All(cnts, :kills, :kills, 2, bang)
+        await :wi.tic -> drop(34)
+        await WI_Count_All(cnts, :items, :items, 2, bang)
+        await :wi.tic -> drop(34)
+        await WI_Count_All(cnts, :secret, :secret, 2, bang)
+        await :wi.tic -> drop(34)
         if frags {
-            await WI_Count_All(cnts, "frags", "total", 1, `:number sfx_pldeth`)
-            await (35, :wi.tic)
+            await WI_Count_All(cnts, :frags, :total, 1, `:number sfx_pldeth`)
+            await :wi.tic -> drop(34)
         }
     }
 
@@ -547,7 +549,7 @@ task WI_Stats_Deathmatch () {
 
             ;; the faces: the killers in a column, the victims in a row
             loop _, p in WI.players {
-                val face = "STPB" ++ p.i
+                val face = string.format("STPB%d", p.i)
                 val x = (42 + 40 + (40 * p.i)) - (patch.width(face) // 2)
                 val y = 68 + (33 * p.i)
                 patch.draw(x, 68-33, face)
@@ -569,7 +571,7 @@ task WI_Stats_Deathmatch () {
     }
 
     val done = watching :wi.accel {
-        await (35, :wi.tic)
+        await :wi.tic -> drop(34)
         loop on :wi.tic {
             wi_sound_count()
             var ticking = false
@@ -588,7 +590,7 @@ task WI_Stats_Deathmatch () {
             until !ticking
         }
         wi_sound(`:number sfx_barexp`)
-        await (35, :wi.tic)
+        await :wi.tic -> drop(34)
     }
 
     if !done {
@@ -626,7 +628,7 @@ func wi_draw_place (n, names) {
         }
     }
     if !ok {
-        print("Could not place patch on level " ++ (n+1))
+        print(string.format("Could not place patch on level %d", n + 1))
     }
 }
 
@@ -643,7 +645,7 @@ task WI_Map () {
             }
             if WI.map {
                 val last = if WI.last == 8 => WI.next-1 => WI.last
-                loop i in (0, last) {
+                loop i in (0, last + 1) {
                     wi_draw_place(i, ["WISPLAT"])
                 }
                 if WI.didsecret {
@@ -664,23 +666,23 @@ task WI_Map () {
 
     if !WI.commercial {
         watching :wi.accel {
-            watching 140, :wi.tic {
+            watching :wi.tic -> drop(139) {
                 ;; on for 20 tics and off for 12 (the first time, on for 12)
                 await :wi.tic
                 set WI_POINTER = true
-                await (12, :wi.tic)
+                await :wi.tic -> drop(11)
                 loop {
                     set WI_POINTER = false
-                    await (12, :wi.tic)
+                    await :wi.tic -> drop(11)
                     set WI_POINTER = true
-                    await (20, :wi.tic)
+                    await :wi.tic -> drop(19)
                 }
             }
         }
     }
 
     set leaving = true
-    await (10, :wi.tic)
+    await :wi.tic -> drop(9)
     `G_WorldDone();`
     await false                ;; the engine takes some tics to leave
 }
@@ -706,7 +708,7 @@ task WI_Intermission () {
     }
 
     spawn {
-        loop on :wi.tic until `:boolean wi_accel()` {
+        loop on :wi.tic -> filter \{ `:boolean wi_accel()` } {
             emit :wi.accel
         }
     }
@@ -716,7 +718,7 @@ task WI_Intermission () {
         val name = if WI.commercial || (`:boolean gameversion >= exe_ultimate` && (WI.epsd == 3)) {
             "INTERPIC"
         } else {
-            "WIMAP" ++ WI.epsd
+            string.format("WIMAP%d", WI.epsd)
         }
         loop on :wi.draw {
             patch.draw(0, 0, name)

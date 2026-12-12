@@ -3,6 +3,8 @@
 ;; The graphics of the WAD ("patches"), by their names. The engine
 ;; draws them into the screen (V_DrawPatch).
 
+import string
+
 ```:prelude.c
 #include "deh_main.h"
 #include "i_swap.h"
@@ -16,24 +18,24 @@ static patch_t* patch_get (const char* name) {
 ```
 
 func patch_draw (x, y, name) {
-    `V_DrawPatch(a_dbl($x), a_dbl($y), patch_get(A_STR_OF($name)->s));`
+    `V_DrawPatch(a_dbl($x), a_dbl($y), patch_get($name:text));`
 }
 
 func patch_width (name) {
-    `:number SHORT(patch_get(A_STR_OF($name)->s)->width)`
+    `:number SHORT(patch_get($name:text)->width)`
 }
 
 func patch_height (name) {
-    `:number SHORT(patch_get(A_STR_OF($name)->s)->height)`
+    `:number SHORT(patch_get($name:text)->height)`
 }
 
 ;; The offsets of a graphic to its origin.
 func patch_left (name) {
-    `:number SHORT(patch_get(A_STR_OF($name)->s)->leftoffset)`
+    `:number SHORT(patch_get($name:text)->leftoffset)`
 }
 
 func patch_top (name) {
-    `:number SHORT(patch_get(A_STR_OF($name)->s)->topoffset)`
+    `:number SHORT(patch_get($name:text)->topoffset)`
 }
 
 ;; Draws a graphic in the middle of the screen, at the row `y`.
@@ -59,8 +61,8 @@ func font_patch (c) {
 ;; The width of a text in one line.
 func font_width (text) {
     var w = 0
-    loop i in #text {
-        val name = font_patch(string.byte(text, i))
+    loop _, c in text {
+        val name = font_patch(c)
         set w += if name => patch_width(name) => 4
     }
     w

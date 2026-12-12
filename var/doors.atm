@@ -188,7 +188,7 @@ task Door (d) {
             } else {
                 if dir == 0 {
                     `DOOR($d)->door.direction = 0;`
-                    await (150, :door.tic)
+                    await :door.tic -> drop(149)
                     `door_sound(DOOR($d), sfx_dorcls);`
                     (-1)
                 } else {
@@ -206,7 +206,7 @@ task Door (d) {
                 }
             }
         } with {
-            val e = await :door.use until (dir == -1) || (it == "door.use.player")
+            val e = await :door.use -> filter \{ (dir == -1) || (it == :door.use.player) }
             if dir == -1 => 1 => (-1)
         }
         until to == :end

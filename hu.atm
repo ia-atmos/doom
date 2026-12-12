@@ -256,9 +256,9 @@ func hu_maps () {
         t
     }
     [
-        doom       = from(45, \{ `:string hu_maps_doom[(int) a_dbl($it)]` }),
-        chex       = from(45, \{ `:string hu_maps_chex[(int) a_dbl($it)]` }),
-        commercial = from(96, \{ `:string hu_maps_commercial[(int) a_dbl($it)]` }),
+        doom       = from(45, \{ `:bytes hu_maps_doom[(int) a_dbl($it)]` }),
+        chex       = from(45, \{ `:bytes hu_maps_chex[(int) a_dbl($it)]` }),
+        commercial = from(96, \{ `:bytes hu_maps_commercial[(int) a_dbl($it)]` }),
     ]
 }
 
@@ -280,20 +280,20 @@ func hu_title () {
         `:boolean logical_gamemission == pack_tnt`  => m.commercial@(map - 1 + 64)
         else => "Unknown level"
     }
-    `:string DEH_String(A_STR_OF($name)->s)`
+    `:bytes DEH_String($name:text)`
 }
 
 func hu_talk_to_self () {
     set H.nobrainers += 1
     val n = H.nobrainers
     val text = ifs {
-        n < 3  => `:string HUSTR_TALKTOSELF1`
-        n < 6  => `:string HUSTR_TALKTOSELF2`
-        n < 9  => `:string HUSTR_TALKTOSELF3`
-        n < 32 => `:string HUSTR_TALKTOSELF4`
-        else   => `:string HUSTR_TALKTOSELF5`
+        n < 3  => `:bytes HUSTR_TALKTOSELF1`
+        n < 6  => `:bytes HUSTR_TALKTOSELF2`
+        n < 9  => `:bytes HUSTR_TALKTOSELF3`
+        n < 32 => `:bytes HUSTR_TALKTOSELF4`
+        else   => `:bytes HUSTR_TALKTOSELF5`
     }
-    `hu_say(DEH_String(A_STR_OF($text)->s));`     ;; a copy that lasts
+    `hu_say(DEH_String($text:text));`     ;; a copy that lasts
 }
 
 ;; Who a key starts a chat with (HU_BROADCAST for all, or a player
@@ -332,14 +332,13 @@ task Chat () {
             `:boolean hu_altdown` => {
                 val c = `:number hu_ev->data1` - 48           ;; '0'
                 if (c >= 0) && (c <= 9) {
-                    val macro = `:string chat_macros[(int) a_dbl($c)]`
+                    val macro = `:bytes chat_macros[(int) a_dbl($c)]`
                     `HU_queueChatChar(KEY_ENTER);`          ;; kill last message
-                    loop i in #macro {
-                        val b = string.byte(macro, i)
+                    loop _, b in macro {
                         `HU_queueChatChar(a_dbl($b));`
                     }
                     `HU_queueChatChar(KEY_ENTER);`
-                    `hu_say(A_STR_OF($macro)->s);`
+                    `hu_say($macro:text);`
                     `hu_eat = true;`
                     break
                 }
@@ -370,8 +369,7 @@ task Hud () {
         set H.fixed = false
         set H.stay  = false
         val title = hu_title()
-        loop i in #title {
-            val c = string.byte(title, i)
+        loop _, c in title {
             `HUlib_addCharToTextLine(&w_title, a_dbl($c));`
         }
 
@@ -382,7 +380,7 @@ task Hud () {
                 await :hu.show
                 loop {
                     watching :hu.show {
-                        await (HU_MSGTIMEOUT, :hu.tic)
+                        await :hu.tic -> drop(HU_MSGTIMEOUT - 1)
                         `message_on = false;`
                         set H.fixed = false
                         await false

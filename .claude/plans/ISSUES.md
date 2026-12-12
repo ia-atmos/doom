@@ -106,3 +106,4 @@ no decision needed), **done**, **closed** (settled with no change),
 | 90 | Excerpt, idiomatic: the boolean of `watching` (`wi.atm:381`) | shown |
 | 91 | Excerpt, bad: `await (35, :wi.tic)` as a second (`wi.atm:383`) | shown |
 | 92 | The parts as closed modules, the new command line | done 2026-12-02 |
+| 93 | The migration of #205 phase 4 (lang 63e489fc) | done 2026-12-12 |

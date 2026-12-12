@@ -71,7 +71,7 @@ void doom_start (void) {
 void doom_emit (const char* tag) {
     doom_start();
     if (DOOM_ST == A_OK) {
-        AVal evt = a_strz(tag);
+        AVal evt = a_tagz(tag);
         DOOM_ST = atm_emit(evt);
         a_dec(evt);
     }
@@ -84,7 +84,7 @@ void doom_emit (const char* tag) {
 void doom_emit_to (AVal to, const char* tag) {
     doom_start();
     if (DOOM_ST == A_OK) {
-        AVal evt = a_strz(tag);
+        AVal evt = a_tagz(tag);
         DOOM_ST = atm_emit_to(to, evt);
         a_dec(evt);
     }
@@ -95,7 +95,7 @@ void D_DoomFrames (void) {
     doom_start();
     AStatus st = DOOM_ST;
 
-    AVal frame = a_strz("frame");
+    AVal frame = a_tagz("frame");
     while (st==A_OK && atm_alive()) {
         st = atm_emit(frame);
     }
