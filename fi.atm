@@ -14,7 +14,7 @@
 ;;      :fi.draw        once per frame, to draw the finale
 ;;      :fi.key         a key went down, during the cast
 
-import math, string
+import math, to
 
 ```:prelude.c
 #include <string.h>
@@ -308,7 +308,7 @@ task FI_Bunny () {
                     fi_sound(`:number sfx_pistol`)
                     set FI_END = step
                 }
-                patch.draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, string.format("END%d", step))
+                patch.draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, to.stringf("END%d", step))
             }
         }
     }

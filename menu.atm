@@ -23,7 +23,7 @@
 ;;      :m.draw     the menus are drawn, over everything (M_Drawer)
 ;;      :m.tic      once per tic (M_Ticker)
 
-import math, string, vector
+import math, vector, to
 
 ```:prelude.c
 #include <ctype.h>
@@ -705,7 +705,7 @@ task QuickSave () {
             set M.quick = -2
         }
         else => {
-            val text = string.format(deh(`:bytes QSPROMPT`), M.saves@(M.quick))
+            val text = to.stringf(deh(`:bytes QSPROMPT`), M.saves@(M.quick))
             if (await Ask(text, true, false)) == K.confirm {
                 do_save(M.quick)
                 sound(SFX.swtchx)
@@ -719,7 +719,7 @@ task QuickLoad () {
         `:boolean netgame` => await Ask(deh(`:bytes QLOADNET`), false, false)
         M.quick < 0        => await Ask(deh(`:bytes QSAVESPOT`), false, false)
         else => {
-            val text = string.format(deh(`:bytes QLPROMPT`), M.saves@(M.quick))
+            val text = to.stringf(deh(`:bytes QLPROMPT`), M.saves@(M.quick))
             if (await Ask(text, true, false)) == K.confirm {
                 load_select(M.quick)
                 sound(SFX.swtchx)
@@ -789,7 +789,7 @@ task QuitDOOM (choice) {
     } else {
         `:bytes doom2_endmsg[gametic % NUM_QUITMESSAGES]`
     }
-    val text = string.format(deh(`:bytes "%s\n\n" DOSY`), deh(msg))
+    val text = to.stringf(deh(`:bytes "%s\n\n" DOSY`), deh(msg))
     if (await Ask(text, true, true)) == K.confirm {
         if !`:boolean netgame` {
             val i = (`:number gametic` >> 2) & 7

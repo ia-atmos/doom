@@ -17,7 +17,7 @@
 ;;
 ;;      :wi.accel       a player pressed fire or use, to skip a stage
 
-import math, string
+import math, to
 
 ```:prelude.c
 #include "deh_main.h"
@@ -108,7 +108,7 @@ func wi_draw_num (x, y, n, digits) {
         var cur = x
         loop in d {
             set cur -= w
-            patch.draw(cur, y, string.format("WINUM%d", v % 10))
+            patch.draw(cur, y, to.stringf("WINUM%d", v % 10))
             set v = v // 10
         }
         if n < 0 {
@@ -263,9 +263,9 @@ func wi_init () {
 ;; The name of a level, as a graphic.
 func wi_level (n) {
     if WI.commercial {
-        string.format("CWILV%02d", n)
+        to.stringf("CWILV%02d", n)
     } else {
-        string.format("WILV%d%d", WI.epsd, n)
+        to.stringf("WILV%d%d", WI.epsd, n)
     }
 }
 
@@ -310,7 +310,7 @@ task WI_Anim (i, a, stats) {
         ;; the animation 8 of the episode 1 has the graphics of the 4
         val j = if (WI.epsd == 1) && (i == 8) => 4 => i
         loop on :wi.draw -> filter \{ frame >= 0 } {
-            patch.draw(x, y, string.format("WIA%d%02d%02d", WI.epsd, j, frame))
+            patch.draw(x, y, to.stringf("WIA%d%02d%02d", WI.epsd, j, frame))
         }
     }
 }
@@ -476,7 +476,7 @@ task WI_Stats_Net () {
             var y = 50 + patch.height("WIOSTK")
             loop _, p in WI.players {
                 val cnt  = cnts@(p.i)
-                val face = string.format("STPB%d", p.i)
+                val face = to.stringf("STPB%d", p.i)
                 patch.draw(x0 - patch.width(face), y, face)
                 if p.i == WI.me {
                     patch.draw(x0 - patch.width(face), y, "STFST01")
@@ -549,7 +549,7 @@ task WI_Stats_Deathmatch () {
 
             ;; the faces: the killers in a column, the victims in a row
             loop _, p in WI.players {
-                val face = string.format("STPB%d", p.i)
+                val face = to.stringf("STPB%d", p.i)
                 val x = (42 + 40 + (40 * p.i)) - (patch.width(face) // 2)
                 val y = 68 + (33 * p.i)
                 patch.draw(x, 68-33, face)
@@ -628,7 +628,7 @@ func wi_draw_place (n, names) {
         }
     }
     if !ok {
-        print(string.format("Could not place patch on level %d", n + 1))
+        print(to.stringf("Could not place patch on level %d", n + 1))
     }
 }
 
@@ -718,7 +718,7 @@ task WI_Intermission () {
         val name = if WI.commercial || (`:boolean gameversion >= exe_ultimate` && (WI.epsd == 3)) {
             "INTERPIC"
         } else {
-            string.format("WIMAP%d", WI.epsd)
+            to.stringf("WIMAP%d", WI.epsd)
         }
         loop on :wi.draw {
             patch.draw(0, 0, name)

@@ -3,7 +3,7 @@
 ;; The graphics of the WAD ("patches"), by their names. The engine
 ;; draws them into the screen (V_DrawPatch).
 
-import string
+import to
 
 ```:prelude.c
 #include "deh_main.h"
@@ -52,7 +52,7 @@ func patch_center (y, name) {
 func font_patch (c) {
     val up = if (c >= 97) && (c <= 122) => c-32 => c
     if (up >= 33) && (up <= 95) {
-        string.format("STCFN%03d", up)
+        to.stringf("STCFN%03d", up)
     } else {
         nil
     }
