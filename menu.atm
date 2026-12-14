@@ -23,7 +23,7 @@
 ;;      :m.draw     the menus are drawn, over everything (M_Drawer)
 ;;      :m.tic      once per tic (M_Ticker)
 
-import math, vector, to
+import math, vector, to, bit
 
 ```:prelude.c
 #include <ctype.h>
@@ -792,7 +792,7 @@ task QuitDOOM (choice) {
     val text = to.stringf(deh(`:bytes "%s\n\n" DOSY`), deh(msg))
     if (await Ask(text, true, true)) == K.confirm {
         if !`:boolean netgame` {
-            val i = (`:number gametic` >> 2) & 7
+            val i = bit.and(bit.shr(`:number gametic`, 2), 7)
             sound(if `:boolean gamemode == commercial` => QUIT_SOUNDS2@i => QUIT_SOUNDS@i)
             `I_WaitVBL(105);`
         }

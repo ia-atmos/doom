@@ -17,7 +17,7 @@
 ;;
 ;;      :wi.accel       a player pressed fire or use, to skip a stage
 
-import math, to
+import math, to, bit
 
 ```:prelude.c
 #include "deh_main.h"
@@ -275,7 +275,7 @@ func wi_sound (id) {
 
 ;; The pistol shots while a counter runs: one at each 4 tics.
 func wi_sound_count () {
-    if (WI.tics & 3) == 0 {
+    if bit.and(WI.tics, 3) == 0 {
         wi_sound(`:number sfx_pistol`)
     }
 }
