@@ -646,13 +646,13 @@ task WI_Map () {
             if WI.map {
                 val last = if WI.last == 8 => WI.next-1 => WI.last
                 loop i in (0, last + 1) {
-                    wi_draw_place(i, ["WISPLAT"])
+                    wi_draw_place(i) <- &["WISPLAT"]
                 }
                 if WI.didsecret {
-                    wi_draw_place(8, ["WISPLAT"])
+                    wi_draw_place(8) <- &["WISPLAT"]
                 }
                 if WI_POINTER {
-                    wi_draw_place(WI.next, ["WIURH0", "WIURH1"])
+                    wi_draw_place(WI.next) <- &["WIURH0", "WIURH1"]
                 }
             }
             ;; "entering <level>"

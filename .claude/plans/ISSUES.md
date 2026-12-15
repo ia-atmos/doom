@@ -109,3 +109,4 @@ no decision needed), **done**, **closed** (settled with no change),
 | 93 | The migration of #205 phase 4 (lang 63e489fc) | done 2026-12-12 |
 | 94 | `string.format` to `to.stringf` (lang 7a60287b) | done 2026-12-13 |
 | 95 | The bitwise operators as `bit` (lang bbd3fa98) | done 2026-12-14 |
+| 96 | Constant tables on the call (`<- &[...]`) | done 2026-12-15 |
