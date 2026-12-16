@@ -11,9 +11,17 @@
 # `make test` compares the runs of tst/ with their expected outputs, and
 # `make test-c` does the same for the engine all in C.
 #
-# ATMOS is a checkout of the compiler (ia-atmos/lang), already built.
+# ATMOS is a checkout of the compiler (ia-atmos/lang), built at the
+# commit of tools/lang.pin (tools/setup.sh does it).
 
 ATMOS  ?= ../lang
+
+# the commit of the compiler that the expected outputs are made with
+LANG_PIN  := $(shell cat tools/lang.pin)
+LANG_HEAD := $(shell git -C $(ATMOS) rev-parse HEAD 2>/dev/null)
+ifneq ($(LANG_PIN),$(LANG_HEAD))
+$(warning $(ATMOS) is at $(LANG_HEAD), not at tools/lang.pin $(LANG_PIN): run tools/setup.sh)
+endif
 CC     ?= cc
 OUT    := out
 SDL_C  := $(shell sdl2-config --cflags)

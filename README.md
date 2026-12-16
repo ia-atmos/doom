@@ -31,11 +31,11 @@ question; the plan, the open items, and the decisions are in
 
 It needs a C compiler, `make`, SDL2 (`libsdl2-dev`), and a checkout of
 the compiler of Atmos ([ia-atmos/lang](https://github.com/ia-atmos/lang)),
-already built with `make`, at the commit `5da4b8e` or later. `ATMOS` is its
-path (default `../lang`).
+built, at the commit of `tools/lang.pin`. `ATMOS` is its path (default
+`../lang`); the Makefile warns when it is at another commit.
 
 ```
-./wad.sh                    # fetches the shareware DOOM1.WAD into wad/
+tools/setup.sh              # SDL2 if missing, the compiler at its pin, the WAD
 make ATMOS=<path>           # builds the four programs below
 make ATMOS=<path> test      # runs the tests of tst/
 out/doom -iwad wad/DOOM1.WAD
@@ -94,6 +94,8 @@ instructions exactly (it needs valgrind); see [`doc/bench.md`](doc/bench.md).
 | `cfg/` | `config.h`, which Chocolate Doom generates with CMake |
 | `tst/` | The test platform, the tests, and their expected outputs |
 | `doc/` | Documents of the study |
+| `tools/` | `setup.sh`, and `lang.pin`, the commit of the compiler |
+| `proto/` | Prototypes of the rewrite of the logic (`door.atm`: save and load with `goto`) |
 | `wad/` | The game data, fetched by `wad.sh` and not in the repository |
 
 ## Credits and licenses
