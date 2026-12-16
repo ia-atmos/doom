@@ -112,3 +112,5 @@ no decision needed), **done**, **closed** (settled with no change),
 | 96 | Constant tables on the call (`<- &[...]`) | done 2026-12-15 |
 | 97 | `goto` with labels: doors and the like as tasks with saved games (possibility) | the author's to decide |
 | 98 | The whole logic in Atmos, frame by frame; a hierarchical save | new goal of the author, 2026-12-16 |
+| 99 | State variables must go: `doc/state.md` | in work |
+| 100 | The implementation plan of the whole logic | written 2026-12-16 |
