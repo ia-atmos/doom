@@ -24,6 +24,10 @@
 //     <frame> press <key>      down at <frame>, up at <frame>+1
 //     <frame> shot  <file>     writes the screen of <frame> (a PPM file)
 //     <frame> quit             ends the run after <frame>
+//     <frame> reload           after <frame>, inside a level: saves the
+//                              game and loads it at once (the test of
+//                              the save: a run with reloads must have
+//                              the trace of the run with none)
 //
 // A key is a name of the table below, or a single character.
 //
@@ -56,6 +60,8 @@
 
 #include "doom/doomstat.h"
 #include "doom/p_local.h"
+#include "doom/p_saveg.h"
+#include "doom/g_game.h"
 #include "doom/r_state.h"
 
 extern int tst_clock;
@@ -142,7 +148,7 @@ void I_ReadScreen (pixel_t *scr)
 
 // The script.
 
-typedef enum { TST_DOWN, TST_UP, TST_SHOT, TST_QUIT } tst_kind_t;
+typedef enum { TST_DOWN, TST_UP, TST_SHOT, TST_QUIT, TST_RELOAD } tst_kind_t;
 
 typedef struct
 {
@@ -279,6 +285,10 @@ static void TST_Load (const char *file)
         {
             TST_Add(frame, TST_QUIT, 0, NULL);
         }
+        else if (n >= 2 && !strcmp(cmd, "reload"))
+        {
+            TST_Add(frame, TST_RELOAD, 0, NULL);
+        }
         else
         {
             I_Error("%s:%d: invalid command", file, line);
@@ -288,6 +298,13 @@ static void TST_Load (const char *file)
     fclose(f);
 }
 
+// The keys that the script holds down, posted again after a reload:
+// loading a level forgets them (G_DoLoadLevel), as a load from the menu
+// does, and the test of the save is about the game, not the input.
+
+static boolean tst_held[256];
+static boolean tst_repost = false;
+
 // Input: the events of the script whose frame is the current one.
 // The engine calls I_StartTic once per frame, except during a screen
 // wipe, when it reads no input: an event that falls in a wipe is posted
@@ -296,6 +313,20 @@ static void TST_Load (const char *file)
 void I_StartTic (void)
 {
     int i;
+
+    if (tst_repost)
+    {
+        tst_repost = false;
+
+        for (i = 0; i < 256; i++)
+        {
+            if (tst_held[i])
+            {
+                event_t ev = { ev_keydown, i, i, i, 0, 0 };
+                D_PostEvent(&ev);
+            }
+        }
+    }
 
     for (i = 0; i < tst_ncmds; i++)
     {
@@ -317,6 +348,7 @@ void I_StartTic (void)
             ev.data4 = 0;
             ev.data5 = 0;
             D_PostEvent(&ev);
+            tst_held[cmd->key & 255] = (cmd->kind == TST_DOWN);
             cmd->frame = -1;        // done
         }
     }
@@ -455,6 +487,57 @@ static void TST_Shot (const char *file)
     fclose(f);
 }
 
+// The reload: the steps of G_DoSaveGame and G_DoLoadGame, with no
+// message, no file of a slot, and no screen wipe.
+
+static void TST_Reload (void)
+{
+    char *file = P_TempSaveGameFile();
+    gamestate_t wipe = wipegamestate;
+    int time;
+
+    if (gamestate != GS_LEVEL)
+    {
+        return;
+    }
+
+    save_stream = fopen(file, "wb");
+    if (save_stream == NULL)
+    {
+        I_Error("%s: cannot write the save", file);
+    }
+    savegame_error = false;
+    P_WriteSaveGameHeader("reload");
+    P_ArchivePlayers();
+    P_ArchiveWorld();
+    P_ArchiveThinkers();
+    P_ArchiveSpecials();
+    P_WriteSaveGameEOF();
+    fclose(save_stream);
+
+    save_stream = fopen(file, "rb");
+    if (save_stream == NULL || !P_ReadSaveGameHeader())
+    {
+        I_Error("%s: cannot read the save", file);
+    }
+    time = leveltime;
+    G_InitNew(gameskill, gameepisode, gamemap);
+    leveltime = time;
+    P_UnArchivePlayers();
+    P_UnArchiveWorld();
+    P_UnArchiveThinkers();
+    P_UnArchiveSpecials();
+    if (!P_ReadSaveGameEOF())
+    {
+        I_Error("%s: bad save", file);
+    }
+    fclose(save_stream);
+    remove(file);
+
+    wipegamestate = wipe;
+    tst_repost = true;
+}
+
 // The end of a frame.
 
 void I_FinishUpdate (void)
@@ -491,6 +574,10 @@ void I_FinishUpdate (void)
         else if (cmd->kind == TST_QUIT)
         {
             quit = true;
+        }
+        else if (cmd->kind == TST_RELOAD)
+        {
+            TST_Reload();
         }
     }
 
