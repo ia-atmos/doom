@@ -72,6 +72,9 @@ By the author:
   sectors with their doors and lifts, the switches, the automap; the
   state of each thing as a label (`at=:opening`) and counters; the
   order of the lists is part of the state; references are paths.
+- **Scope**: the logic is the table above; the renderer, the WAD, the
+  video, the sound device and the network stay in C ("Escopo
+  confirmado", 2026-12-16).
 - From before, unchanged: commits straight to `main`, small, each with
   all the expected outputs identical; documents, code and commits in
   English, the talk with the author in Portuguese; the engine copy in
@@ -80,8 +83,6 @@ By the author:
 Recommended, not answered yet. Asked to the author one at a time,
 before building on each:
 
-- **Scope** (confirm): the logic is the table above; the renderer, the
-  WAD, the video, the sound device and the network stay in C.
 - **Numbers** (confirm): the game computes in fixed point of 32 bits
   that wraps, and in angles of 32 bits without sign. The program is
   built with integers of 32 bits (`atm=[integer=32]`), or keeps the
