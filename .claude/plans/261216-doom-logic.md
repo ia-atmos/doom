@@ -204,7 +204,7 @@ report to the compiler what dominates.
 
 - **The cost.** A level has hundreds of things; a tic delivered to a
   task costs about two thousand instructions.
-- **The `goto`** is not implemented. Slices 1, 3 and 4 can be written
+- **The `goto`** is on `main` of lang since 2026-12-16 (`00729d6`, `33fd1a2`; manual, section "Goto"). Before that it was not implemented. Slices 1, 3 and 4 can be written
   with the counters in the record from the start, and get their labels
   when it arrives; slice 2 waits for it.
 - **The table** is where tasks help least (`doc/study.md`).
