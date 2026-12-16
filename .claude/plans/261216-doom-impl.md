@@ -6,8 +6,7 @@ author's request ("depois escreva um plano de implementacao"). Above it
 sits `PORTS.md` of `ia-atmos/lang` (read at `dc6299cb`); its first rule
 holds for every step: **state variables must go**.
 
-Nothing here is started. The items marked "(confirm)" in
-`261216-doom-logic.md` come first, one at a time.
+First slice confirmed: the specials. Started with I0 (2026-12-16).
 
 ## The rule of every step
 
@@ -23,40 +22,35 @@ A step is one commit or a few, each with:
 
 ## How a thing of the simulation is written
 
-Three choices that every slice uses. To confirm with the author before
-slice 1 (they are the "(confirm)" items, made concrete).
+Settled with the author (2026-12-16, after `proto/door.atm`):
 
 1. **A thing is a record and a task.** The record is a table of Atmos
-   with all that a save needs: its data, its counters, and where it is
-   (`at`, a tag). The task is its behavior.
-2. **A behavior is a loop over phases, each a task that returns the
-   next one** (`PORTS.md`, section 7):
+   with all that a save needs: its data and its counters. Where the
+   task is goes in `state` only when saving, as `data.path(t)`.
+2. **One task per kind, entered by `goto`**:
 
    ```
    task Door (d) {
-       loop {
-           set d.at = await PHASES@(d.at) (d)
-           until d.at == nil
-       }
+       goto d.state                ;; nil: a new door
+       ::opening::
+       loop { await :tic ; until d.ceiling + d.speed > d.top ; ... }
+       set d.wait = 150
+       ::waiting::
+       loop { await :tic ; set d.wait = d.wait - 1 ; until d.wait == 0 }
+       ::closing::
+       ...
    }
    ```
 
-   A phase is a sequence with its counters in the record
-   (`loop { await :tic ; set d.wait -= 1 ; until d.wait == 0 }`), so a
-   thing can be entered at any phase, with no `goto`: a load makes the
-   record and spawns the task. When the `goto` of `atmos-goto` is on
-   `main`, the phases of one thing may become labels of one task; the
-   record and the save do not change.
+   A counter of a period stays in the record (the save at any tic
+   needs it); a jump back (`goto :opening` when a door is blocked) is
+   a label of the same task.
 3. **The order of C is kept by one ordered pool per level.** Until the
    objects are in Atmos too, a thing in Atmos keeps a stub in the list
    of thinkers of C, which emits the tic to its task (as the variant
    does), so that it runs at its place among the things still in C.
    When the last kind of thinker is in Atmos, the list of C goes, and
    the tic is one event to the pool.
-
-Open, for the author: `PORTS.md` removes the counters of periods ("a
-loop that awaits"), and the save at any tic needs them in the record.
-Recommended: the counter stays, as data of the save, and only there.
 
 ## I0. Before the first slice
 

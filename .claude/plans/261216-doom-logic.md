@@ -70,7 +70,7 @@ By the author:
   the starting point ("Formato serve", 2026-12-16): a tagged table with
   the game, the time, the generators, the players, the things, the
   sectors with their doors and lifts, the switches, the automap; the
-  state of each thing as a label (`at=:opening`) and counters; the
+  state of each thing as a path of a goto (`state=:waiting`) and counters; the
   order of the lists is part of the state; references are paths.
 - **Scope**: the logic is the table above; the renderer, the WAD, the
   video, the sound device and the network stay in C ("Escopo
@@ -90,6 +90,13 @@ By the author:
 - **The order** (settled by the session, as fidelity requires): one
   pool of the level for all the thinkers, in the order of C; the
   phases of a tic as events; a thinker made during a tic runs in it.
+- **The first slice**: the specials (lights, doors, lifts, ceilings,
+  floors, switches, teleports, the lines) ("1", 2026-12-16).
+- **Where a thing is** (from the prototype `proto/door.atm`, shown to
+  the author 2026-12-16): the record has a field `state`, written only
+  by the save, as `data.path(t)` (lang 37b2f68); the load spawns the
+  task, whose first statement is `goto d.state`. No `set d.at` by hand.
+  The counters (`wait`) stay in the record, as data of the save.
 - From before, unchanged: commits straight to `main`, small, each with
   all the expected outputs identical; documents, code and commits in
   English, the talk with the author in Portuguese; the engine copy in
@@ -98,7 +105,6 @@ By the author:
 Recommended, not answered yet. Asked to the author one at a time,
 before building on each:
 
-- **The first slice** (confirm): see below.
 - **The old saves** (confirm): the format of `p_saveg.c` is no longer
   read nor written.
 
