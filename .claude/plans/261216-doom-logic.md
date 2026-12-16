@@ -75,6 +75,11 @@ By the author:
 - **Scope**: the logic is the table above; the renderer, the WAD, the
   video, the sound device and the network stay in C ("Escopo
   confirmado", 2026-12-16).
+- **Numbers**: the program is built with integers of 32 bits
+  (`atm=[integer=32]`), so that sums and shifts wrap as in C; the
+  multiply and divide of fixed point (64 bits in the middle) and the
+  comparison of angles without sign are small C functions of a module
+  `fx` ("32 bits ok", 2026-12-16).
 - From before, unchanged: commits straight to `main`, small, each with
   all the expected outputs identical; documents, code and commits in
   English, the talk with the author in Portuguese; the engine copy in
@@ -83,10 +88,6 @@ By the author:
 Recommended, not answered yet. Asked to the author one at a time,
 before building on each:
 
-- **Numbers** (confirm): the game computes in fixed point of 32 bits
-  that wraps, and in angles of 32 bits without sign. The program is
-  built with integers of 32 bits (`atm=[integer=32]`), or keeps the
-  arithmetic in small C functions.
 - **The table of states** (confirm): the 967 rows become data of
   Atmos, and each kind of thing is a task that is an interpreter of its
   rows, or a task of its own with a label per phase, as the zombieman
@@ -97,6 +98,31 @@ before building on each:
 - **The first slice** (confirm): see below.
 - **The old saves** (confirm): the format of `p_saveg.c` is no longer
   read nor written.
+
+## The border with C (proposal, 2026-12-16)
+
+Atmos owns the logic and its records; C keeps the renderer, and the
+renderer reads the world from its own structs. So those structs stay,
+as a view of the world that Atmos writes, and only the fields that the
+renderer reads (measured in `r_*.c`):
+
+| C struct | Fields the renderer reads | Who writes them |
+|---|---|---|
+| `sector_t` | `floorheight`, `ceilingheight`, `lightlevel`, `floorpic`, `ceilingpic`, `thinglist` | Atmos, when a special moves a plane, a light changes, a thing enters or leaves the sector |
+| `side_t` | `textureoffset`, `rowoffset`, `toptexture`, `midtexture`, `bottomtexture` | Atmos (switches, the scrolling wall) |
+| `mobj_t` | `x`, `y`, `z`, `angle`, `sprite`, `frame`, `flags` (shadow), `snext` | Atmos, at the end of each move and of each row |
+| `player_t` | `mo`, `viewz`, `extralight`, `fixedcolormap`, `powers`, `psprites` | Atmos |
+| the geometry: vertexes, lines, nodes, subsectors, the blockmap | everything | C, once, when the level loads; Atmos reads it, never writes it |
+
+- A thing in Atmos is a record with all of its state (what the save
+  writes), and a pointer to its `mobj_t`, which holds only what is
+  drawn. The `mobj_t` is born and dies with the task.
+- The geometry is read by Atmos through a few functions of C of pure
+  geometry (which side of a line a point is on, the walk of the
+  blockmap, the intercepts of a trace), the class "binding" of
+  `PORTS.md`; their logic (what a line does when crossed) is Atmos.
+- The renderer is the only reader of the view: the logic never reads
+  a field of the view back, it reads its record.
 
 ## Slices
 
