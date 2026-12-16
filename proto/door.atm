@@ -1,0 +1,84 @@
+;; Prototype: save and load of a door, with goto (plan 261216-doom-logic).
+;; Real case: E1M1, test `level`, sector 4, the door the player opens at
+;; tic 505 (T_VerticalDoor, vld_normal: up, wait 150, down, removed).
+;; Heights are fixed point 16.16, as in C.
+;;
+;;   atmos door.atm full                 -- tics 506.. to the end
+;;   atmos door.atm save <tic> <file>    -- runs to <tic>, saves, stops
+;;   atmos door.atm load <file>          -- loads and runs to the end
+
+import data, io, to
+
+val FRACUNIT = 65536
+
+task Door (d) {
+    goto d.at                       ;; nil: a new door, from the start
+    ::opening::
+    set d.at = :opening
+    loop {
+        await :tic
+        until d.ceiling + d.speed > d.top     ;; pastdest: one tic at the top
+        set d.ceiling = d.ceiling + d.speed
+    }
+    set d.ceiling = d.top
+    set d.wait = 150                ;; VDOORWAIT
+    ::waiting::
+    set d.at = :waiting
+    loop {
+        await :tic
+        set d.wait = d.wait - 1
+        until d.wait == 0           ;; direction = -1, no move this tic
+    }
+    ::closing::
+    set d.at = :closing
+    loop {
+        await :tic
+        until d.ceiling - d.speed < d.floor
+        set d.ceiling = d.ceiling - d.speed
+    }
+    set d.ceiling = d.floor
+    set d.at = :done                ;; P_RemoveThinker
+}
+
+val args = [...]
+val mode = args@0
+val arg2 = args@1
+val arg3 = args@2
+var save
+ifs {
+    mode ?? ("load") => {
+        val f = io.open(arg2)
+        set save = data.load(io.read(f, :all))
+        io.close(f)
+    }
+    else => {
+        set save = :Save [
+            tic = 505,
+            sectors = [
+                @4 = [ door = :Door [
+                    speed = 2 * FRACUNIT, top = 68 * FRACUNIT,
+                    floor = 0, ceiling = 0,
+                ] ],
+            ],
+        ]
+    }
+}
+
+val stop = (mode ?? ("save")) && to.number(arg2)
+val door = save.sectors@4.door
+spawn Door(door)
+loop {
+    until door.at == :done
+    set save.tic = save.tic + 1
+    val old = door.ceiling
+    emit :tic
+    if door.ceiling != old {
+        print(save.tic, door.ceiling)
+    }
+    if save.tic == stop {
+        val f = io.open(arg3, "w")
+        io.write(f, data.dump(save), "\n")
+        io.close(f)
+        break
+    }
+}
