@@ -80,6 +80,16 @@ By the author:
   multiply and divide of fixed point (64 bits in the middle) and the
   comparison of angles without sign are small C functions of a module
   `fx` ("32 bits ok", 2026-12-16).
+- **The table of states**: each kind of monster and of weapon is one
+  task, with `watching` and `par` (the pain aborts the chase or the
+  attack, the death aborts all), entered at a label by the `goto` when
+  a save is loaded; the rows stay as data of frames and times, made
+  by a converter, and DeHackEd still changes those; the things with
+  no behavior of their own (items, decorations, missiles, puffs) are
+  one task that plays their rows ("Task única por tipo", 2026-12-16).
+- **The order** (settled by the session, as fidelity requires): one
+  pool of the level for all the thinkers, in the order of C; the
+  phases of a tic as events; a thinker made during a tic runs in it.
 - From before, unchanged: commits straight to `main`, small, each with
   all the expected outputs identical; documents, code and commits in
   English, the talk with the author in Portuguese; the engine copy in
@@ -88,13 +98,6 @@ By the author:
 Recommended, not answered yet. Asked to the author one at a time,
 before building on each:
 
-- **The table of states** (confirm): the 967 rows become data of
-  Atmos, and each kind of thing is a task that is an interpreter of its
-  rows, or a task of its own with a label per phase, as the zombieman
-  of the variant. DeHackEd patches the rows: say what happens to it.
-- **The order** (confirm): the list of thinkers of C fixes who draws
-  each random number. The port keeps one ordered pool, in the order of
-  C.
 - **The first slice** (confirm): see below.
 - **The old saves** (confirm): the format of `p_saveg.c` is no longer
   read nor written.
