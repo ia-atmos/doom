@@ -91,7 +91,7 @@ Milestone M2 of `PORTS.md` is I1.2: one kind of thing, identical.
 |---|---|
 | I2.1 | The writer: the table of the example approved (`:Save [...]`), written with the library; the sections of what is still in C (players, things) are made by natives that read the C structs field by field, and are deleted as each part moves |
 | I2.2 | The reader: the level is loaded, then each section is applied; the things in Atmos are spawned at their `at`, in the order of the file |
-| I2.3 | `p_saveg.c` leaves the build; the menus read the description from the new file; the old saves are no longer read (if the author confirms) |
+| I2.3 | `p_saveg.c` leaves the build; the menus read the description from the new file; the old saves are no longer read (confirmed 2026-12-16) |
 | I2.4 | A screenshot of a save file in the report, and the test of I0.2 on every script |
 
 ## I3. The player and its weapons (slice 3)

@@ -102,11 +102,10 @@ By the author:
   English, the talk with the author in Portuguese; the engine copy in
   `engine/`, the oracle in C, the shareware WAD.
 
-Recommended, not answered yet. Asked to the author one at a time,
-before building on each:
-
-- **The old saves** (confirm): the format of `p_saveg.c` is no longer
-  read nor written.
+- **The old saves**: the format of `p_saveg.c` is dropped, neither
+  read nor written; the game uses only the new file (`:Save [...]`).
+  Its save loses state anyway (`doc/save.md`) ("1. largar o formato
+  antigo do p_saveg.c", 2026-12-16).
 
 ## The border with C (2026-12-16, "Fronteira serve")
 
