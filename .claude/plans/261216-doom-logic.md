@@ -124,6 +124,52 @@ renderer reads (measured in `r_*.c`):
 - The renderer is the only reader of the view: the logic never reads
   a field of the view back, it reads its record.
 
+## The tic, and one task per kind (2026-12-16, from the author's points)
+
+- **A tic has phases, in the order of `P_Ticker`**: the players
+  (`P_PlayerThink`, in the order of the players), then all the
+  thinkers, then the animated textures and the buttons
+  (`P_UpdateSpecials`), then the items that come back in nightmare
+  (`P_RespawnSpecials`). Each phase is an event that the level emits in
+  turn, and each task reacts to its own: the player is a task that
+  awaits `:tic.player`, not a function called by the level.
+- **One list of thinkers, one pool.** C runs doors, lifts, lights and
+  objects in one list, in the order they were made. So they go in one
+  pool of the level, not in a pool per sort.
+- **A thinker made during a tic runs in that tic**: C appends it to the
+  end of the list, and the walk reaches it. An emit does not wake a
+  task spawned during it, so the level emits the phase again to the
+  ones made during it, until none is left. To check first, with a
+  small program, and to report to the compiler session if a pool can
+  say it better.
+- **One task per kind**, with `watching` and `par` (the pain aborts the
+  chase or the attack, the death aborts all, the corpse waits to be
+  raised), not a table of phases that return the next one. To enter
+  it at any point of a save it needs the labels of the `goto`; the
+  save as data (slice 2) waits for it anyway.
+
+## The flow of control across the border
+
+Per frame: the engine's C calls the program (`D_DoomFrames`, already
+so); the program calls `TryRunTics` (C: input, network), which calls
+`G_Ticker`; `P_Ticker` becomes a call of C that emits `:tic` to the
+level, and the whole tic runs in Atmos, synchronously, inside that
+call; then the program calls `D_Display` (C), which reads the view.
+
+- Atmos writes a field of the view at the moment it changes it (a
+  plane that moves, a thing that moves), not at the end of the tic:
+  while C logic remains (the slices in between), it reads the view in
+  the same tic.
+- Atmos calls C for: the geometry (pure, read only); linking a thing
+  into the lists of its sector and of the blockmap (the renderer walks
+  the first); the random numbers while C also draws them; the sound
+  device.
+- C calls Atmos for: the tic, the level start, the commands, the
+  responders (as today).
+- At the end of the rewrite, C calls the program once per tic and once
+  per frame, and the program calls C only for geometry, links, and
+  devices.
+
 ## Slices
 
 A complete result early, then more. Each slice ends with the 21 runs
