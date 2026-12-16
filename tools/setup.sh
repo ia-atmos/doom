@@ -31,6 +31,7 @@ if [ "$HEAD" != "$PIN" ]; then
     git -C "$ATMOS" checkout -q "$PIN"
 fi
 make -C "$ATMOS" -j8 >/dev/null
+make -C "$ATMOS" -j8 build/libatmos-i32.a >/dev/null    # atm.cfg: integer=32
 
 "$ROOT/wad.sh"
 echo "ready: make test ATMOS=$ATMOS"

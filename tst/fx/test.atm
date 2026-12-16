@@ -1,0 +1,16 @@
+;; The test of fx: the same as ref.c, on the pairs of the standard input.
+import to, io, vector
+val fx = import "../../fx.atm"
+loop {
+    val l = io.read()
+    until l == nil
+    val w = vector.slices(l, " ")
+    val a = to.number(w@0, :number.integer)
+    val b = to.number(w@1, :number.integer)
+    val n = to.number(w@2, :number.integer)
+    print(to.stringf("%d %d %d %d",
+        if b == 0 => 0 => fx.mul(a, b),
+        if b == 0 => 0 => fx.div(a, b),
+        if fx.ult(a, b) => 1 => 0,
+        fx.ushr(a, n)))
+}

@@ -1,0 +1,58 @@
+;; NUMBERS AS IN C
+;;
+;; The program has integers of 32 bits (atm.cfg), so that a sum, a
+;; product and a shift to the left wrap as in the C of the engine, and
+;; `//` and `%` truncate as in C. This module has the rest of what the
+;; logic of the game does with its numbers in C:
+;;
+;; - fixed point 16.16 (fixed_t): the product and the quotient, which
+;;   take 64 bits in the middle (m_fixed.c);
+;; - angles (angle_t), which are unsigned: the comparison, and the shift
+;;   to the right that fills with zeros (an angle to an index of the
+;;   tables of sines).
+;;
+;; Each is one line of C, the same as the engine's.
+
+```:prelude.c
+#include <stdint.h>
+#include <stdlib.h>
+
+static int32_t fx_mul (int32_t a, int32_t b) {
+    return (int32_t) (((int64_t) a * (int64_t) b) >> 16);
+}
+
+static int32_t fx_div (int32_t a, int32_t b) {
+    if ((abs(a) >> 14) >= abs(b)) {
+        return ((a ^ b) < 0) ? INT32_MIN : INT32_MAX;
+    }
+    return (int32_t) (((int64_t) a * 65536) / b);
+}
+```
+
+;; FixedMul
+func fx_mul (a, b) {
+    `:number.integer fx_mul($a.u.i, $b.u.i)`
+}
+
+;; FixedDiv, with its saturation when the quotient does not fit
+func fx_div (a, b) {
+    `:number.integer fx_div($a.u.i, $b.u.i)`
+}
+
+;; a < b, as unsigned (angle_t)
+func fx_ult (a, b) {
+    `:boolean (uint32_t) $a.u.i < (uint32_t) $b.u.i`
+}
+
+;; a >> n, as unsigned (angle_t)
+func fx_ushr (a, n) {
+    `:number.integer (int32_t) ((uint32_t) $a.u.i >> $n.u.i)`
+}
+
+[
+    unit = 65536,       ;; FRACUNIT
+    mul  = fx_mul,
+    div  = fx_div,
+    ult  = fx_ult,
+    ushr = fx_ushr,
+]

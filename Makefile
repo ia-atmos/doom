@@ -50,7 +50,8 @@ ATM_OUT  := $(OUT)/engine/src/doom/f_wipe.o $(OUT)/engine/src/doom/wi_stuff.o \
             $(OUT)/engine/src/doom/hu_stuff.o
 ATM_OBJS := $(OUT)/doom.atm.o
 C_OBJS   := $(OUT)/c/main.o
-ATM_LIB  := $(ATMOS)/build/libatmos.a
+ATM_LIB  := $(ATMOS)/build/libatmos-i32.a
+VAR_LIB  := $(ATMOS)/build/libatmos.a
 
 all: $(OUT)/doom $(OUT)/doom-tst $(OUT)/doom-c $(OUT)/doom-c-tst
 
@@ -71,18 +72,19 @@ $(OUT)/doom-c-tst: $(C_OBJS) $(TST_OBJS)
 ATM_SRCS := $(wildcard *.atm var/*.atm)
 ATM_CC    = $(CC) $(CFLAGS) -I$(ATMOS)/src/runtime
 
-# $(call atm,<program>,<dir>,<flags>): the units of the program in
-# <dir>, compiled with <flags>, joined into <dir>.o
+# $(call atm,<program>,<dir>,<flags>,<cfg>): the units of the program in
+# <dir>, built by the configuration <cfg>, compiled with <flags>, joined
+# into <dir>.o
 define atm
 	@mkdir -p $(2)
 	@rm -f $(2)/*.c $(2)/*.o
-	$(ATMOS)/atmos --emit=c:$(2) $(1) > /dev/null
+	$(ATMOS)/atmos --cfg=$(4) --emit=c:$(2) $(1) > /dev/null
 	for c in $(2)/*.c; do $(ATM_CC) $(3) -c $$c -o $${c%.c}.o || exit 1; done
 	$(CC) -r -nostdlib -o $(2).o $(2)/*.o
 endef
 
-$(OUT)/doom.atm.o: $(ATM_SRCS) $(ATMOS)/atmos
-	$(call atm,game.atm,$(OUT)/doom.atm,)
+$(OUT)/doom.atm.o: $(ATM_SRCS) atm.cfg $(ATMOS)/atmos
+	$(call atm,game.atm,$(OUT)/doom.atm,-DATM_INTEGER_32,atm.cfg)
 
 # THE VARIANT of the study (var.atm): a door and the zombieman as tasks;
 # no saved games
@@ -91,10 +93,13 @@ VAR_OUT  := $(ATM_OUT) $(OUT)/engine/src/doom/p_doors.o $(OUT)/engine/src/doom/p
 var: $(OUT)/doom-var-tst
 
 $(OUT)/doom-var-tst: $(OUT)/var.atm.o $(filter-out $(VAR_OUT), $(TST_OBJS))
-	$(CC) -o $@ $^ $(ATM_LIB) $(SDL_L) -lm
+	$(CC) -o $@ $^ $(VAR_LIB) $(SDL_L) -lm
 
-$(OUT)/var.atm.o: $(ATM_SRCS) $(ATMOS)/atmos
-	$(call atm,var.atm,$(OUT)/var.atm,-DDOOM_VARIANT)
+$(OUT)/var.atm.o: $(ATM_SRCS) var.cfg $(ATMOS)/atmos
+	$(call atm,var.atm,$(OUT)/var.atm,-DDOOM_VARIANT,var.cfg)
+
+test-fx:
+	tst/fx.sh
 
 test: $(OUT)/doom-tst
 	tst/run.sh
