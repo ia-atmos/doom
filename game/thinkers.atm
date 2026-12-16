@@ -1,0 +1,184 @@
+;; THE THINKERS OF C AND THE TASKS
+;;
+;; While the rewrite of the logic is under way, a thing in Atmos keeps a
+;; thinker in the list of C (p_tick.c), so that its tic comes at its
+;; place among the thinkers still in C: the order of the original, and so
+;; of P_Random. The function of that thinker is a stub, which emits the
+;; tic to the task of the thing (`:tic`, to that task only).
+;;
+;; The tasks of the thinkers (C side, below):
+;;
+;;      th_add(th)      a new thinker: its slot, a small integer, which a
+;;                      task keeps (a pointer of C does not fit an integer
+;;                      of 32 bits)
+;;      th_find(th)     the slot of a thinker, or -1
+;;      th_ptr(slot)    the thinker of a slot
+;;      th_tic(th)      the tic of a thinker: to its task
+;;
+;; The events to the program:
+;;
+;;      :thinkers.reset     the list of C is emptied (a level starts, or a
+;;                          game is loaded): every thing in Atmos ends
+;;      :save.sync          a game is about to be saved by p_saveg.c: each
+;;                          thing writes its record into its struct of C
+;;
+;; p_tick.c and p_saveg.c leave the build of the program, and are
+;; included below, unedited, with two functions renamed.
+
+```:prelude.h
+#include "p_local.h"
+int   th_add (void* th);
+int   th_find (void* th);
+void* th_ptr (int slot);
+void  th_task (int slot, AVal task);
+void  th_del (int slot);
+void  th_tic (void* th);
+void  doom_emit_v (AVal evt);
+AVal  doom_evt (const char* tag);
+void  doom_evt_int (AVal evt, const char* key, long v);
+```
+
+```:prelude.c
+#define P_InitThinkers    P_InitThinkers_C
+#include "p_tick.c"
+#undef P_InitThinkers
+#define P_ArchiveSpecials P_ArchiveSpecials_C
+#include "p_saveg.c"
+#undef P_ArchiveSpecials
+
+// The slots: a thinker and its task. A free slot has th == NULL, and is
+// linked by `next`.
+typedef struct { void* th; AVal task; int next; } th_slot_t;
+static th_slot_t* TH_S = NULL;
+static int TH_NS = 0, TH_FREE = -1;
+
+// The index from a thinker to its slot: open addressing, a power of
+// two, -1 empty, -2 removed.
+static int* TH_IX = NULL;
+static int TH_CAP = 0, TH_USED = 0;
+
+static unsigned th_hash (void* th) {
+    uintptr_t p = (uintptr_t) th;
+    return (unsigned) ((p >> 4) * 2654435761u);
+}
+
+static void th_index (int cap) {
+    free(TH_IX);
+    TH_IX = malloc(cap * sizeof(int));
+    for (int i = 0; i < cap; i++) TH_IX[i] = -1;
+    TH_CAP = cap;
+    TH_USED = 0;
+    for (int s = 0; s < TH_NS; s++) {
+        if (TH_S[s].th != NULL) {
+            unsigned h = th_hash(TH_S[s].th) & (cap - 1);
+            while (TH_IX[h] != -1) h = (h + 1) & (cap - 1);
+            TH_IX[h] = s;
+            TH_USED++;
+        }
+    }
+}
+
+static int* th_pos (void* th) {     // its place in the index, or NULL
+    if (TH_CAP == 0) return NULL;
+    unsigned h = th_hash(th) & (TH_CAP - 1);
+    while (TH_IX[h] != -1) {
+        if (TH_IX[h] >= 0 && TH_S[TH_IX[h]].th == th) return &TH_IX[h];
+        h = (h + 1) & (TH_CAP - 1);
+    }
+    return NULL;
+}
+
+int th_find (void* th) {
+    int* p = th_pos(th);
+    return (p == NULL) ? -1 : *p;
+}
+
+int th_add (void* th) {
+    int s;
+    if (TH_FREE >= 0) {
+        s = TH_FREE;
+        TH_FREE = TH_S[s].next;
+    } else {
+        s = TH_NS++;
+        TH_S = realloc(TH_S, TH_NS * sizeof(*TH_S));
+    }
+    TH_S[s].th = th;
+    TH_S[s].task = a_nil();
+    TH_S[s].next = -1;
+    if (2 * (TH_USED + 1) > TH_CAP) {
+        th_index((TH_CAP == 0) ? 256 : 2 * TH_CAP);
+    } else {
+        unsigned h = th_hash(th) & (TH_CAP - 1);
+        while (TH_IX[h] >= 0) h = (h + 1) & (TH_CAP - 1);
+        TH_IX[h] = s;
+        TH_USED++;
+    }
+    return s;
+}
+
+void* th_ptr (int s) {
+    return TH_S[s].th;
+}
+
+void th_task (int s, AVal task) {
+    a_dec(TH_S[s].task);
+    a_inc(task);
+    TH_S[s].task = task;
+}
+
+void th_del (int s) {
+    int* p = th_pos(TH_S[s].th);
+    if (p != NULL) *p = -2;
+    a_dec(TH_S[s].task);
+    TH_S[s].task = a_nil();
+    TH_S[s].th = NULL;
+    TH_S[s].next = TH_FREE;
+    TH_FREE = s;
+}
+
+void th_tic (void* th) {
+    int s = th_find(th);
+    doom_emit_to(TH_S[s].task, "tic");
+}
+
+// An event with fields, made in C: doom_evt("x"), then doom_evt_int,
+// then doom_emit_v, which releases it.
+AVal doom_evt (const char* tag) {
+    AVal e = a_tab();
+    a_settag(e, a_tagz(tag));
+    return e;
+}
+
+void doom_evt_int (AVal e, const char* key, long v) {
+    a_tab_set(A_TAB_OF(e), a_tagz(key), a_int(v));
+}
+
+void doom_emit_v (AVal evt) {
+    doom_start();
+    if (DOOM_ST == A_OK) {
+        DOOM_ST = atm_emit(evt);
+    }
+    a_dec(evt);
+}
+
+// The list of C is emptied: the slots go, and every thing in Atmos ends.
+void P_InitThinkers (void) {
+    P_InitThinkers_C();
+    for (int s = 0; s < TH_NS; s++) {
+        a_dec(TH_S[s].task);
+    }
+    free(TH_S);
+    TH_S = NULL;
+    TH_NS = 0;
+    TH_FREE = -1;
+    th_index(256);
+    doom_emit("thinkers.reset");
+}
+
+void P_ArchiveSpecials (void) {
+    doom_emit("save.sync");
+    P_ArchiveSpecials_C();
+}
+```
+
+[]

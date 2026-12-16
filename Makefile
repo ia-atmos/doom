@@ -47,7 +47,9 @@ TST_OBJS := $(TST_SRCS:%.c=$(OUT)/%.o)
 # these files of the engine are in the program in Atmos
 ATM_OUT  := $(OUT)/engine/src/doom/f_wipe.o $(OUT)/engine/src/doom/wi_stuff.o \
             $(OUT)/engine/src/doom/f_finale.o $(OUT)/engine/src/doom/m_menu.o \
-            $(OUT)/engine/src/doom/hu_stuff.o
+            $(OUT)/engine/src/doom/hu_stuff.o \
+            $(OUT)/engine/src/doom/p_tick.o $(OUT)/engine/src/doom/p_saveg.o \
+            $(OUT)/engine/src/doom/p_lights.o
 ATM_OBJS := $(OUT)/doom.atm.o
 C_OBJS   := $(OUT)/c/main.o
 ATM_LIB  := $(ATMOS)/build/libatmos-i32.a
@@ -69,7 +71,7 @@ $(OUT)/doom-c-tst: $(C_OBJS) $(TST_OBJS)
 
 # the program in Atmos, through C: one unit per module (main.c, and one
 # per file that it imports), each compiled, then joined into one object
-ATM_SRCS := $(wildcard *.atm var/*.atm)
+ATM_SRCS := $(wildcard *.atm var/*.atm game/*.atm game/*/*.atm)
 ATM_CC    = $(CC) $(CFLAGS) -I$(ATMOS)/src/runtime
 
 # $(call atm,<program>,<dir>,<flags>,<cfg>): the units of the program in

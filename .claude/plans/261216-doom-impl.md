@@ -72,7 +72,7 @@ call into the module.
 
 | # | Step | C that leaves | Notes |
 |---|---|---|---|
-| I1.1 | Lights: flash, strobe, glow, flicker | `p_lights.c` (201) | the easiest: periods only; four tasks, no phases but their counters |
+| I1.1 | Lights: fire, flash, strobe, glow; a line turns the lights of its tag on or off | `p_lights.c` (201) | Done 2026-12-16: `game/specials/lights.atm`, four tasks with their records; `game/thinkers.atm` ties a thinker of C to its task (a slot, by a hash of the pointer), emits `:thinkers.reset` and `:save.sync`, with `p_tick.c` and `p_saveg.c` included renamed (no edit of the engine). The suites identical; a change of a constant fails all 21, a change of the load fails `save` |
 | I1.2 | Doors, all kinds, the locked ones, the door of a line | `p_doors.c` (570) | from the variant; phases opening, waiting, closing; a use reverses it |
 | I1.3 | Lifts | `p_plats.c` (223) | "in stasis" is a `mute` of the task, not a status |
 | I1.4 | Ceilings and crushers | `p_ceilng.c` (226) | the same for stasis |
