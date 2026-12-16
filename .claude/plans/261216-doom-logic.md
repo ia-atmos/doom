@@ -97,6 +97,9 @@ By the author:
   by the save, as `data.path(t)` (lang 37b2f68); the load spawns the
   task, whose first statement is `goto d.state`. No `set d.at` by hand.
   The counters (`wait`) stay in the record, as data of the save.
+- **The layout**: the new logic goes to `game/` (`game/specials/`,
+  then `game/objs/`); the Atmos that exists stays at the root until it
+  is moved ("1", 2026-12-16).
 - From before, unchanged: commits straight to `main`, small, each with
   all the expected outputs identical; documents, code and commits in
   English, the talk with the author in Portuguese; the engine copy in

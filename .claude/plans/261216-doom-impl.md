@@ -61,7 +61,7 @@ Settled with the author (2026-12-16, after `proto/door.atm`):
 | I0.3 | The state variables of `doc/state.md` (S1 to S17), each as the author answers | the suites; `doc/state.md` shrinks |
 | I0.4 | The documents of `PORTS.md`, section 12: `doc/fidelity.md`, `doc/loc.md`, `doc/compiler.md` (from `doc/study.md`, `doc/bench.md`, `ISSUES.md`); each piece of C in a `:prelude` names its class in a comment | read |
 | I0.5 | Numbers: the program is built with `atm.cfg` (`atm=[integer=32]`, `-DATM_INTEGER_32`, `libatmos-i32.a`); `fx.atm` has `mul` and `div` of fixed point, and `ult` and `ushr` of angles, each one line of C. The variant stays in 64 bits (`var.cfg`): it keeps pointers of C in integers. Done | `tst/fx.sh` (`make test-fx`): 20324 pairs against `m_fixed.c`; the suites |
-| I0.6 | The layout of `PORTS.md`, section 6: `main.atm`, `engine/` is taken (the C copy): the Atmos goes to `game/`, with `game/specials/`, `game/objs/`; the C copy to `c/engine/` or stays (to confirm) | the suites |
+| I0.6 | The layout: the new logic in `game/` (`game/specials/`, `game/objs/`); the Atmos of today stays at the root until moved; `engine/` stays the C copy. Decided 2026-12-16 | the suites |
 
 ## I1. The specials (slice 1)
 
