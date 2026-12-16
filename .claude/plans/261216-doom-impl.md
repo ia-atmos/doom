@@ -57,7 +57,7 @@ Settled with the author (2026-12-16, after `proto/door.atm`):
 | # | Step | Checked by |
 |---|---|---|
 | I0.1 | `tools/setup.sh`: the compiler at a pinned commit (`tools/lang.pin`), the WAD, SDL2; the Makefile reads the pin | a fresh container builds and passes with one command |
-| I0.2 | The test of the save: the test platform gets `<frame> reload` (save, then load at once, in the same run); a run with reloads at many tics must have the trace of the run with none. Recorded on C; the scripts of `level`, `death`, `net` get a copy with reloads every 35 tics | identical on C, on the program, and (when it saves again) on the variant |
+| I0.2 | The test of the save: the test platform gets `<frame> reload` (save, then load at once, in the same run); `tst/reload.sh` runs `level` and `death` with a reload every 35 frames, and the trace must equal the one with none. Done: on C it fails from frame 274 of `level` (`doc/save.md`), the rewrite must pass | `tst/reload.sh` |
 | I0.3 | The state variables of `doc/state.md` (S1 to S17), each as the author answers | the suites; `doc/state.md` shrinks |
 | I0.4 | The documents of `PORTS.md`, section 12: `doc/fidelity.md`, `doc/loc.md`, `doc/compiler.md` (from `doc/study.md`, `doc/bench.md`, `ISSUES.md`); each piece of C in a `:prelude` names its class in a comment | read |
 | I0.5 | Numbers: a module `fx` with what C does in 32 bits (fixed point multiply and divide, the wrap of a sum, the angles without sign), by the choice of the author (integers of 32 bits in the build, or small C functions) | a test of `fx` against C on random values |
