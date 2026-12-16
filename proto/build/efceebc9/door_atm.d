@@ -1,4 +1,4 @@
-build/efceebc9/door_atm.o.1285: build/efceebc9/door_atm.c \
+build/efceebc9/door_atm.o.620: build/efceebc9/door_atm.c \
  /usr/include/stdc-predef.h /home/user/lang/src/runtime/atmos.h \
  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h /usr/include/stdint.h \
  /usr/include/x86_64-linux-gnu/bits/libc-header-start.h \

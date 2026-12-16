@@ -12,9 +12,8 @@ import data, io, to
 val FRACUNIT = 65536
 
 task Door (d) {
-    goto d.at                       ;; nil: a new door, from the start
+    goto d.state                    ;; nil: a new door, from the start
     ::opening::
-    set d.at = :opening
     loop {
         await :tic
         until d.ceiling + d.speed > d.top     ;; pastdest: one tic at the top
@@ -23,21 +22,18 @@ task Door (d) {
     set d.ceiling = d.top
     set d.wait = 150                ;; VDOORWAIT
     ::waiting::
-    set d.at = :waiting
     loop {
         await :tic
         set d.wait = d.wait - 1
         until d.wait == 0           ;; direction = -1, no move this tic
     }
     ::closing::
-    set d.at = :closing
     loop {
         await :tic
         until d.ceiling - d.speed < d.floor
         set d.ceiling = d.ceiling - d.speed
     }
     set d.ceiling = d.floor
-    set d.at = :done                ;; P_RemoveThinker
 }
 
 val args = [...]
@@ -66,9 +62,9 @@ ifs {
 
 val stop = (mode ?? ("save")) && to.number(arg2)
 val door = save.sectors@4.door
-spawn Door(door)
+pin t = spawn Door(door)
 loop {
-    until door.at == :done
+    until data.path(t) == nil         ;; ended: P_RemoveThinker
     set save.tic = save.tic + 1
     val old = door.ceiling
     emit :tic
@@ -76,6 +72,7 @@ loop {
         print(save.tic, door.ceiling)
     }
     if save.tic == stop {
+        set door.state = data.path(t)
         val f = io.open(arg3, "w")
         io.write(f, data.dump(save), "\n")
         io.close(f)
