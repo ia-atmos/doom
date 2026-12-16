@@ -1,0 +1,152 @@
+# doom: the whole logic in Atmos
+
+Plan for the repository `ia-atmos/doom`, session `doom`. Written on
+2026-12-16 in the session itself, at the author's request ("O objetivo
+agora é reescrever a lógica inteira, mantendo o comportamento igual
+frame a frame"). It follows the plan `261113-doom.md`, whose steps D0 to
+D8 are done, and takes its form from the instructions that the session
+`pico-endless` received (`ia-atmos/lang`,
+`.claude/plans/261216-pico-endless.md`, read there on 2026-12-16).
+
+Numbers marked "measured" are lines with no blank lines and no
+comments, of `engine/src/doom` at this commit.
+
+## Context
+
+- Until now the border was the saved game: what a save covers stayed in
+  C (`doc/study.md`). The author revises it: the save becomes a
+  hierarchical file of Atmos data, with the data and the state of each
+  thing well organized, and the logic is rewritten.
+- The way to save a task is the `goto` with labels of the session
+  `atmos-goto` (`ia-atmos/lang`, `.claude/plans/261216-goto.md`): the
+  position of a task is a label in its record, and its counters are
+  fields of the record. It is designed and not implemented yet: do not
+  use its syntax until that session says it is on `main`.
+- What exists and stays: the oracle (the engine all in C, `out/doom-c`),
+  the test platform (`tst/`), 21 scripted runs with a trace per frame
+  (the simulation and the screen), the variant (`var.atm`: one door and
+  the zombieman as tasks, 19 runs identical), AddressSanitizer runs.
+
+## What the author wants to show
+
+To confirm with him; a first reading of his words.
+
+1. **The logic of a game of 1993 as structured reactive code**, with
+   the same behavior at every frame: every door, lift, monster, weapon
+   and player as a task or as data of Atmos, with no table of states
+   steered from outside where a sequence says it better.
+2. **A save that is data**: hierarchical, readable, written and read by
+   the library, with each task entered again at its label.
+3. **Measures for the paper**: fidelity against the C, CPU and memory
+   against it, lines and state variables, how much C is left.
+
+## What the logic is made of (measured)
+
+| Part | Files | Lines |
+|---|---|---|
+| Monsters: sight, chase, attacks, the actions of the table | `p_enemy.c`, `p_sight.c` | 1588 |
+| The table of states and the kinds of things (data) | `info.c` | 4492 |
+| Objects: spawn, movement, the row of a thing | `p_mobj.c` | 666 |
+| Movement and collision in the map, lines of attack | `p_map.c`, `p_maputl.c` | 1516 |
+| Damage, pickups, death | `p_inter.c` | 652 |
+| The player and its weapons | `p_user.c`, `p_pspr.c` | 755 |
+| Doors, lifts, floors, ceilings, lights, switches, teleports, the specials of lines and sectors | `p_doors.c`, `p_plats.c`, `p_floor.c`, `p_ceilng.c`, `p_lights.c`, `p_switch.c`, `p_telept.c`, `p_spec.c` | 3089 |
+| The level: loading the map, the list of thinkers, the tic | `p_setup.c`, `p_tick.c` | 599 |
+| The save | `p_saveg.c` | 973 |
+| The game: the commands of the player, the demos, the levels | `g_game.c` | 1661 |
+| The status bar (but its face, done) and the sound of the game | `st_*.c`, `s_sound.c` | 1428 |
+
+About 17,400 lines, of which 4,492 are the table. The renderer
+(`r_*.c`, 3394), the WAD, the video, the sound device and the network
+are not logic.
+
+## Settled decisions
+
+By the author:
+
+- The whole logic is rewritten, with the behavior the same frame by
+  frame (2026-12-16).
+- The save is a hierarchical file; the example shown to him serves as
+  the starting point ("Formato serve", 2026-12-16): a tagged table with
+  the game, the time, the generators, the players, the things, the
+  sectors with their doors and lifts, the switches, the automap; the
+  state of each thing as a label (`at=:opening`) and counters; the
+  order of the lists is part of the state; references are paths.
+- From before, unchanged: commits straight to `main`, small, each with
+  all the expected outputs identical; documents, code and commits in
+  English, the talk with the author in Portuguese; the engine copy in
+  `engine/`, the oracle in C, the shareware WAD.
+
+Recommended, not answered yet. Asked to the author one at a time,
+before building on each:
+
+- **Scope** (confirm): the logic is the table above; the renderer, the
+  WAD, the video, the sound device and the network stay in C.
+- **Numbers** (confirm): the game computes in fixed point of 32 bits
+  that wraps, and in angles of 32 bits without sign. The program is
+  built with integers of 32 bits (`atm=[integer=32]`), or keeps the
+  arithmetic in small C functions.
+- **The table of states** (confirm): the 967 rows become data of
+  Atmos, and each kind of thing is a task that is an interpreter of its
+  rows, or a task of its own with a label per phase, as the zombieman
+  of the variant. DeHackEd patches the rows: say what happens to it.
+- **The order** (confirm): the list of thinkers of C fixes who draws
+  each random number. The port keeps one ordered pool, in the order of
+  C.
+- **The first slice** (confirm): see below.
+- **The old saves** (confirm): the format of `p_saveg.c` is no longer
+  read nor written.
+
+## Slices
+
+A complete result early, then more. Each slice ends with the 21 runs
+identical, plain and under AddressSanitizer.
+
+1. **The specials** (doors, lifts, floors, ceilings, lights, switches):
+   3089 lines, the closest to the variant, the case that the `goto`
+   was designed for. The variant's door becomes the main build.
+2. **The save as data**, for what is in Atmos by then, with the rest
+   still written by C inside it; the test `save` compares the game
+   after a load, frame by frame.
+3. **The player and its weapons.**
+4. **The objects and the monsters**: movement, sight, the actions.
+5. **Damage and pickups; the level and the tic.**
+6. **The game** (`g_game.c`): commands, demos, the status bar.
+
+## Fidelity
+
+As it is: the trace per frame against the engine all in C, first
+difference shown by `tst/run.sh`. To add: a test that saves and loads
+at many tics of a demo and compares the rest of the run (the save at
+any tic is the behavior to keep).
+
+## Benchmark
+
+As `doc/bench.md`: instructions by callgrind on the three demos, with
+and without rendering, the peak of the heap. The cost of a task per
+thinker was 2.7 to 3.3 times in the variant: measure each slice, and
+report to the compiler what dominates.
+
+## Risks
+
+- **The cost.** A level has hundreds of things; a tic delivered to a
+  task costs about two thousand instructions.
+- **The `goto`** is not implemented. Slices 1, 3 and 4 can be written
+  with the counters in the record from the start, and get their labels
+  when it arrives; slice 2 waits for it.
+- **The table** is where tasks help least (`doc/study.md`).
+- **Order and numbers**: one draw out of order breaks every demo.
+
+## Workflow
+
+- As before, and from the instructions of `pico-endless`: decisions of
+  the author asked one at a time, with a recommended option; a bare
+  "ok" or "ack" is not an approval; findings in the compiler reported
+  with a small program, not worked around in silence; new idioms sent
+  to `atmos`; milestones reported to `atmos`, each with its commit and
+  its measures; screenshots and a pair of excerpts in each report.
+- First steps:
+    1. Ask the author the items marked "(confirm)", one at a time.
+    2. Read the plan of the `goto`.
+    3. Write the test that saves and loads at many tics.
+    4. Start the first slice.
