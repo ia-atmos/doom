@@ -123,8 +123,9 @@ renderer reads (measured in `r_*.c`):
 | the geometry: vertexes, lines, nodes, subsectors, the blockmap | everything | C, once, when the level loads; Atmos reads it, never writes it |
 
 - A thing in Atmos is a record with all of its state (what the save
-  writes), and a pointer to its `mobj_t`, which holds only what is
-  drawn. The `mobj_t` is born and dies with the task.
+  writes), and a handle of its `mobj_t` (an index into a table of
+  pointers in C: with integers of 32 bits a pointer does not fit a
+  number), which holds only what is drawn. The `mobj_t` is born and dies with the task.
 - The geometry is read by Atmos through a few functions of C of pure
   geometry (which side of a line a point is on, the walk of the
   blockmap, the intercepts of a trace), the class "binding" of
