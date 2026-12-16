@@ -145,6 +145,12 @@ report to the compiler what dominates.
   with a small program, not worked around in silence; new idioms sent
   to `atmos`; milestones reported to `atmos`, each with its commit and
   its measures; screenshots and a pair of excerpts in each report.
+- From the answer of `pico-endless` itself (2026-12-16, approved there
+  by the author): its instructions were this plan form, written by
+  `atmos`, plus: read the manual and `IDIOMS.md` of lang first; do not
+  change lang; keep `doc/compiler.md` with the findings in the
+  compiler; everything is decided in the port session with the author,
+  and `atmos` gets only milestones.
 - First steps:
     1. Ask the author the items marked "(confirm)", one at a time.
     2. Read the plan of the `goto`.
