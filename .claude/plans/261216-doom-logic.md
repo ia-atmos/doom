@@ -99,7 +99,7 @@ before building on each:
 - **The old saves** (confirm): the format of `p_saveg.c` is no longer
   read nor written.
 
-## The border with C (proposal, 2026-12-16)
+## The border with C (2026-12-16, "Fronteira serve")
 
 Atmos owns the logic and its records; C keeps the renderer, and the
 renderer reads the world from its own structs. So those structs stay,
