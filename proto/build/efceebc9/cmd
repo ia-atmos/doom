@@ -1,1 +1,0 @@
-cc -O1 -w -I/home/user/lang/src/runtime
