@@ -173,3 +173,34 @@ instructions each, for work that in C is a call; `doom_emit` and
 emitted to the task of their module, which holds no pool. The lights
 are most of what is left (`T_Glow` 140 M, `T_StrobeFlash` 59 M): their
 emit, and their reads and writes of the sector through natives.
+
+## Slice 4, step 1: each thing a task
+
+On 2026-12-17, compiler `a49fa7f`, by `tst/count.sh`, millions of
+instructions. "Before" is the program after slice 3 (the weapons).
+Each mobj is a task of `game/things.atm`, which C wakes with a directed
+`:tic` from `P_MobjThinker`, in the order of the list of thinkers.
+
+| Demo | C | Before | First | Now | Now / C |
+|------|---|--------|-------|-----|---------|
+| demo1, no rendering | 208.0 | 749.3 | 6036 | 3058.0 | 14.7 |
+| demo2, no rendering | 144.9 | 501.6 | 6217 | 2974.1 | 20.5 |
+| demo3, no rendering | 105.2 | 373.2 | 3322 | 1681.2 | 16.0 |
+| demo1, rendering | 5868.6 | 6444.7 | 11736 | 8750.8 | 1.49 |
+| demo2, rendering | 4375.0 | 4762.4 | 10478 | 7231.8 | 1.65 |
+| demo3, rendering | 2539.6 | 2832.7 | 5785 | 4139.3 | 1.63 |
+
+Demo1 has about 1.1 M tics of things. "First" awaited `<:tic || :end>`,
+called a closure twice per tic, and made the tag `tic` at each emit:
+about 4,800 instructions per tic of a thing, of them 3,100 in the
+runtime (calloc and free about 2 per emit, `emit_trail`, `emit_node`,
+the match of the pattern). Now the task awaits `:tic` only (its end is
+a last tic with its slot gone, `th_del_tic`), the check of its slot is
+a literal, and the tag is made once: about 2,100 per tic.
+
+A program of 300 tasks, each in a loop of `await`, with 1,000 rounds
+of a directed `emit @t :tic` to each (300,000 emits), counts per emit:
+3,470 with `await <:tic || :end>`, 1,520 with `await :tic`, 2,860 with
+one `emit @ts :tic` to the pool in place of the 300; a function called
+in place of the emit, 190. The rest of the cost of a thing is the
+directed emit from C, under that number, and its natives.

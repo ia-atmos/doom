@@ -38,6 +38,7 @@ extern int bodyqueslot;
 extern int levelstarttic;
 extern int totalkills, totalitems, totalsecret;
 extern int prndindex;
+void thing_new (void* th);
 extern short numlinespecials;
 extern line_t* linespeciallist[];
 

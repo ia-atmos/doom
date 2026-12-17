@@ -1,0 +1,129 @@
+;; THE THINGS
+;;
+;; Each thing of the level (a mobj_t of C: the monsters, the player, the
+;; items, the decorations, the missiles) is a task, which its thinker
+;; wakes (`:tic`, to it only) at its place in the list of C. At each tic
+;; it moves (P_XYMovement, P_ZMovement, still C), counts the time of its
+;; row, and goes to the next row (P_SetMobjState, still C, with the
+;; actions of the row) at 0; a monster in nightmare comes back.
+;;
+;; This is the first step of slice 4 (the plan: measure it, then the map
+;; and the monsters). The thing is a struct of C still.
+;;
+;; In the variant of the study (DOOM_VARIANT), var/zombie.atm has
+;; p_mobj.c: this module does nothing there.
+
+import "thinkers.atm"
+
+```:prelude.c
+#ifndef DOOM_VARIANT
+void P_MobjThinker_C (mobj_t* mo);
+#define P_MobjThinker P_MobjThinker_C
+#include "p_mobj.c"
+#undef P_MobjThinker
+
+// The task of this module, to which a new thing goes.
+static AVal TG_TASK;
+static int TG_ON = 0;
+
+void P_MobjThinker (mobj_t* mo) {
+    th_tic(mo);
+}
+
+// A thing that C made (P_AddThinker, game/thinkers.atm): its slot, and
+// its task.
+void thing_new (void* th) {
+    mobj_t* mo = th;
+    int slot = th_add(mo);
+    if (TG_ON) {
+        AVal e = doom_evt("thing.new");
+        doom_evt_int(e, "slot", slot);
+        doom_emit_to_v(TG_TASK, e);
+    }
+}
+
+// A thing that goes (P_RemoveThinker): its task ends (at once if it
+// awaits, else when it sees its slot gone), and its slot is free.
+void thing_end (void* th) {
+    int slot = th_find(th);
+    if (slot >= 0) {
+        th_del_tic(slot);
+    }
+}
+
+// The moves of a thing; 1 if it went (removed).
+static int tg_move (int slot) {
+    mobj_t* mo = th_ptr(slot);
+    if (mo->momx || mo->momy || (mo->flags & MF_SKULLFLY)) {
+        P_XYMovement(mo);
+        if (mo->thinker.function.acv == (actionf_v) (-1)) return 1;
+    }
+    if (mo->z != mo->floorz || mo->momz) {
+        P_ZMovement(mo);
+        if (mo->thinker.function.acv == (actionf_v) (-1)) return 1;
+    }
+    return 0;
+}
+
+// A thing with no time (-1) that may come back in nightmare.
+static void tg_respawn (int slot) {
+    mobj_t* mo = th_ptr(slot);
+    if (!(mo->flags & MF_COUNTKILL)) return;
+    if (!respawnmonsters) return;
+    mo->movecount++;
+    if (mo->movecount < 12*TICRATE) return;
+    if (leveltime & 31) return;
+    if (P_Random() > 4) return;
+    P_NightmareRespawn(mo);
+}
+static void tg_on (AVal t) { TG_TASK = t; TG_ON = 1; }
+static void tg_off (void) { TG_ON = 0; }
+#else
+void thing_new (void* th) {}
+void thing_end (void* th) {}
+static int tg_move (int slot) { return 0; }
+static void tg_respawn (int slot) {}
+static void tg_on (AVal t) {}
+static void tg_off (void) {}
+#endif
+```
+
+;; A thing: it awaits its tics until its slot is gone, or went to
+;; another thinker while it thought (th_del_tic wakes it to end).
+task Thing (slot) {
+    val me = task
+    val gen = `:number.integer th_gen($slot:int)`
+    `th_task($slot:int, $me);`
+    loop {
+        await :tic
+        until `:boolean th_ptr($slot:int)==NULL || th_gen($slot:int)!=$gen:int`
+        until `:boolean tg_move($slot:int)`
+        if `:boolean ((mobj_t*) th_ptr($slot:int))->tics != -1` {
+            `((mobj_t*) th_ptr($slot:int))->tics--;`
+            if `:boolean !((mobj_t*) th_ptr($slot:int))->tics` {
+                until !`:boolean P_SetMobjState(th_ptr($slot:int), ((mobj_t*) th_ptr($slot:int))->state->nextstate)`
+            }
+        } else {
+            `tg_respawn($slot:int);`
+        }
+        until `:boolean th_ptr($slot:int)==NULL || th_gen($slot:int)!=$gen:int`
+    }
+}
+
+;; The things of a level, in one pool, until the list of C is emptied.
+spawn {
+    val me = task
+    `tg_on($me);`
+    defer { `tg_off();` }
+    loop {
+        pin ts = tasks()
+        watching :thinkers.reset {
+            loop {
+                val e = await :thing.new
+                spawn @ts Thing(e.slot)
+            }
+        }
+    }
+}
+
+[]

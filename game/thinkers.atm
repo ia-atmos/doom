@@ -14,6 +14,7 @@
 ;;      th_find(th)     the slot of a thinker, or -1
 ;;      th_ptr(slot)    the thinker of a slot
 ;;      th_tic(th)      the tic of a thinker: to its task
+;;      th_del_tic(s)   th_del, then a tic that wakes its task to end
 ;;      th_emit(slot,e) another event to the task of a slot
 ;;      doom_call(e)    an event that a function of C makes in the place
 ;;                      of its body, and the number that the program puts
@@ -32,9 +33,11 @@
 int   th_add (void* th);
 int   th_find (void* th);
 void* th_ptr (int slot);
+int   th_gen (int slot);
 void  th_task (int slot, AVal task);
 void  th_del (int slot);
 void  th_tic (void* th);
+void  th_del_tic (int slot);
 void  th_emit (int slot, const char* tag);
 int   doom_call (AVal evt);
 void  doom_emit_to_v (AVal to, AVal evt);
@@ -49,12 +52,40 @@ void  doom_evt_int (AVal evt, const char* key, long v);
 
 ```:prelude.c
 #define P_InitThinkers    P_InitThinkers_C
+#define P_AddThinker      P_AddThinker_C
+#define P_RemoveThinker   P_RemoveThinker_C
 #include "p_tick.c"
 #undef P_InitThinkers
+#undef P_AddThinker
+#undef P_RemoveThinker
+
+// The things (things.atm): a thinker of a thing that is added or
+// removed gets or loses its task.
+// p_mobj.c gives its things the thinker of C, renamed by things.atm
+// (none in the variant): they get the thinker of the program, which the
+// rest of the engine looks for (P_MobjThinker).
+void P_MobjThinker (mobj_t* mo);
+void P_MobjThinker_C (mobj_t* mo) __attribute__((weak));
+void thing_new (void* th);
+void thing_end (void* th);
+
+void P_AddThinker (thinker_t* th) {
+    if (P_MobjThinker_C != NULL && th->function.acp1 == (actionf_p1) P_MobjThinker_C) {
+        th->function.acp1 = (actionf_p1) P_MobjThinker;
+    }
+    P_AddThinker_C(th);
+    if (th->function.acp1 == (actionf_p1) P_MobjThinker) thing_new(th);
+}
+
+void P_RemoveThinker (thinker_t* th) {
+    int mobj = (th->function.acp1 == (actionf_p1) P_MobjThinker);
+    P_RemoveThinker_C(th);
+    if (mobj) thing_end(th);
+}
 
 // The slots: a thinker and its task. A free slot has th == NULL, and is
 // linked by `next`.
-typedef struct { void* th; AVal task; int next; } th_slot_t;
+typedef struct { void* th; AVal task; int next; int gen; } th_slot_t;
 static th_slot_t* TH_S = NULL;
 static int TH_NS = 0, TH_FREE = -1;
 
@@ -107,10 +138,12 @@ int th_add (void* th) {
     } else {
         s = TH_NS++;
         TH_S = realloc(TH_S, TH_NS * sizeof(*TH_S));
+        TH_S[s].gen = 0;
     }
     TH_S[s].th = th;
     TH_S[s].task = a_nil();
     TH_S[s].next = -1;
+    TH_S[s].gen++;
     if (2 * (TH_USED + 1) > TH_CAP) {
         th_index((TH_CAP == 0) ? 256 : 2 * TH_CAP);
     } else {
@@ -124,6 +157,12 @@ int th_add (void* th) {
 
 void* th_ptr (int s) {
     return TH_S[s].th;
+}
+
+// A count of the thinkers that a slot had: a task knows that its slot
+// went to another thinker.
+int th_gen (int s) {
+    return TH_S[s].gen;
 }
 
 void th_task (int s, AVal task) {
@@ -142,9 +181,23 @@ void th_del (int s) {
     TH_FREE = s;
 }
 
+// th_del, then a tic to the task of the slot, which wakes with its slot
+// gone and ends: a task that awaits only :tic, without :end, which costs
+// at each tic (doc/bench.md).
+void th_del_tic (int s) {
+    AVal t = TH_S[s].task;
+    a_inc(t);
+    th_del(s);
+    doom_emit_to(t, "tic");
+    a_dec(t);
+}
+
 void th_tic (void* th) {
+    static AVal tic; static int on = 0;
     int s = th_find(th);
-    doom_emit_to(TH_S[s].task, "tic");
+    if (!on) { tic = a_tagz("tic"); on = 1; }
+    doom_start();
+    if (DOOM_ST == A_OK) DOOM_ST = atm_emit_to(TH_S[s].task, tic);
 }
 
 // An event to the task of a slot only.
