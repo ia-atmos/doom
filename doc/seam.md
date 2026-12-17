@@ -203,6 +203,7 @@ two more are included, unedited, with one function each renamed:
 | `src/doom/p_tick.c` | Included by `game/thinkers.atm`, with `P_InitThinkers` renamed | `P_InitThinkers`: the original, then `:thinkers.reset` |
 | `src/doom/p_saveg.c` | Out (2026-12-17): `game/save.atm` writes and reads the file as data | what `g_game.c` and the menus call: `P_SaveGameFile`, `P_TempSaveGameFile`, `save_stream`, the header, the archive and unarchive functions (the last of each does all) |
 | `src/doom/p_lights.c` | Out: `game/specials/lights.atm` | its functions: the spawns and the thinkers of the lights, `EV_StartLightStrobing`, `EV_TurnTagLightsOff`, `EV_LightTurnOn` |
+| `src/doom/p_user.c` | Out: `game/player.atm` | `P_PlayerThink`: `:tic` to the task of the player |
 | `src/doom/p_switch.c` | Included by `game/specials/switches.atm`, with `P_ChangeSwitchTexture`, `P_StartButton` and `P_UseSpecialLine` renamed: `P_InitSwitchList` and its tables stay | the three |
 | `src/doom/p_spec.c` | Included by `game/specials/lines.atm`, with `P_CrossSpecialLine`, `P_ShootSpecialLine`, `P_PlayerInSpecialSector`, `P_SpawnSpecials`, `EV_DoDonut` and `P_UpdateSpecials` (of `switches.atm`) renamed: the geometry of the map (`P_Find*`, `getSide`, `getSector`, `twoSided`, `getNextSector`) and the animations (`P_InitPicAnims`) stay | the six |
 | `src/doom/p_floor.c` | Included by `game/specials/floors.atm`, with `T_MoveFloor`, `EV_DoFloor` and `EV_BuildStairs` renamed: `T_MovePlane` stays | the three |
