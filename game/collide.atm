@@ -31,15 +31,17 @@ val map = import "map.atm"
 #define P_CheckPosition   P_CheckPosition_C
 #define P_TryMove         P_TryMove_C
 #define P_ThingHeightClip P_ThingHeightClip_C
+#define P_SlideMove       P_SlideMove_C
 #include "p_map.c"
 #undef P_TeleportMove
 #undef P_CheckPosition
 #undef P_TryMove
 #undef P_ThingHeightClip
+#undef P_SlideMove
 
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-static AVal CL_TELE, CL_CHECK, CL_TRY, CL_CLIP;
+static AVal CL_TELE, CL_CHECK, CL_TRY, CL_CLIP, CL_SLIDE;
 
 static int cl_slot (mobj_t* mo) {
     int s = th_find(mo);
@@ -61,6 +63,10 @@ boolean P_TryMove (mobj_t* mo, fixed_t x, fixed_t y) {
 
 boolean P_ThingHeightClip (mobj_t* mo) {
     return doom_fn(CL_CLIP, 1, cl_slot(mo));
+}
+
+void P_SlideMove (mobj_t* mo) {
+    doom_fn(CL_SLIDE, 1, cl_slot(mo));
 }
 
 // The start of a check at (x, y): the floor of the sector there in
@@ -399,6 +405,143 @@ func height_clip (s) {
     `:boolean MO($s:int)->ceilingz - MO($s:int)->floorz >= MO($s:int)->height`
 }
 
+;; SLIDE
+
+;; The thing that slides, the nearest line that blocks it (its fraction
+;; of the move), and the move along it.
+var slide_mo   = 0
+var best_frac  = 0
+var best_line  = 0
+var slide_x    = 0
+var slide_y    = 0
+
+val ANG180 = `:number.integer ANG180`
+val ANGLETOFINESHIFT = `:number.integer ANGLETOFINESHIFT`
+
+;; P_HitSlideLine: the move along the line `l`, of the length of the move
+;; at the angle between them.
+func hit_slide_line (l) {
+    val st = `:number.integer lines[$l:int].slopetype`
+    ifs {
+        st == `:number.integer ST_HORIZONTAL` => { set slide_y = 0 }
+        st == `:number.integer ST_VERTICAL` => { set slide_x = 0 }
+        else => {
+            val side = map.point_on_line_side(`:number.integer MO($slide_mo:int)->x`, `:number.integer MO($slide_mo:int)->y`, l)
+            var lineangle = `:number.integer R_PointToAngle2(0, 0, lines[$l:int].dx, lines[$l:int].dy)`
+            if side == 1 {
+                set lineangle = lineangle + ANG180
+            }
+            val mx = slide_x
+            val my = slide_y
+            val moveangle = `:number.integer R_PointToAngle2(0, 0, $mx:int, $my:int)`
+            var delta = moveangle - lineangle
+            if fx.ult(ANG180, delta) {
+                set delta = delta + ANG180
+            }
+            val la = fx.ushr(lineangle, ANGLETOFINESHIFT)
+            val da = fx.ushr(delta, ANGLETOFINESHIFT)
+            val movelen = map.aprox_distance(slide_x, slide_y)
+            val newlen = fx.mul(movelen, `:number.integer finecosine[$da:int]`)
+            set slide_x = fx.mul(newlen, `:number.integer finecosine[$la:int]`)
+            set slide_y = fx.mul(newlen, `:number.integer finesine[$la:int]`)
+        }
+    }
+}
+
+;; PTR_SlideTraverse: a line that the corner of the thing crosses blocks
+;; it, unless it is the back of a line of one side, or the thing fits
+;; through it; the nearest that blocks stops the trace.
+func slide_traverse (it) {
+    val l = it.line
+    if l == nil {
+        `I_Error("PTR_SlideTraverse: not a line?");`
+    }
+    val s = slide_mo
+    val blocking = ifs {
+        `:boolean !(lines[$l:int].flags & ML_TWOSIDED)` => {
+            ;; its back does not block
+            map.point_on_line_side(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`, l) == 0
+        }
+        else => {
+            map.line_opening(l)
+            ifs {
+                `:boolean openrange < MO($s:int)->height` => true                   ;; does not fit
+                `:boolean opentop - MO($s:int)->z < MO($s:int)->height` => true     ;; too high
+                `:boolean openbottom - MO($s:int)->z > 24*FRACUNIT` => true         ;; too big a step
+                else => false
+            }
+        }
+    }
+    if blocking {
+        if it.frac < best_frac {
+            set best_frac = it.frac
+            set best_line = l
+        }
+        false
+    } else {
+        true
+    }
+}
+
+;; P_SlideMove: the momentum of the thing `s` failed: it moves up to the
+;; nearest wall that its three leading corners hit, and along it, and
+;; tries again (three times); else it moves on one axis only.
+func slide_move (s) {
+    set slide_mo = s
+    var hits = 0
+    var stair = false
+    loop {
+        set hits = hits + 1
+        set stair = (hits == 3)
+        until stair
+        val x = `:number.integer MO($s:int)->x`
+        val y = `:number.integer MO($s:int)->y`
+        val r = `:number.integer MO($s:int)->radius`
+        val momx = `:number.integer MO($s:int)->momx`
+        val momy = `:number.integer MO($s:int)->momy`
+        val leadx  = if momx > 0 => x + r => x - r
+        val trailx = if momx > 0 => x - r => x + r
+        val leady  = if momy > 0 => y + r => y - r
+        val traily = if momy > 0 => y - r => y + r
+        val pt = `:number.integer PT_ADDLINES`
+        set best_frac = FRACUNIT + 1
+        map.path_traverse(leadx, leady, leadx + momx, leady + momy, pt, slide_traverse)
+        map.path_traverse(trailx, leady, trailx + momx, leady + momy, pt, slide_traverse)
+        map.path_traverse(leadx, traily, leadx + momx, traily + momy, pt, slide_traverse)
+
+        ;; nothing hit: the middle of the thing did
+        set stair = (best_frac == (FRACUNIT + 1))
+        until stair
+
+        ;; up to the wall, a bit before
+        set best_frac = best_frac - 0x800
+        if best_frac > 0 {
+            set stair = !try_move(s, x + fx.mul(momx, best_frac), y + fx.mul(momy, best_frac))
+        }
+        until stair
+
+        ;; along the wall, for the rest
+        set best_frac = FRACUNIT - (best_frac + 0x800)
+        if best_frac > FRACUNIT {
+            set best_frac = FRACUNIT
+        }
+        until best_frac <= 0
+        set slide_x = fx.mul(`:number.integer MO($s:int)->momx`, best_frac)
+        set slide_y = fx.mul(`:number.integer MO($s:int)->momy`, best_frac)
+        hit_slide_line(best_line)
+        val sx = slide_x
+        val sy = slide_y
+        `MO($s:int)->momx = $sx:int; MO($s:int)->momy = $sy:int;`
+        until try_move(s, `:number.integer MO($s:int)->x` + sx, `:number.integer MO($s:int)->y` + sy)
+    }
+    if stair {
+        if !try_move(s, `:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y + MO($s:int)->momy`) {
+            try_move(s, `:number.integer MO($s:int)->x + MO($s:int)->momx`, `:number.integer MO($s:int)->y`)
+        }
+    }
+}
+
+`CL_SLIDE = $slide_move;     a_inc(CL_SLIDE);`
 `CL_TELE  = $teleport_move;  a_inc(CL_TELE);`
 `CL_CHECK = $check_position; a_inc(CL_CHECK);`
 `CL_TRY   = $try_move;       a_inc(CL_TRY);`
@@ -409,4 +552,5 @@ func height_clip (s) {
     try_move       = try_move,
     teleport_move  = teleport_move,
     height_clip    = height_clip,
+    slide_move     = slide_move,
 ]
