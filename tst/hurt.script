@@ -1,0 +1,25 @@
+# The sectors that do something to the player on their floor: a new game
+# of E1M1, where the player stands, and the sector under it given each
+# special (see tst/i_video.c).
+50  press escape        # the main menu
+70  press enter         # New Game
+90  press enter         # Knee-Deep in the Dead
+110 press enter         # Hurt me plenty
+150 here 9              # a secret: counted once
+200 here 5              # hurts 10 every 32 tics
+300 here 7              # hurts 5
+400 here 16             # hurts 20
+460 here 0
+470 press i             # idbehold, r: the suit
+472 press d
+474 press b
+476 press e
+478 press h
+480 press o
+482 press l
+484 press d
+486 press r
+500 here 4              # with the suit: hurts 20 only when P_Random < 5
+800 here 5              # the suit protects
+900 here 11             # the end of E1M8: no god mode, hurts until 10, the level ends
+1400 quit

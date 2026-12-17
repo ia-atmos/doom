@@ -40,6 +40,8 @@
 //                              player uses it (P_UseSpecialLine), as
 //                              from its front: the switches and the
 //                              buttons that the shareware maps lack
+//     <frame> here <n>         after <frame>, inside a level: the sector
+//                              under the player takes the special <n>
 //     <frame> reload           after <frame>, inside a level: saves the
 //                              game and loads it at once (the test of
 //                              the save: a run with reloads must have
@@ -307,6 +309,11 @@ static void TST_Load (const char *file)
         else if (n >= 2 && !strcmp(cmd, "reload"))
         {
             TST_Add(frame, TST_RELOAD, 0, NULL);
+        }
+        else if (n >= 3 && !strcmp(cmd, "here"))
+        {
+            TST_Add(frame, TST_CALL, 0, "here");
+            tst_cmds[tst_ncmds - 1].n = atoi(arg);
         }
         else if (n >= 3 && !strcmp(cmd, "use"))
         {
@@ -608,6 +615,11 @@ static void TST_Call (tst_cmd_t* cmd)
 
     if (gamestate != GS_LEVEL)
     {
+        return;
+    }
+    if (!strcmp(cmd->file, "here"))
+    {
+        players[consoleplayer].mo->subsector->sector->special = cmd->n;
         return;
     }
     if (cmd->line < 0 || cmd->line >= numlines)
