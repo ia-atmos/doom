@@ -23,6 +23,10 @@ import "thinkers.atm"
 
 ```:prelude.c
 #include "g_game.h"
+#include "deh_main.h"
+#include "dstrings.h"
+#include "m_misc.h"
+#include "p_saveg.h"
 #include "m_random.h"
 #include "info.h"
 #include "p_local.h"
@@ -283,6 +287,72 @@ static AVal sv_world (void) {
     sv_put(s, "players", pls);
 
     return s;
+}
+
+// THE FILE (p_saveg.c is out of the build: these are what g_game.c and
+// the menus call). A file is a comment with the description, then the
+// table as text: ";; <description>\n:Save [...]".
+
+FILE* save_stream;
+boolean savegame_error;
+extern int vanilla_savegame_limit;
+
+char* P_TempSaveGameFile (void) {
+    static char* filename = NULL;
+    if (filename == NULL) filename = M_StringJoin(savegamedir, "temp.dsg", NULL);
+    return filename;
+}
+
+char* P_SaveGameFile (int slot) {
+    static char* filename = NULL;
+    static size_t size = 0;
+    char base[32];
+    if (filename == NULL) {
+        size = strlen(savegamedir) + 32;
+        filename = malloc(size);
+    }
+    DEH_snprintf(base, 32, SAVEGAMENAME "%d.dsg", slot);
+    M_snprintf(filename, size, "%s%s", savegamedir, base);
+    return filename;
+}
+
+static char sv_desc[SAVESTRINGSIZE + 1];
+static char* sv_text = NULL;
+
+// The writing of G_DoSaveGame: the description, then all at once. The
+// limit of the size of the save of DOS is not the one of this file.
+void P_WriteSaveGameHeader (char* description) {
+    M_StringCopy(sv_desc, description, sizeof(sv_desc));
+    vanilla_savegame_limit = 0;
+}
+void P_ArchivePlayers (void) {}
+void P_ArchiveWorld (void) {}
+void P_ArchiveThinkers (void) {}
+void P_ArchiveSpecials (void) {
+    doom_emit("save.file");
+}
+void P_WriteSaveGameEOF (void) {}
+
+// The reading of G_DoLoadGame: the header gives the game, the map and
+// the time, for G_InitNew; then all at once, after it.
+boolean P_ReadSaveGameHeader (void) {
+    fseek(save_stream, 0, SEEK_END);
+    long n = ftell(save_stream);
+    fseek(save_stream, 0, SEEK_SET);
+    sv_text = realloc(sv_text, n + 1);
+    n = fread(sv_text, 1, n, save_stream);
+    sv_text[n] = '\0';
+    doom_emit("save.header");
+    return true;
+}
+void P_UnArchivePlayers (void) {}
+void P_UnArchiveWorld (void) {}
+void P_UnArchiveThinkers (void) {}
+void P_UnArchiveSpecials (void) {
+    doom_emit("save.apply");
+}
+boolean P_ReadSaveGameEOF (void) {
+    return true;
 }
 
 // THE READER
@@ -598,6 +668,27 @@ spawn {
         val e = await :save.write
         pin f = io.open(e.file, "w")
         io.write(f, data.dump(save()), "\n")
+    }
+}
+
+spawn {
+    loop {
+        val e = await <:save.file || :save.header || :save.apply>
+        match if type(e) == :tag => e => tag(e) {
+            :save.file => {
+                val text = ";; " ++ `:bytes sv_desc` ++ "\n" ++ data.dump(save()) ++ "\n"
+                `fputs($text:text, save_stream);`
+            }
+            :save.header => {
+                val s = data.load(`:bytes sv_text`)
+                val sk = s.game.skill
+                val ep = s.game.episode
+                val mp = s.game.map
+                val lt = s.time.leveltime
+                `gameskill = $sk:int; gameepisode = $ep:int; gamemap = $mp:int; leveltime = $lt:int;`
+            }
+            :save.apply => load(data.load(`:bytes sv_text`))
+        }
     }
 }
 

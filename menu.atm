@@ -263,18 +263,24 @@ static int m_typed (void) {
     return toupper(vanilla_keyboard_mapping ? m_ev->data1 : m_ev->data3);
 }
 
-// The description of the game saved in a slot (its first bytes), or
-// NULL if there is none.
+// The description of the game saved in a slot, or NULL if there is
+// none: the first line of the file, a comment (game/save.atm).
 static const char* m_save_name (int slot) {
     static char name[SAVESTRINGSIZE+1];
+    char line[SAVESTRINGSIZE+8];
     FILE* f = M_fopen(P_SaveGameFile(slot), "rb");
     if (f == NULL) {
         return NULL;
     }
     memset(name, 0, sizeof(name));
-    int n = fread(name, 1, SAVESTRINGSIZE, f);
+    char* ok = fgets(line, sizeof(line), f);
     fclose(f);
-    return (n == SAVESTRINGSIZE) ? name : NULL;
+    if (ok == NULL || strncmp(line, ";; ", 3) != 0) {
+        return NULL;
+    }
+    line[strcspn(line, "\n")] = '\0';
+    M_StringCopy(name, line + 3, sizeof(name));
+    return name;
 }
 
 // The name that a slot gets when the joystick saves into an empty one:

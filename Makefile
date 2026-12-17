@@ -115,7 +115,7 @@ test-var: $(OUT)/doom-var-tst
 	SKIP="save menu" BIN=$(abspath $(OUT)/doom-var-tst) tst/run.sh
 
 test-c: $(OUT)/doom-c-tst
-	BIN=$(abspath $(OUT)/doom-c-tst) tst/run.sh
+	C=1 BIN=$(abspath $(OUT)/doom-c-tst) tst/run.sh
 
 $(OUT)/%.o: %.c
 	@mkdir -p $(dir $@)

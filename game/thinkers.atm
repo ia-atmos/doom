@@ -23,11 +23,9 @@
 ;;
 ;;      :thinkers.reset     the list of C is emptied (a level starts, or a
 ;;                          game is loaded): every thing in Atmos ends
-;;      :save.sync          a game is about to be saved by p_saveg.c: each
-;;                          thing writes its record into its struct of C
 ;;
-;; p_tick.c and p_saveg.c leave the build of the program, and are
-;; included below, unedited, with two functions renamed.
+;; p_tick.c leaves the build of the program, and is included below,
+;; unedited, with P_InitThinkers renamed.
 
 ```:prelude.h
 #include "p_local.h"
@@ -53,9 +51,6 @@ void  doom_evt_int (AVal evt, const char* key, long v);
 #define P_InitThinkers    P_InitThinkers_C
 #include "p_tick.c"
 #undef P_InitThinkers
-#define P_ArchiveSpecials P_ArchiveSpecials_C
-#include "p_saveg.c"
-#undef P_ArchiveSpecials
 
 // The slots: a thinker and its task. A free slot has th == NULL, and is
 // linked by `next`.
@@ -233,10 +228,6 @@ void P_InitThinkers (void) {
     doom_emit("thinkers.reset");
 }
 
-void P_ArchiveSpecials (void) {
-    doom_emit("save.sync");
-    P_ArchiveSpecials_C();
-}
 ```
 
 []

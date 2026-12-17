@@ -12,6 +12,9 @@
 #     tst/<name>.args      the arguments of the engine (one line)
 #     tst/<name>.script    the input (optional; see tst/i_video.c)
 #     tst/<name>.trace     the expected trace, one line per frame
+#     tst/<name>.c.trace   the expected trace of the engine all in C, if
+#                          it differs (C=1, by make test-c): the save of
+#                          C is not the one of the program
 #     tst/<name>-*.png     the screens that the script asks for with
 #                          `shot`, kept for the eye and not compared
 #
@@ -39,6 +42,8 @@ fi
 
 FAIL=0
 for name in "$@"; do
+    EXP="$TST/$name.trace"
+    [ -n "$C" ] && [ -f "$TST/$name.c.trace" ] && EXP="$TST/$name.c.trace"
     DIR=$(mktemp -d)
     echo "show_endoom 0" > "$DIR/extra.cfg"
 
@@ -60,17 +65,17 @@ for name in "$@"; do
         tail -3 "$DIR/out"
         FAIL=1
     elif [ $RECORD -eq 1 ]; then
-        cp "$DIR/trace" "$TST/$name.trace"
-        for ppm in "$DIR"/*.ppm; do
+        cp "$DIR/trace" "$EXP"
+        [ -n "$C" ] || for ppm in "$DIR"/*.ppm; do
             [ -f "$ppm" ] || continue
             python3 "$TST/png.py" "$ppm" "$TST/$name-$(basename "$ppm" .ppm).png"
         done
         echo "REC   $name: $(wc -l < "$DIR/trace") frames"
-    elif cmp -s "$DIR/trace" "$TST/$name.trace"; then
+    elif cmp -s "$DIR/trace" "$EXP"; then
         echo "ok    $name: $(wc -l < "$DIR/trace") frames"
     else
         echo "FAIL  $name: first difference (expected, then got):"
-        diff "$TST/$name.trace" "$DIR/trace" | sed -n '2p;/^>/{p;q}'
+        diff "$EXP" "$DIR/trace" | sed -n '2p;/^>/{p;q}'
         FAIL=1
     fi
 

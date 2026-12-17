@@ -124,7 +124,7 @@ structs field by field; they go as each part moves to Atmos.
 | I2.1 | The writer: `game/save.atm` makes the table; each module of the specials gives its records and the paths of its tasks (`:save.collect`) |
 | I2.2 | The reader: the dynamic state of the level goes (the thinkers, the links of the things), then each section is applied in order; the things of C are made by natives, the specials by their modules (`:X.ev.restore`), at their label. Done 2026-12-17 |
 | I2.3 | The reload of the test platform uses them (text through `data.dump` and `data.load`); `tst/reload.sh` with no `REF` passes on every run. Done 2026-12-17: 46 of 46 (every 35 and every 7 frames) |
-| I2.4 | The menus save and load the file; `p_saveg.c` leaves the build; the old saves are no longer read (confirmed 2026-12-16) |
+| I2.4 | The menus save and load the file (`;; <description>` then `:Save [...]`); `p_saveg.c` leaves the build; the old saves are no longer read. Done 2026-12-17. The test `save` has two expected traces: the program's (`save.trace`) and the one of C (`save.c.trace`, by `make test-c`), whose load lost the indexes of the random table |
 | I2.5 | A screenshot of a save file in the report |
 
 ## I3. The player and its weapons (slice 3)
