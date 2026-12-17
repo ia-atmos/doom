@@ -62,6 +62,7 @@
 #include "doom/p_local.h"
 #include "doom/p_saveg.h"
 #include "doom/g_game.h"
+#include "doom/am_map.h"
 #include "doom/r_state.h"
 
 extern int tst_clock;
@@ -536,6 +537,12 @@ static void TST_Reload (void)
 
     wipegamestate = wipe;
     tst_repost = true;
+
+    // A load of the game happens inside a tic (G_Ticker), whose
+    // AM_Ticker then sees the map closed (by G_InitNew) before any more
+    // input; this one happens after the tic, so it does the same. In C
+    // it does nothing with the map closed.
+    AM_Ticker();
 }
 
 // The end of a frame.

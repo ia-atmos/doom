@@ -46,7 +46,14 @@ in C, in place of the run with none. Until the save of the rewrite
 Atmos write their records into its structs (`:save.sync`) and take them
 back at their first tic: this test checks that they do it as C keeps
 them. A door saved with a wrong direction fails it at frame 736 of
-`level`.
+`level`. On 2026-12-17, `REF=c tst/reload.sh all` (18 runs, all but the
+demos) is identical.
+
+The reload of the test comes after a tic, where a load of the game
+comes inside one (`G_Ticker`), whose `AM_Ticker` then sees the map
+closed: the reload calls `AM_Ticker` too (in C it does nothing with the
+map closed), or the automap of the program, open until its next tic,
+would take a key that C gives to the game.
 
 ## On the rewrite
 

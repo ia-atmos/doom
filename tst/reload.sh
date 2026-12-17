@@ -5,6 +5,8 @@
 #     tst/reload.sh [<name>...]     default: level death; N=35
 #     N=10 tst/reload.sh level
 #     REF=c tst/reload.sh           compares with the same reloads on C
+#     tst/reload.sh all             every test but the demos (a load
+#                                   ends a demo, which then never ends)
 #
 # With no REF, the trace must equal the expected one of the run with no
 # reload: a save that keeps the whole state of the game passes. The
@@ -23,6 +25,7 @@ BIN=${BIN:-$ROOT/out/doom-tst}
 WAD=$ROOT/wad/DOOM1.WAD
 N=${N:-35}
 [ $# -eq 0 ] && set -- level death
+[ "$1" = all ] && set -- $(cd "$TST" && ls *.args | sed 's/\.args$//' | grep -v '^demo')
 
 # run <binary> <name> <script> <trace>
 run () {
