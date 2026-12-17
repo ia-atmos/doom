@@ -1115,6 +1115,7 @@ task Open () {
 task Menus () {
     val me = task
     `MENUS = $me; MENUS_ON = 1;`
+    defer { `MENUS_ON = 0;` }        ;; C keeps the task with no reference: no event after its end
     keys()
     versions()
     set M.opl  = `:boolean M_CheckParm("-opldev") > 0`

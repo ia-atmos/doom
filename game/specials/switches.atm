@@ -39,6 +39,7 @@ void spec_animate (void);
 
 // The task of this module, to which the events of C go (doom_emit_to_v).
 static AVal SW_TASK;
+static int SW_ON = 0;           // while the task lives (it is kept with no reference)
 
 // The thing that uses a line, during P_UseSpecialLine: a pointer, which
 // a number of the program cannot hold (integers of 32 bits).
@@ -48,7 +49,7 @@ void P_ChangeSwitchTexture (line_t* line, int again) {
     AVal e = doom_evt("switch.ev.change");
     doom_evt_int(e, "line", line - lines);
     doom_evt_int(e, "again", again);
-    doom_emit_to_v(SW_TASK, e);
+    if (SW_ON) doom_emit_to_v(SW_TASK, e); else a_dec(e);
 }
 
 void P_StartButton (line_t* line, bwhere_e w, int texture, int time) {
@@ -57,7 +58,7 @@ void P_StartButton (line_t* line, bwhere_e w, int texture, int time) {
     doom_evt_int(e, "where", w);
     doom_evt_int(e, "texture", texture);
     doom_evt_int(e, "time", time);
-    doom_emit_to_v(SW_TASK, e);
+    if (SW_ON) doom_emit_to_v(SW_TASK, e); else a_dec(e);
 }
 
 boolean P_UseSpecialLine (mobj_t* thing, line_t* line, int side) {
@@ -67,13 +68,13 @@ boolean P_UseSpecialLine (mobj_t* thing, line_t* line, int side) {
     doom_evt_int(e, "line", line - lines);
     doom_evt_int(e, "player", thing->player != NULL);
     doom_evt_int(e, "side", side);
-    int r = doom_call_to(SW_TASK, e);
+    int r = SW_ON ? doom_call_to(SW_TASK, e) : (a_dec(e), 0);
     sw_thing = old;
     return r;
 }
 
 void P_UpdateSpecials (void) {
-    doom_emit_to(SW_TASK, "specials.tic");
+    if (SW_ON) doom_emit_to(SW_TASK, "specials.tic");
 }
 
 // A place of buttonlist, as the program has it.
@@ -294,7 +295,8 @@ func update () {
 
 spawn {
     val me = task
-    `SW_TASK = $me;`
+    `SW_TASK = $me; SW_ON = 1;`
+    defer { `SW_ON = 0;` }
     loop {
         val e = await <:switch.ev || :specials.tic || :thinkers.reset>
         match if type(e) == :tag => e => tag(e) {      ;; a tag alone, or a table

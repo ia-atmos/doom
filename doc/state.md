@@ -50,4 +50,4 @@ C is not in this list.
 | # | Variable | What it says | What would remove it |
 |---|---|---|---|
 | G1 | `hu_eat`, `m_eat`, `am_eat` | the answer of a responder to the engine | an emit that returns a value to its C caller (the language) |
-| G2 | `DOOM_ON`, `HU_ON`, `MENUS_ON`, `AM_ON`, `ST_FACE_ON` | the task that an event goes to exists | the program started before the engine calls (the embedding) |
+| G2 | `DOOM_ON`, `HU_ON`, `MENUS_ON`, `AM_ON`, `ST_FACE_ON`, `SW_ON`, `LN_ON` | the task that an event goes to exists, and still lives (C keeps it with no reference: a `defer` clears the flag when it ends, since 2026-12-17) | the program started before the engine calls (the embedding); a task of C that C held after its end (an error ended it) was a write to freed memory |

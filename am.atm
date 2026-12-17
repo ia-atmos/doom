@@ -216,6 +216,7 @@ func am_keys () {
 task Automap () {
     val me = task
     `AUTOMAP = $me; AM_ON = 1;`
+    defer { `AM_ON = 0;` }        ;; C keeps the task with no reference: no event after its end
     am_keys()
     loop {
         ;; closed: only the key of the map (or the button) is taken

@@ -116,6 +116,7 @@ task Face () {
 
     val me = task
     `ST_FACE = $me; ST_FACE_ON = 1;`
+    defer { `ST_FACE_ON = 0;` }        ;; C keeps the task with no reference: no event after its end
 
     loop on :st.face {
         val health  = `:number plyr->health`
