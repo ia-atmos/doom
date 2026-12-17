@@ -7,7 +7,7 @@
 ;;              floordestheight, speed]
 ;;
 ;; A floor never turns back: its task has one label, `moving`, which
-;; data.path gives while it moves (and nil once it ended). The donut (EV_DoDonut, still in p_spec.c) and
+;; data.path gives while it moves (and :done once it ended). The donut (EV_DoDonut, still in p_spec.c) and
 ;; p_saveg.c make structs of C with the thinker T_MoveFloor: each becomes
 ;; a record at its first tic.
 ;;
@@ -425,7 +425,8 @@ spawn {
                 loop {
                     await :save.sync
                     loop slot, r in iter.kv(recs) {
-                        if data.path(flrs@slot) == nil {
+                        val p = data.path(flrs@slot)
+                        if (p == nil) || (p == :done) {
                             set recs@slot = nil         ;; ended
                             set flrs@slot = nil
                         } else {

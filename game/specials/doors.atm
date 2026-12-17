@@ -264,7 +264,7 @@ task Door (d) {
                     }
                     (d.kind == :close30ThenOpen) || (d.kind == :blazeOpen) || (d.kind == :open) => {
                         `door_end($slot:int);`
-                        goto :done
+                        goto :ended
                     }
                     else => nil
                 }
@@ -315,11 +315,11 @@ task Door (d) {
                     (k == :blazeRaise) || (k == :blazeClose) => {
                         `door_end($slot:int);`
                         sound(sec, SFX.bdcls)
-                        goto :done
+                        goto :ended
                     }
                     (k == :normal) || (k == :close) => {
                         `door_end($slot:int);`
-                        goto :done
+                        goto :ended
                     }
                     k == :close30ThenOpen => {
                         set d.topcountdown = TICRATE * 30
@@ -357,7 +357,7 @@ task Door (d) {
         goto :closing
     }
 
-    ::done::
+    ::ended::
     nil
 }
 
@@ -517,7 +517,7 @@ spawn {
                     await :save.sync
                     loop slot, r in iter.kv(recs) {
                         val p = data.path(doors@slot)
-                        if p == nil {
+                        if (p == nil) || (p == :done) {
                             set recs@slot = nil         ;; ended
                             set doors@slot = nil
                         } else {

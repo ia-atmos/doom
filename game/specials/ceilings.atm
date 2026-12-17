@@ -227,7 +227,7 @@ task Ceiling (r) {
             ifs {
                 k == :raiseToHighest => {
                     `ceil_end($slot:int);`
-                    goto :done
+                    goto :ended
                 }
                 (k == :silentCrushAndRaise) || (k == :fastCrushAndRaise) || (k == :crushAndRaise) => {
                     if k == :silentCrushAndRaise {
@@ -259,7 +259,7 @@ task Ceiling (r) {
                 }
                 (k == :lowerAndCrush) || (k == :lowerToFloor) => {
                     `ceil_end($slot:int);`
-                    goto :done
+                    goto :ended
                 }
                 else => nil
             }
@@ -272,7 +272,7 @@ task Ceiling (r) {
         }
     }
 
-    ::done::
+    ::ended::
     nil
 }
 
@@ -284,7 +284,7 @@ func stop (recs, ceils, t, halt) {
     val h = if halt => 1 => 0
     loop slot, r in iter.kv(recs) {
         val p = data.path(ceils@slot)
-        if (p != nil) && (r.tag == t) && `:boolean ceil_listed($slot:int)`
+        if (p != nil) && (p != :done) && (r.tag == t) && `:boolean ceil_listed($slot:int)`
             && (`:boolean ceil_stopped($slot:int)` != halt)
         {
             if halt {
@@ -401,7 +401,7 @@ spawn {
                     await :save.sync
                     loop slot, r in iter.kv(recs) {
                         val p = data.path(ceils@slot)
-                        if p == nil {
+                        if (p == nil) || (p == :done) {
                             set recs@slot = nil
                             set ceils@slot = nil
                         } else {

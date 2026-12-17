@@ -227,7 +227,7 @@ task Plat (r) {
                 val old = `:boolean gameversion > exe_doom_1_2`
                 if (k == :blazeDWUS) || (k == :downWaitUpStay) || (k == :raiseAndChange) || ((k == :raiseToNearestAndChange) && old) {
                     `plat_end($slot:int);`
-                    goto :done
+                    goto :ended
                 }
                 goto :waiting
             }
@@ -260,7 +260,7 @@ task Plat (r) {
         }
     }
 
-    ::done::
+    ::ended::
     nil
 }
 
@@ -275,7 +275,8 @@ func at (p) {
 func stop (recs, plats, t, halt) {
     val n = if halt => 1 => 0
     loop slot, r in iter.kv(recs) {
-        val live = data.path(plats@slot) != nil
+        val p = data.path(plats@slot)
+        val live = (p != nil) && (p != :done)
         if live && (r.tag == t) && (`:boolean plat_stopped($slot:int)` != halt) {
             if halt {
                 set r.oldstatus = at(data.path(plats@slot))
@@ -397,7 +398,7 @@ spawn {
                     await :save.sync
                     loop slot, r in iter.kv(recs) {
                         val p = data.path(plats@slot)
-                        if p == nil {
+                        if (p == nil) || (p == :done) {
                             set recs@slot = nil
                             set plats@slot = nil
                         } else {

@@ -20,7 +20,7 @@ static AVal atm_G36_stop;
 static AVal atm_G37_door;
 static AVal atm_G38_t;
 
-static AVal atm_K[24];
+static AVal atm_K[25];
 
 static void atm_consts_init (void) {
     atm_K[0] = a_tagn("state", 5);
@@ -43,10 +43,11 @@ static void atm_consts_init (void) {
     atm_K[17] = a_str_lit("save", 4);
     atm_K[18] = a_tagn("number", 6);
     atm_K[19] = a_tagn("path", 4);
-    atm_K[20] = a_str_lit("w", 1);
-    atm_K[21] = a_tagn("write", 5);
-    atm_K[22] = a_tagn("dump", 4);
-    atm_K[23] = a_str_lit("\012", 1);
+    atm_K[20] = a_tagn("done", 4);
+    atm_K[21] = a_str_lit("w", 1);
+    atm_K[22] = a_tagn("write", 5);
+    atm_K[23] = a_tagn("dump", 4);
+    atm_K[24] = a_str_lit("\012", 1);
 }
 
 static const int16_t atm_J1_0[] = { 0, 1, 2, -1 };
@@ -92,7 +93,7 @@ AW_1:
         base = a_top;
         a_lin = 16;
         a_depth = D + 0;
-        tr->lab = 1;
+        if ((st = a_label(t, tr, 1)) != A_OK) goto CL_1;
         if (a_ndrop && (st = a_drop_flush(A_OK)) != A_OK) goto CL_1;
 #line 17 "door.atm"
         a_lin = 17;
@@ -170,6 +171,7 @@ CL_4: A_UNUSED;
 LE_3: ;
         }
 LE_2: ;
+        tr->lab = -1;
         if (a_ndrop && (st = a_drop_flush(A_OK)) != A_OK) goto CL_1;
 #line 22 "door.atm"
         a_lin = 22;
@@ -189,7 +191,7 @@ AW_3:
         base = a_top;
         a_lin = 24;
         a_depth = D + 0;
-        tr->lab = 2;
+        if ((st = a_label(t, tr, 2)) != A_OK) goto CL_1;
         if (a_ndrop && (st = a_drop_flush(A_OK)) != A_OK) goto CL_1;
 #line 25 "door.atm"
         a_lin = 25;
@@ -259,6 +261,7 @@ CL_7: A_UNUSED;
 LE_6: ;
         }
 LE_5: ;
+        tr->lab = -2;
         if (a_ndrop && (st = a_drop_flush(A_OK)) != A_OK) goto CL_1;
 #line 30 "door.atm"
         a_lin = 30;
@@ -266,7 +269,7 @@ AW_5:
         base = a_top;
         a_lin = 30;
         a_depth = D + 0;
-        tr->lab = 3;
+        if ((st = a_label(t, tr, 3)) != A_OK) goto CL_1;
         if (a_ndrop && (st = a_drop_flush(A_OK)) != A_OK) goto CL_1;
 #line 31 "door.atm"
         a_lin = 31;
@@ -344,6 +347,7 @@ CL_10: A_UNUSED;
 LE_9: ;
         }
 LE_8: ;
+        tr->lab = -3;
         if (a_ndrop && (st = a_drop_flush(A_OK)) != A_OK) goto CL_1;
 #line 36 "door.atm"
         a_lin = 36;
@@ -403,9 +407,9 @@ static const ATrailD atm_P1_T[] = {
     { atm_T1, -1, -1, -1, 0 },
 };
 static const ALabelD atm_L1[3] = {
-    { "opening", 0, 1, 0, -1, 0, 1, -1, -1, 1 },
-    { "waiting", 0, 3, 0, -1, 0, 1, -1, -1, 1 },
-    { "closing", 0, 5, 0, -1, 0, 1, -1, -1, 1 },
+    { "opening", 0, 1, 0, -1, 0, 1, -1, -1, 1, 1 },
+    { "waiting", 0, 3, 0, -1, 0, 1, -1, -1, 5, 1 },
+    { "closing", 0, 5, 0, -1, 0, 1, -1, -1, 7, 1 },
 };
 
 static const AProto atm_P1 = { 24, 1, 0, 1, atm_P1_T, 3, atm_L1 };
@@ -726,7 +730,7 @@ CL_3: A_UNUSED;
                     a_ret1(&L[33], b);
                 }
                 a_clr(&L[34]);
-                if ((st = a_eqop(&L[35], L[33], a_nil(), 0)) != A_OK) goto CL_6;
+                if ((st = a_eqop(&L[35], L[33], atm_K[20], 0)) != A_OK) goto CL_6;
                 a_clr(&L[33]);
                 n11 = 0;
                 if (a_truthy(L[35])) {
@@ -832,7 +836,7 @@ CL_7: A_UNUSED;
                         a_lin = 76;
                         if ((st = a_index(&L[54], atm_G26_io, atm_K[8])) != A_OK) goto CL_8;
                         a_pushc(atm_G33_arg3);
-                        a_pushc(atm_K[20]);
+                        a_pushc(atm_K[21]);
                         n14 = 2;
                         {
                             int b = a_top - n14;
@@ -847,8 +851,8 @@ CL_7: A_UNUSED;
                         if (a_ndrop && (st = a_drop_flush(A_OK)) != A_OK) goto CL_8;
 #line 77 "door.atm"
                         a_lin = 77;
-                        if ((st = a_index(&L[55], atm_G26_io, atm_K[21])) != A_OK) goto CL_8;
-                        if ((st = a_index(&L[57], atm_G25_data, atm_K[22])) != A_OK) goto CL_8;
+                        if ((st = a_index(&L[55], atm_G26_io, atm_K[22])) != A_OK) goto CL_8;
+                        if ((st = a_index(&L[57], atm_G25_data, atm_K[23])) != A_OK) goto CL_8;
                         a_cpy(&L[58], atm_G34_save);
                         a_pushm(&L[58]);
                         n16 = 1;
@@ -861,7 +865,7 @@ CL_7: A_UNUSED;
                         a_clr(&L[57]);
                         a_pushc(L[52]);
                         a_pushm(&L[56]);
-                        a_pushc(atm_K[23]);
+                        a_pushc(atm_K[24]);
                         n15 = 3;
                         {
                             int b = a_top - n15;
@@ -1018,5 +1022,5 @@ void atm_free (void) {
     a_clr(&atm_G25_data);
     a_clr(&atm_G24_Door);
     atm_env_quit();
-    a_clrs(atm_K, 24);
+    a_clrs(atm_K, 25);
 }
