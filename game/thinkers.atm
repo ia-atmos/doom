@@ -16,6 +16,9 @@
 ;;      th_tic(th)      the tic of a thinker: to its task
 ;;      th_del_tic(s)   th_del, then a tic that wakes its task to end
 ;;      th_emit(slot,e) another event to the task of a slot
+;;      doom_fn(f,n,..) a function of the program, called with n
+;;                      integers: its result as an integer (a boolean
+;;                      as 0 or 1, nil as 0)
 ;;      doom_call(e)    an event that a function of C makes in the place
 ;;                      of its body, and the number that the program puts
 ;;                      in doom_ret, which it returns
@@ -29,6 +32,7 @@
 ;; unedited, with P_InitThinkers renamed.
 
 ```:prelude.h
+#include <stdarg.h>
 #include "p_local.h"
 int   th_add (void* th);
 int   th_find (void* th);
@@ -40,6 +44,7 @@ void  th_tic (void* th);
 void  th_del_tic (int slot);
 void  th_emit (int slot, const char* tag);
 int   doom_call (AVal evt);
+int   doom_fn (AVal f, int n, ...);
 void  doom_emit_to_v (AVal to, AVal evt);
 int   doom_call_to (AVal to, AVal evt);
 int   line_index (line_t* l);
@@ -259,6 +264,27 @@ void doom_emit_to_v (AVal to, AVal evt) {
         DOOM_ST = atm_emit_to(to, evt);
     }
     a_dec(evt);
+}
+
+int doom_fn (AVal f, int n, ...) {
+    int base = a_top;
+    va_list ap;
+    va_start(ap, n);
+    for (int i = 0; i < n; i++) {
+        a_push(a_int(va_arg(ap, int)));
+    }
+    va_end(ap);
+    if (a_call(f, base) != A_OK) {
+        I_Error("doom_fn: the call to the program failed");
+    }
+    int v = 0;
+    if (a_top > base) {
+        AVal r = a_stk[base];
+        if (r.type == A_INT) v = r.u.i;
+        else if (r.type == A_BOOL) v = r.u.b;
+    }
+    a_settop(base);
+    return v;
 }
 
 int doom_call_to (AVal to, AVal evt) {

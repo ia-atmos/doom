@@ -1,0 +1,216 @@
+;; THE MAP: ITS GEOMETRY
+;;
+;; The tests of position against the lines of the map, and the opening
+;; through a line of two sides (p_maputl.c): where a point is of a line
+;; or of a divline (a line of a trace: a point and a delta), where a box
+;; is of a line, the point at which two divlines cross, the distance
+;; that the logic of the game estimates.
+;;
+;; The lines and the sectors are structs of C still (until the slice of
+;; the level): a line is its index in `lines`, and the module reads its
+;; fields by natives. The functions that C still calls (p_map.c,
+;; p_enemy.c, p_sight.c, ...) keep their names in C, and call these by
+;; doom_fn (game/thinkers.atm).
+;;
+;; p_maputl.c is included below, with the functions of this module
+;; renamed away.
+
+import bit
+val fx = import "../fx.atm"
+import "thinkers.atm"
+
+```:prelude.c
+#include "p_local.h"
+#include "r_state.h"
+
+#define P_AproxDistance      P_AproxDistance_C
+#define P_PointOnLineSide    P_PointOnLineSide_C
+#define P_BoxOnLineSide      P_BoxOnLineSide_C
+#define P_PointOnDivlineSide P_PointOnDivlineSide_C
+#define P_InterceptVector    P_InterceptVector_C
+#define P_LineOpening        P_LineOpening_C
+#include "p_maputl.c"
+#undef P_AproxDistance
+#undef P_PointOnLineSide
+#undef P_BoxOnLineSide
+#undef P_PointOnDivlineSide
+#undef P_InterceptVector
+#undef P_LineOpening
+
+// The functions of the module, for the names of C below.
+static AVal MP_DIST, MP_LSIDE, MP_BOX, MP_DSIDE, MP_ICEPT, MP_OPEN;
+
+#define LN(l)  (&lines[l])
+
+fixed_t P_AproxDistance (fixed_t dx, fixed_t dy) {
+    return doom_fn(MP_DIST, 2, dx, dy);
+}
+
+int P_PointOnLineSide (fixed_t x, fixed_t y, line_t* line) {
+    return doom_fn(MP_LSIDE, 3, x, y, (int) (line - lines));
+}
+
+int P_BoxOnLineSide (fixed_t* box, line_t* ld) {
+    return doom_fn(MP_BOX, 5, box[BOXTOP], box[BOXBOTTOM],
+                   box[BOXLEFT], box[BOXRIGHT], (int) (ld - lines));
+}
+
+int P_PointOnDivlineSide (fixed_t x, fixed_t y, divline_t* dl) {
+    return doom_fn(MP_DSIDE, 6, x, y, dl->x, dl->y, dl->dx, dl->dy);
+}
+
+fixed_t P_InterceptVector (divline_t* v2, divline_t* v1) {
+    return doom_fn(MP_ICEPT, 8, v2->x, v2->y, v2->dx, v2->dy,
+                   v1->x, v1->y, v1->dx, v1->dy);
+}
+
+void P_LineOpening (line_t* ld) {
+    doom_fn(MP_OPEN, 1, (int) (ld - lines));
+}
+```
+
+val FRACBITS = 16
+
+;; P_AproxDistance: the distance that the game estimates for a delta.
+func aprox_distance (dx, dy) {
+    val x = if dx < 0 => -dx => dx
+    val y = if dy < 0 => -dy => dy
+    if x < y {
+        x + y - bit.shr(x, 1)
+    } else {
+        x + y - bit.shr(y, 1)
+    }
+}
+
+;; P_PointOnLineSide: 0 if the point is in front of the line `l`, 1 if
+;; behind.
+func point_on_line_side (x, y, l) {
+    val ldx = `:number.integer LN($l:int)->dx`
+    val ldy = `:number.integer LN($l:int)->dy`
+    val vx  = `:number.integer LN($l:int)->v1->x`
+    val vy  = `:number.integer LN($l:int)->v1->y`
+    ifs {
+        ldx == 0 => {
+            if x <= vx => (if ldy > 0 => 1 => 0) => (if ldy < 0 => 1 => 0)
+        }
+        ldy == 0 => {
+            if y <= vy => (if ldx < 0 => 1 => 0) => (if ldx > 0 => 1 => 0)
+        }
+        else => {
+            val left  = fx.mul(bit.shr(ldy, FRACBITS), x - vx)
+            val right = fx.mul(y - vy, bit.shr(ldx, FRACBITS))
+            if right < left => 0 => 1
+        }
+    }
+}
+
+;; P_BoxOnLineSide: the side of the line `l` (infinite) that the box is
+;; on, or -1 if it crosses the line.
+func box_on_line_side (top, bottom, left, right, l) {
+    val ldx = `:number.integer LN($l:int)->dx`
+    val ldy = `:number.integer LN($l:int)->dy`
+    val vx  = `:number.integer LN($l:int)->v1->x`
+    val vy  = `:number.integer LN($l:int)->v1->y`
+    val b = \(c) { if c => 1 => 0 }
+    var p1 = 0
+    var p2 = 0
+    val st = `:number.integer LN($l:int)->slopetype`
+    ifs {
+        st == `:number.integer ST_HORIZONTAL` => {
+            set p1 = b(top > vy)
+            set p2 = b(bottom > vy)
+            if ldx < 0 {
+                set p1 = 1 - p1
+                set p2 = 1 - p2
+            }
+        }
+        st == `:number.integer ST_VERTICAL` => {
+            set p1 = b(right < vx)
+            set p2 = b(left < vx)
+            if ldy < 0 {
+                set p1 = 1 - p1
+                set p2 = 1 - p2
+            }
+        }
+        st == `:number.integer ST_POSITIVE` => {
+            set p1 = point_on_line_side(left, top, l)
+            set p2 = point_on_line_side(right, bottom, l)
+        }
+        else => {
+            set p1 = point_on_line_side(right, top, l)
+            set p2 = point_on_line_side(left, bottom, l)
+        }
+    }
+    if p1 == p2 => p1 => -1
+}
+
+;; P_PointOnDivlineSide: 0 if the point is in front of the divline
+;; (lx, ly, ldx, ldy), 1 if behind.
+func point_on_divline_side (x, y, lx, ly, ldx, ldy) {
+    ifs {
+        ldx == 0 => {
+            if x <= lx => (if ldy > 0 => 1 => 0) => (if ldy < 0 => 1 => 0)
+        }
+        ldy == 0 => {
+            if y <= ly => (if ldx < 0 => 1 => 0) => (if ldx > 0 => 1 => 0)
+        }
+        else => {
+            val dx = x - lx
+            val dy = y - ly
+            ;; the signs decide, if they differ
+            if bit.xor(bit.xor(ldy, ldx), bit.xor(dx, dy)) < 0 {
+                if bit.xor(ldy, dx) < 0 => 1 => 0
+            } else {
+                val left  = fx.mul(bit.shr(ldy, 8), bit.shr(dx, 8))
+                val right = fx.mul(bit.shr(dy, 8), bit.shr(ldx, 8))
+                if right < left => 0 => 1
+            }
+        }
+    }
+}
+
+;; P_InterceptVector: the fraction along the divline 2 at which the
+;; divline 1 crosses it, 0 if they are parallel.
+func intercept_vector (x2, y2, dx2, dy2, x1, y1, dx1, dy1) {
+    val den = fx.mul(bit.shr(dy1, 8), dx2) - fx.mul(bit.shr(dx1, 8), dy2)
+    if den == 0 {
+        0
+    } else {
+        val num = fx.mul(bit.shr(x1 - x2, 8), dy1) + fx.mul(bit.shr(y2 - y1, 8), dx1)
+        fx.div(num, den)
+    }
+}
+
+;; P_LineOpening: the window through the line `l`, in the globals of C
+;; (opentop, openbottom, openrange, lowfloor) that its callers read.
+func line_opening (l) {
+    if `:boolean LN($l:int)->sidenum[1] == -1` {
+        `openrange = 0;`                ;; one side
+    } else {
+        val fc = `:number.integer LN($l:int)->frontsector->ceilingheight`
+        val bc = `:number.integer LN($l:int)->backsector->ceilingheight`
+        val ff = `:number.integer LN($l:int)->frontsector->floorheight`
+        val bf = `:number.integer LN($l:int)->backsector->floorheight`
+        val top = if fc < bc => fc => bc
+        val bottom = if ff > bf => ff => bf
+        val low = if ff > bf => bf => ff
+        `opentop = $top:int; openbottom = $bottom:int;`
+        `lowfloor = $low:int; openrange = $top:int - $bottom:int;`
+    }
+}
+
+`MP_DIST  = $aprox_distance;        a_inc(MP_DIST);`
+`MP_LSIDE = $point_on_line_side;    a_inc(MP_LSIDE);`
+`MP_BOX   = $box_on_line_side;      a_inc(MP_BOX);`
+`MP_DSIDE = $point_on_divline_side; a_inc(MP_DSIDE);`
+`MP_ICEPT = $intercept_vector;      a_inc(MP_ICEPT);`
+`MP_OPEN  = $line_opening;          a_inc(MP_OPEN);`
+
+[
+    aprox_distance        = aprox_distance,
+    point_on_line_side    = point_on_line_side,
+    box_on_line_side      = box_on_line_side,
+    point_on_divline_side = point_on_divline_side,
+    intercept_vector      = intercept_vector,
+    line_opening          = line_opening,
+]
