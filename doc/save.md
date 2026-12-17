@@ -38,6 +38,16 @@ player; the sound target of each sector; the timers of the switches
 (`buttonlist`); the generators of the level, such as the textures
 that animate.
 
+## Against C, while the save is the one of C
+
+`REF=c tst/reload.sh` compares with the same reloads on the engine all
+in C, in place of the run with none. Until the save of the rewrite
+(step I2), the program still saves with `p_saveg.c`, and the things in
+Atmos write their records into its structs (`:save.sync`) and take them
+back at their first tic: this test checks that they do it as C keeps
+them. A door saved with a wrong direction fails it at frame 736 of
+`level`.
+
 ## On the rewrite
 
 The save of the rewrite (`:Save [...]`, plan `261216-doom-logic.md`)

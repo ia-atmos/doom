@@ -49,7 +49,7 @@ ATM_OUT  := $(OUT)/engine/src/doom/f_wipe.o $(OUT)/engine/src/doom/wi_stuff.o \
             $(OUT)/engine/src/doom/f_finale.o $(OUT)/engine/src/doom/m_menu.o \
             $(OUT)/engine/src/doom/hu_stuff.o \
             $(OUT)/engine/src/doom/p_tick.o $(OUT)/engine/src/doom/p_saveg.o \
-            $(OUT)/engine/src/doom/p_lights.o
+            $(OUT)/engine/src/doom/p_lights.o $(OUT)/engine/src/doom/p_doors.o
 ATM_OBJS := $(OUT)/doom.atm.o
 C_OBJS   := $(OUT)/c/main.o
 ATM_LIB  := $(ATMOS)/build/libatmos-i32.a
@@ -88,9 +88,9 @@ endef
 $(OUT)/doom.atm.o: $(ATM_SRCS) atm.cfg $(ATMOS)/atmos
 	$(call atm,game.atm,$(OUT)/doom.atm,-DATM_INTEGER_32,atm.cfg)
 
-# THE VARIANT of the study (var.atm): a door and the zombieman as tasks;
+# THE VARIANT of the study (var.atm): the zombieman as a task;
 # no saved games
-VAR_OUT  := $(ATM_OUT) $(OUT)/engine/src/doom/p_doors.o $(OUT)/engine/src/doom/p_mobj.o
+VAR_OUT  := $(ATM_OUT) $(OUT)/engine/src/doom/p_mobj.o
 
 var: $(OUT)/doom-var-tst
 

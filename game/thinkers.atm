@@ -14,6 +14,10 @@
 ;;      th_find(th)     the slot of a thinker, or -1
 ;;      th_ptr(slot)    the thinker of a slot
 ;;      th_tic(th)      the tic of a thinker: to its task
+;;      th_emit(slot,e) another event to the task of a slot
+;;      doom_call(e)    an event that a function of C makes in the place
+;;                      of its body, and the number that the program puts
+;;                      in doom_ret, which it returns
 ;;
 ;; The events to the program:
 ;;
@@ -33,6 +37,9 @@ void* th_ptr (int slot);
 void  th_task (int slot, AVal task);
 void  th_del (int slot);
 void  th_tic (void* th);
+void  th_emit (int slot, const char* tag);
+int   doom_call (AVal evt);
+extern int doom_ret;
 void  doom_emit_v (AVal evt);
 AVal  doom_evt (const char* tag);
 void  doom_evt_int (AVal evt, const char* key, long v);
@@ -141,6 +148,11 @@ void th_tic (void* th) {
     doom_emit_to(TH_S[s].task, "tic");
 }
 
+// An event to the task of a slot only.
+void th_emit (int s, const char* tag) {
+    doom_emit_to(TH_S[s].task, tag);
+}
+
 // An event with fields, made in C: doom_evt("x"), then doom_evt_int,
 // then doom_emit_v, which releases it.
 AVal doom_evt (const char* tag) {
@@ -159,6 +171,17 @@ void doom_emit_v (AVal evt) {
         DOOM_ST = atm_emit(evt);
     }
     a_dec(evt);
+}
+
+// A call from C into the program, for a function of C that returns a
+// number: the event, then what the program put in doom_ret (0 if
+// nothing).
+int doom_ret = 0;
+
+int doom_call (AVal evt) {
+    doom_ret = 0;
+    doom_emit_v(evt);
+    return doom_ret;
 }
 
 // The list of C is emptied: the slots go, and every thing in Atmos ends.

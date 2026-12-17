@@ -73,7 +73,7 @@ call into the module.
 | # | Step | C that leaves | Notes |
 |---|---|---|---|
 | I1.1 | Lights: fire, flash, strobe, glow; a line turns the lights of its tag on or off | `p_lights.c` (201) | Done 2026-12-16: `game/specials/lights.atm`, four tasks with their records; `game/thinkers.atm` ties a thinker of C to its task (a slot, by a hash of the pointer), emits `:thinkers.reset` and `:save.sync`, with `p_tick.c` and `p_saveg.c` included renamed (no edit of the engine). The suites identical; a change of a constant fails all 21, a change of the load fails `save` |
-| I1.2 | Doors, all kinds, the locked ones, the door of a line | `p_doors.c` (570) | from the variant; phases opening, waiting, closing; a use reverses it |
+| I1.2 | Doors, all kinds, the locked ones, the door of a line | `p_doors.c` (570) | Done 2026-12-17: `game/specials/doors.atm`, one task per door with the labels `opening`, `waiting`, `closing`, `delay`; a use is an event to the task, which jumps (`goto`); the direction of C at a save is the label of `data.path`. `tst/reload.sh` with `REF=c` (the same reloads on C) checks what goes into the save of C and back |
 | I1.3 | Lifts | `p_plats.c` (223) | "in stasis" is a `mute` of the task, not a status |
 | I1.4 | Ceilings and crushers | `p_ceilng.c` (226) | the same for stasis |
 | I1.5 | Floors, stairs, the donut | `p_floor.c` (440) | `T_MovePlane` stays a function (of `fx` and of the map) until slice 4 |
@@ -81,7 +81,7 @@ call into the module.
 | I1.7 | Teleports | `p_telept.c` (68) | a function |
 | I1.8 | The lines and the sectors: what crossing, using and shooting a line does; the sectors that hurt; the textures that animate | `p_spec.c` (943) | a table of Atmos from the number of the special to its action, in the place of three `switch` |
 | I1.9 | The save of these, in `p_saveg.c` still: each record written from the task's table by a small C walker, read back into a spawn | the test of I0.2 covers every kind |
-| I1.10 | The variant's door is removed (it is the main build now) | `var/doors.atm` | |
+| I1.10 | The variant's door is removed (it is the main build now) | `var/doors.atm` | Done 2026-12-17, with I1.2 |
 
 Milestone M2 of `PORTS.md` is I1.2: one kind of thing, identical.
 

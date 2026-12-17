@@ -1,15 +1,21 @@
 #!/bin/sh
 # The test of the save: runs a test of tst/ with a `reload` (save, then
-# load at once) every N frames, and compares the trace with the
-# expected one of the run with none. A save that keeps the whole state
-# of the game gives the same trace.
+# load at once) every N frames, and compares its trace.
 #
 #     tst/reload.sh [<name>...]     default: level death; N=35
 #     N=10 tst/reload.sh level
+#     REF=c tst/reload.sh           compares with the same reloads on C
 #
-# The save of C (p_saveg.c) does not keep the index of P_Random nor the
-# targets of the things, so on C this test fails (see doc/save.md); the
-# save of the rewrite must pass it.
+# With no REF, the trace must equal the expected one of the run with no
+# reload: a save that keeps the whole state of the game passes. The
+# save of C (p_saveg.c) does not keep the index of P_Random nor the
+# targets of the things, so on C this fails (see doc/save.md); the save
+# of the rewrite must pass it.
+#
+# With REF=c, the trace must equal the one of the engine all in C with
+# the same reloads: while the program still saves with p_saveg.c, this
+# checks that what the program keeps in Atmos goes into the save and
+# comes back from it as in C.
 
 TST=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(dirname "$TST")
@@ -18,26 +24,39 @@ WAD=$ROOT/wad/DOOM1.WAD
 N=${N:-35}
 [ $# -eq 0 ] && set -- level death
 
+# run <binary> <name> <script> <trace>
+run () {
+    D=$(mktemp -d)
+    echo "show_endoom 0" > "$D/extra.cfg"
+    (
+        cd "$D" &&
+        HOME=$D "$1" -iwad "$WAD" -nosound \
+            -config "$D/default.cfg" -extraconfig "$D/extra.cfg" \
+            -savedir "$D/" \
+            $(cat "$TST/$2.args") -tst-script "$3" -tst-trace "$4" > "$D/out" 2>&1
+    )
+    rm -rf "$D"
+}
+
 FAIL=0
 for name in "$@"; do
     DIR=$(mktemp -d)
-    echo "show_endoom 0" > "$DIR/extra.cfg"
     LAST=$(wc -l < "$TST/$name.trace")
     { cat "$TST/$name.script"; seq "$N" "$N" "$LAST" | sed 's/$/ reload/'; } \
         > "$DIR/script"
-    (
-        cd "$DIR" &&
-        HOME=$DIR "$BIN" -iwad "$WAD" -nosound \
-            -config "$DIR/default.cfg" -extraconfig "$DIR/extra.cfg" \
-            -savedir "$DIR/" \
-            $(cat "$TST/$name.args") -tst-script "$DIR/script" \
-            -tst-trace "$DIR/trace" > "$DIR/out" 2>&1
-    )
-    if cmp -s "$DIR/trace" "$TST/$name.trace"; then
-        echo "ok    $name: $LAST frames, a reload every $N"
+    run "$BIN" "$name" "$DIR/script" "$DIR/trace"
+    if [ "$REF" = c ]; then
+        run "$ROOT/out/doom-c-tst" "$name" "$DIR/script" "$DIR/expected"
+        WHAT="the same reloads on C"
     else
-        echo "FAIL  $name: a reload every $N; the first frame where each differs:"
-        paste -d' ' "$TST/$name.trace" "$DIR/trace" | awk '
+        cp "$TST/$name.trace" "$DIR/expected"
+        WHAT="no reload"
+    fi
+    if cmp -s "$DIR/trace" "$DIR/expected"; then
+        echo "ok    $name: $LAST frames, a reload every $N, as $WHAT"
+    else
+        echo "FAIL  $name: a reload every $N, against $WHAT; the first frame where each differs:"
+        paste -d' ' "$DIR/expected" "$DIR/trace" | awk '
             BEGIN { split("gametic gamestate rndindex prndindex sim screen x y angle", c) }
             { for (i = 2; i <= 10; i++) if (!(i in f) && $i != $(i+10)) f[i] = $1 }
             END { for (i = 2; i <= 10; i++) if (i in f) printf "      %-10s %d\n", c[i-1], f[i] }'

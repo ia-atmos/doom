@@ -34,7 +34,7 @@ C is not in this list.
 | S15 | `wi.atm`, `frame = -1` | a sentinel | the animation has nothing to draw yet | the drawing trail starts after the first wait |
 | S16 | `wi.atm`, `WI_POINTER`, `leaving` | flags | "you are here" blinks; the last 10 tics | the pointer is a task that draws while it lives, spawned and aborted by the blink |
 | S17 | `wi.atm`, `WI_FRAGS`; `ticking` (two places) | flags | some player has frags; some counter still runs | `WI_FRAGS` is data computed once (a `val`); `ticking` becomes an `await :all` of one task per counter |
-| S18 | `var/doors.atm`, `dir`; `var/zombie.atm`, `st` | a phase; a row | where the door or the monster is | the variant is redone by the first slice of the new plan, with a label per phase |
+| S18 | `var/zombie.atm`, `st` (the `dir` of `var/doors.atm` left with it, 2026-12-17: `game/specials/doors.atm` has a label per phase) | a phase; a row | where the door or the monster is | the variant is redone by the first slice of the new plan, with a label per phase |
 
 ## Not state, checked
 

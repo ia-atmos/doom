@@ -192,26 +192,44 @@ See the comments of those files, and the readme.
 in the place of the program, `out/doom-c` and `out/doom-c-tst` are the
 engine with no Atmos, to compare (`make test-c`, and the benchmark).
 
+## The logic in Atmos (game/)
+
+The rewrite of the logic (plan `261216-doom-logic.md`), one slice at a
+time. The files of C that it replaces leave the build of the program;
+two more are included, unedited, with one function each renamed:
+
+| File | In the program | The program defines |
+|------|----------------|---------------------|
+| `src/doom/p_tick.c` | Included by `game/thinkers.atm`, with `P_InitThinkers` renamed | `P_InitThinkers`: the original, then `:thinkers.reset` |
+| `src/doom/p_saveg.c` | Included by `game/thinkers.atm`, with `P_ArchiveSpecials` renamed | `P_ArchiveSpecials`: `:save.sync`, then the original |
+| `src/doom/p_lights.c` | Out: `game/specials/lights.atm` | its functions: the spawns and the thinkers of the lights, `EV_StartLightStrobing`, `EV_TurnTagLightsOff`, `EV_LightTurnOn` |
+| `src/doom/p_doors.c` | Out: `game/specials/doors.atm` | its functions: `EV_DoDoor`, `EV_DoLockedDoor`, `EV_VerticalDoor`, `P_SpawnDoorCloseIn30`, `P_SpawnDoorRaiseIn5Mins`, `T_VerticalDoor` |
+
+What crosses:
+
+| Direction | What |
+|-----------|------|
+| Engine to program | The thinker of a light or a door (a stub, at its place in the list): `:tic` to its task. A function of C that the program took: an event with its arguments (`:light.flash [...]`, `:door.ev.do [...]`), and for one that returns a number, what the program puts in `doom_ret` (`doom_call`). `:thinkers.reset`, `:save.sync` |
+| Program to engine | The sectors and the lines by index: light, heights, tag, special; `T_MovePlane`, `P_FindLowestCeilingSurrounding`, `P_FindMinSurroundingLight`, `getNextSector`, `S_StartSound`, `P_Random`; the structs of the thinkers, written only at `:save.sync` |
+
 ## The variant (var.atm)
 
 A second program, for the study only (`make var`, `make test-var`). It
-changes nothing of the engine either: two more files leave its build and
+changes nothing of the engine either: one more file leaves its build and
 are included, unedited, in the program, with some functions renamed by
 the preprocessor, which the program then defines.
 
 | File | In the variant | The program defines |
 |------|----------------|---------------------|
-| `src/doom/p_doors.c` | Included by `var/doors.atm`, with `EV_DoDoor` and `EV_VerticalDoor` renamed | `EV_DoDoor`, `EV_VerticalDoor`: a task for each normal door, the rest to the originals |
 | `src/doom/p_mobj.c` | Included by `var/zombie.atm`, with `P_SetMobjState`, `P_SpawnMobj`, and `P_SpawnMapThing` renamed | The three: a task for each zombieman, the rest to the originals |
 
 What crosses, besides the main build:
 
 | Direction | What |
 |-----------|------|
-| Engine to program | `T_DoorTask`, the thinker of a door: `:door.tic` to its task. `EV_VerticalDoor` on such a door: `:door.use.player` or `:door.use.monster` to its task |
 | Engine to program | `Z_Thinker`, the thinker of a zombieman: it moves as `P_MobjThinker`, then `:z.tic` to its task. `P_SetMobjState` on a zombieman from outside its action: `:z.jump` to its task |
-| Engine to program | `:door.spawn`, `:z.spawn`: a task is born |
-| Program to engine | `T_MovePlane`, `S_StartSound`, `P_RemoveThinker` (the door); `A_Look`, `A_Chase`, `A_FaceTarget`, `A_PosAttack`, `A_Pain`, `A_Scream`, `A_XScream`, `A_Fall` (the zombieman); the rows of the table, as data |
+| Engine to program | `:z.spawn`: a task is born |
+| Program to engine | `A_Look`, `A_Chase`, `A_FaceTarget`, `A_PosAttack`, `A_Pain`, `A_Scream`, `A_XScream`, `A_Fall` (the zombieman); the rows of the table, as data |
 
 Every comparison of a thinker with `P_MobjThinker` in the engine
 (`A_BossDeath`, `A_KeenDie`, the teleport, the precache, the saved game)
