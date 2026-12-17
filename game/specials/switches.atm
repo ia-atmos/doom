@@ -1,0 +1,323 @@
+;; THE SWITCHES, THE BUTTONS, AND THE UPDATE OF THE SPECIALS
+;;
+;; What a line does when a thing uses it (P_UseSpecialLine): a table from
+;; the special of the line to its action, and whether the switch on the
+;; wall stays used or comes back (a button). A switch shows its other
+;; texture (P_ChangeSwitchTexture); a button comes back after a second.
+;;
+;; Once per tic, after the thinkers (P_UpdateSpecials): the timer of the
+;; level, the textures and flats that animate, the walls that scroll, and
+;; the buttons.
+;;
+;; The buttons are a table of 16 places, in the order of C, and not tasks:
+;; two buttons that come back at the same tic make their sounds in the
+;; order of their places. The array buttonlist of C stays as their exact
+;; copy: the sound of a button that comes back takes the address of its
+;; place in that array as the thing that makes it, and so reads the
+;; array as a thing (whether the sound is heard, and so M_Random, depends
+;; on it).
+;;
+;; p_switch.c and p_spec.c are included, with the functions that this
+;; module takes renamed; what stays of them is C until step I1.8.
+
+import iter, vector
+import "../thinkers.atm"
+
+```:prelude.c
+#define P_ChangeSwitchTexture P_ChangeSwitchTexture_C
+#define P_StartButton         P_StartButton_C
+#define P_UseSpecialLine      P_UseSpecialLine_C
+#include "p_switch.c"
+#undef P_ChangeSwitchTexture
+#undef P_StartButton
+#undef P_UseSpecialLine
+#define P_UpdateSpecials      P_UpdateSpecials_C
+#include "p_spec.c"
+#undef P_UpdateSpecials
+
+// The thing that uses a line, during P_UseSpecialLine: a pointer, which
+// a number of the program cannot hold (integers of 32 bits).
+static mobj_t* sw_thing;
+
+void P_ChangeSwitchTexture (line_t* line, int again) {
+    AVal e = doom_evt("switch.ev.change");
+    doom_evt_int(e, "line", line - lines);
+    doom_evt_int(e, "again", again);
+    doom_emit_v(e);
+}
+
+void P_StartButton (line_t* line, bwhere_e w, int texture, int time) {
+    AVal e = doom_evt("switch.ev.button");
+    doom_evt_int(e, "line", line - lines);
+    doom_evt_int(e, "where", w);
+    doom_evt_int(e, "texture", texture);
+    doom_evt_int(e, "time", time);
+    doom_emit_v(e);
+}
+
+boolean P_UseSpecialLine (mobj_t* thing, line_t* line, int side) {
+    mobj_t* old = sw_thing;
+    sw_thing = thing;
+    AVal e = doom_evt("switch.ev.use");
+    doom_evt_int(e, "line", line - lines);
+    doom_evt_int(e, "player", thing->player != NULL);
+    doom_evt_int(e, "side", side);
+    int r = doom_call(e);
+    sw_thing = old;
+    return r;
+}
+
+void P_UpdateSpecials (void) {
+    doom_emit("specials.tic");
+}
+
+// A place of buttonlist, as the program has it.
+static void sw_button (int i, int line, int where, int tex, int timer) {
+    if (line < 0) {
+        memset(&buttonlist[i], 0, sizeof(button_t));
+    } else {
+        buttonlist[i].line = &lines[line];
+        buttonlist[i].where = where;
+        buttonlist[i].btexture = tex;
+        buttonlist[i].btimer = timer;
+        buttonlist[i].soundorg = &lines[line].frontsector->soundorg;
+    }
+}
+
+// The texture of the front side of a line: 0 top, 1 middle, 2 bottom.
+static int* sw_texture (int l, int where) {
+    side_t* s = &sides[lines[l].sidenum[0]];
+    return (where == 0) ? &s->toptexture :
+           (where == 1) ? &s->midtexture : &s->bottomtexture;
+}
+
+// The textures and flats that animate, at this tic.
+static void sw_animate (void) {
+    for (anim_t* a = anims; a < lastanim; a++) {
+        for (int i = a->basepic; i < a->basepic + a->numpics; i++) {
+            int pic = a->basepic + ((leveltime / a->speed + i) % a->numpics);
+            if (a->istexture) texturetranslation[i] = pic;
+            else              flattranslation[i] = pic;
+        }
+    }
+}
+```
+
+val BUTTONTIME = `:number.integer BUTTONTIME`
+val MAXBUTTONS = `:number.integer MAXBUTTONS`
+
+func special (l)    { `:number.integer lines[$l:int].special` }
+func texture (l, w) { `:number.integer *sw_texture($l:int, $w:int)` }
+func set_texture (l, w, t) { `*sw_texture($l:int, $w:int) = $t:int;` }
+
+;; The buttons: place -> [line, where, texture, timer], or nil.
+val BUTTONS = []
+
+func mirror (i) {
+    val b = BUTTONS@i
+    if b == nil {
+        `sw_button($i:int, -1, 0, 0, 0);`
+    } else {
+        val l = b.line
+        val w = b.where
+        val t = b.texture
+        val n = b.timer
+        `sw_button($i:int, $l:int, $w:int, $t:int, $n:int);`
+    }
+}
+
+;; P_StartButton: none twice for a line.
+func button (l, w, tex, time) {
+    loop i in MAXBUTTONS {
+        if (BUTTONS@i != nil) && (BUTTONS@i.line == l) {
+            return(nil)
+        }
+    }
+    loop i in MAXBUTTONS {
+        if BUTTONS@i == nil {
+            set BUTTONS@i = [line=l, where=w, texture=tex, timer=time]
+            mirror(i)
+            return(nil)
+        }
+    }
+    `I_Error("P_StartButton: no button slots left!");`
+}
+
+;; P_ChangeSwitchTexture: the first texture of the front side that is in
+;; the list of switches takes its pair. The sound of the exit switch is
+;; looked at after its special is cleared, as in C: it is never heard.
+func change (l, again) {
+    if !again {
+        `lines[$l:int].special = 0;`
+    }
+    val sound = if special(l) == 11 => `:number.integer sfx_swtchx` => `:number.integer sfx_swtchn`
+    val n = `:number.integer numswitches * 2`
+    loop i in n {
+        val sw = `:number.integer switchlist[$i:int]`
+        loop w in 3 {
+            if sw == texture(l, w) {
+                `S_StartSound(buttonlist->soundorg, $sound:int);`
+                set_texture(l, w, `:number.integer switchlist[$i:int ^ 1]`)
+                if again {
+                    button(l, w, sw, BUTTONTIME)
+                }
+                return(nil)
+            }
+        }
+    }
+}
+
+;; What a line does when it is used: special -> [again, action]. The
+;; action is the function of C that the line calls, and says whether the
+;; switch changes.
+func ev (f) { f != 0 }
+val USE = [
+    @7   = [false, \(l) { ev(`:number.integer EV_BuildStairs(&lines[$l:int], build8)`) }],
+    @9   = [false, \(l) { ev(`:number.integer EV_DoDonut(&lines[$l:int])`) }],
+    @14  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 32)`) }],
+    @15  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 24)`) }],
+    @18  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorToNearest)`) }],
+    @20  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseToNearestAndChange, 0)`) }],
+    @21  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], downWaitUpStay, 0)`) }],
+    @23  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloorToLowest)`) }],
+    @29  = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_normal)`) }],
+    @41  = [false, \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], lowerToFloor)`) }],
+    @71  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], turboLower)`) }],
+    @49  = [false, \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], crushAndRaise)`) }],
+    @50  = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_close)`) }],
+    @55  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorCrush)`) }],
+    @101 = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor)`) }],
+    @102 = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloor)`) }],
+    @103 = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_open)`) }],
+    @111 = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeRaise)`) }],
+    @112 = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeOpen)`) }],
+    @113 = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeClose)`) }],
+    @122 = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], blazeDWUS, 0)`) }],
+    @127 = [false, \(l) { ev(`:number.integer EV_BuildStairs(&lines[$l:int], turbo16)`) }],
+    @131 = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorTurbo)`) }],
+    @133 = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    @135 = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    @137 = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    @140 = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor512)`) }],
+    @42  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_close)`) }],
+    @43  = [true,  \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], lowerToFloor)`) }],
+    @45  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloor)`) }],
+    @60  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloorToLowest)`) }],
+    @61  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_open)`) }],
+    @62  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], downWaitUpStay, 1)`) }],
+    @63  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_normal)`) }],
+    @64  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor)`) }],
+    @66  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 24)`) }],
+    @67  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 32)`) }],
+    @65  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorCrush)`) }],
+    @68  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseToNearestAndChange, 0)`) }],
+    @69  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorToNearest)`) }],
+    @70  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], turboLower)`) }],
+    @114 = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeRaise)`) }],
+    @115 = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeOpen)`) }],
+    @116 = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeClose)`) }],
+    @123 = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], blazeDWUS, 0)`) }],
+    @132 = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorTurbo)`) }],
+    @99  = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    @134 = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    @136 = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    @138 = [true,  \(l) {
+        `EV_LightTurnOn(&lines[$l:int], 255);`
+        true
+    }],
+    @139 = [true,  \(l) {
+        `EV_LightTurnOn(&lines[$l:int], 35);`
+        true
+    }],
+]
+
+;; The doors that a thing opens by hand.
+val DOORS = &[@1=true, @26=true, @27=true, @28=true, @31=true, @32=true,
+              @33=true, @34=true, @117=true, @118=true]
+
+;; P_UseSpecialLine: false if the line does nothing for that thing.
+func use (l, player, side) {
+    val sp = special(l)
+    ifs {
+        (side != 0) && (sp != 124) => false
+        !player && (`:boolean lines[$l:int].flags & ML_SECRET` || !((sp == 1) || (sp == 32) || (sp == 33) || (sp == 34))) => false
+        DOORS@sp => {
+            `EV_VerticalDoor(&lines[$l:int], sw_thing);`
+            true
+        }
+        sp == 11 => {
+            change(l, false)
+            `G_ExitLevel();`
+            true
+        }
+        sp == 51 => {
+            change(l, false)
+            `G_SecretExitLevel();`
+            true
+        }
+        else => {
+            val u = USE@sp
+            if (u != nil) && u@1(l) {
+                change(l, u@0)
+            }
+            true
+        }
+    }
+}
+
+;; P_UpdateSpecials, once per tic.
+func update () {
+    ;; the timer of the level (-timer, -avg)
+    if `:boolean levelTimer == true` {
+        `levelTimeCount--;`
+        if `:boolean !levelTimeCount` {
+            `G_ExitLevel();`
+        }
+    }
+    `sw_animate();`
+    ;; the walls that scroll (special 48)
+    loop i in `:number.integer numlinespecials` {
+        if `:boolean linespeciallist[$i:int]->special == 48` {
+            `sides[linespeciallist[$i:int]->sidenum[0]].textureoffset += FRACUNIT;`
+        }
+    }
+    ;; the buttons that come back
+    loop i in MAXBUTTONS {
+        val b = BUTTONS@i
+        if b != nil {
+            set b.timer = b.timer - 1
+            mirror(i)
+            if b.timer == 0 {
+                set_texture(b.line, b.where, b.texture)
+                `S_StartSound(&buttonlist[$i:int].soundorg, sfx_swtchn);`
+                set BUTTONS@i = nil
+                mirror(i)
+            }
+        }
+    }
+}
+
+spawn {
+    loop {
+        val e = await <:switch.ev || :specials.tic || :thinkers.reset>
+        match if type(e) == :tag => e => tag(e) {      ;; a tag alone, or a table
+            :specials.tic => update()
+            :thinkers.reset => {
+                ;; a level starts or a game is loaded: P_SpawnSpecials
+                ;; clears buttonlist (a button is not saved)
+                loop i in MAXBUTTONS {
+                    set BUTTONS@i = nil
+                }
+            }
+            :switch.ev.change => change(e.line, e.again != 0)
+            :switch.ev.button => button(e.line, e.where, e.texture, e.time)
+            :switch.ev.use => {
+                if use(e.line, e.player != 0, e.side) {
+                    `doom_ret = 1;`
+                }
+            }
+        }
+    }
+}
+
+[]
