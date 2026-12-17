@@ -1,0 +1,412 @@
+;; THE MOVES OF THE THINGS: COLLISION
+;;
+;; Where a thing may be and may go (p_map.c): the things and the lines
+;; that a thing at a point touches, the floor and the ceiling that they
+;; leave it (P_CheckPosition), the move to a point that crosses the
+;; special lines (P_TryMove), the teleport that kills what is there
+;; (P_TeleportMove), the heights of a thing after its sector moved
+;; (P_ThingHeightClip).
+;;
+;; A check keeps its state in the module (the thing, its box, the
+;; heights found), as p_map.c keeps it in globals. What the rest of C
+;; reads of it stays in the globals of C: floatok, tmfloorz, ceilingline,
+;; spechit and numspechit (p_enemy.c, p_mobj.c).
+;;
+;; The things and the lines are structs of C still: a thing is its slot
+;; (game/thinkers.atm), a line its index. p_map.c is included below,
+;; with the functions of this module renamed away.
+
+import bit
+val fx = import "../fx.atm"
+import "thinkers.atm"
+val map = import "map.atm"
+
+```:prelude.c
+#include "m_argv.h"
+#include "m_misc.h"
+#include "p_local.h"
+#include "r_state.h"
+
+#define P_TeleportMove    P_TeleportMove_C
+#define P_CheckPosition   P_CheckPosition_C
+#define P_TryMove         P_TryMove_C
+#define P_ThingHeightClip P_ThingHeightClip_C
+#include "p_map.c"
+#undef P_TeleportMove
+#undef P_CheckPosition
+#undef P_TryMove
+#undef P_ThingHeightClip
+
+#define MO(s) ((mobj_t*) th_ptr(s))
+
+static AVal CL_TELE, CL_CHECK, CL_TRY, CL_CLIP;
+
+static int cl_slot (mobj_t* mo) {
+    int s = th_find(mo);
+    if (s < 0) I_Error("p_map: a thing with no slot");
+    return s;
+}
+
+boolean P_TeleportMove (mobj_t* mo, fixed_t x, fixed_t y) {
+    return doom_fn(CL_TELE, 3, cl_slot(mo), x, y);
+}
+
+boolean P_CheckPosition (mobj_t* mo, fixed_t x, fixed_t y) {
+    return doom_fn(CL_CHECK, 3, cl_slot(mo), x, y);
+}
+
+boolean P_TryMove (mobj_t* mo, fixed_t x, fixed_t y) {
+    return doom_fn(CL_TRY, 3, cl_slot(mo), x, y);
+}
+
+boolean P_ThingHeightClip (mobj_t* mo) {
+    return doom_fn(CL_CLIP, 1, cl_slot(mo));
+}
+
+// The start of a check at (x, y): the floor of the sector there in
+// tmfloorz, and its ceiling.
+static int cl_start (int x, int y) {
+    sector_t* sec = R_PointInSubsector(x, y)->sector;
+    tmfloorz = sec->floorheight;
+    ceilingline = NULL;
+    validcount++;
+    numspechit = 0;
+    return sec->ceilingheight;
+}
+
+// The base of the addresses of doom2.exe that an overrun of spechit
+// writes (SpechitOverrun): -spechit, or the magic of PrBoom-plus.
+static int cl_spechit_base (void) {
+    static unsigned int base = 0;
+    if (base == 0) {
+        int p = M_CheckParmWithArgs("-spechit", 1);
+        if (p > 0) M_StrToInt(myargv[p+1], (int*) &base);
+        else base = DEFAULT_SPECHIT_MAGIC;
+    }
+    return base;
+}
+```
+
+val FRACBITS      = 16
+val FRACUNIT      = fx.unit
+val MAPBLOCKSHIFT = FRACBITS + 7
+val MAXRADIUS     = 32 * FRACUNIT
+
+val MF_SOLID      = `:number.integer MF_SOLID`
+val MF_SHOOTABLE  = `:number.integer MF_SHOOTABLE`
+val MF_SPECIAL    = `:number.integer MF_SPECIAL`
+val MF_MISSILE    = `:number.integer MF_MISSILE`
+val MF_SKULLFLY   = `:number.integer MF_SKULLFLY`
+val MF_PICKUP     = `:number.integer MF_PICKUP`
+val MF_NOCLIP     = `:number.integer MF_NOCLIP`
+val MF_TELEPORT   = `:number.integer MF_TELEPORT`
+val MF_DROPOFF    = `:number.integer MF_DROPOFF`
+val MF_FLOAT      = `:number.integer MF_FLOAT`
+
+func has (flags, f) { bit.and(flags, f) != 0 }
+func abs (v) { if v < 0 => -v => v }
+
+;; THE STATE OF A CHECK
+
+var tm         = 0                      ;; the thing (its slot)
+var tm_flags   = 0
+var tm_x       = 0
+var tm_y       = 0
+var tm_top     = 0                      ;; its box at (tm_x, tm_y)
+var tm_bottom  = 0
+var tm_left    = 0
+var tm_right   = 0
+var tm_ceiling = 0
+var tm_dropoff = 0
+
+;; tmfloorz, in C
+func tm_floor () { `:number.integer tmfloorz` }
+
+;; The start of a check of the thing `s` at (x, y): its box, and the
+;; floor and the ceiling of the sector there.
+func check_start (s, x, y) {
+    val r = `:number.integer MO($s:int)->radius`
+    set tm = s
+    set tm_flags = `:number.integer MO($s:int)->flags`
+    set tm_x = x
+    set tm_y = y
+    set tm_top = y + r
+    set tm_bottom = y - r
+    set tm_right = x + r
+    set tm_left = x - r
+    set tm_ceiling = `:number.integer cl_start($x:int, $y:int)`
+    set tm_dropoff = tm_floor()
+}
+
+;; f(s) for the things of the blocks that the box touches, extended by
+;; MAXRADIUS: a thing is in the block of its center; false as soon as
+;; f is.
+func near_things (f) {
+    val ox = `:number.integer bmaporgx`
+    val oy = `:number.integer bmaporgy`
+    val xl = bit.shr(tm_left - ox - MAXRADIUS, MAPBLOCKSHIFT)
+    val xh = bit.shr(tm_right - ox + MAXRADIUS, MAPBLOCKSHIFT)
+    val yl = bit.shr(tm_bottom - oy - MAXRADIUS, MAPBLOCKSHIFT)
+    val yh = bit.shr(tm_top - oy + MAXRADIUS, MAPBLOCKSHIFT)
+    blocks(xl, xh, yl, yh, \(bx, by) { map.block_things(bx, by, f) })
+}
+
+;; f(l) for the lines of the blocks that the box touches.
+func near_lines (f) {
+    val ox = `:number.integer bmaporgx`
+    val oy = `:number.integer bmaporgy`
+    val xl = bit.shr(tm_left - ox, MAPBLOCKSHIFT)
+    val xh = bit.shr(tm_right - ox, MAPBLOCKSHIFT)
+    val yl = bit.shr(tm_bottom - oy, MAPBLOCKSHIFT)
+    val yh = bit.shr(tm_top - oy, MAPBLOCKSHIFT)
+    blocks(xl, xh, yl, yh, \(bx, by) { map.block_lines(bx, by, f) })
+}
+
+;; g(bx, by) for the blocks from (xl, yl) to (xh, yh), by columns; false
+;; as soon as g is.
+func blocks (xl, xh, yl, yh, g) {
+    var ok = true
+    var bx = xl
+    loop {
+        until (bx > xh) || !ok
+        var by = yl
+        loop {
+            until (by > yh) || !ok
+            set ok = g(bx, by)
+            set by = by + 1
+        }
+        set bx = bx + 1
+    }
+    ok
+}
+
+;; Whether the thing `s` touches the thing of the check, at its box.
+func touches (s) {
+    val dist = `:number.integer MO($s:int)->radius` + `:number.integer MO($tm:int)->radius`
+    (abs(`:number.integer MO($s:int)->x` - tm_x) < dist) &&
+        (abs(`:number.integer MO($s:int)->y` - tm_y) < dist)
+}
+
+;; TELEPORT
+
+;; PIT_StompThing: the thing that teleports kills what it touches; a
+;; monster only on the level 30.
+func stomp_thing (s) {
+    ifs {
+        !has(`:number.integer MO($s:int)->flags`, MF_SHOOTABLE) => true
+        !touches(s) => true
+        s == tm => true                 ;; itself
+        `:boolean !MO($tm:int)->player && gamemap != 30` => false
+        else => {
+            `P_DamageMobj(MO($s:int), MO($tm:int), MO($tm:int), 10000);`
+            true
+        }
+    }
+}
+
+;; P_TeleportMove: the thing `s` to (x, y), unless a monster is there.
+func teleport_move (s, x, y) {
+    check_start(s, x, y)
+    if near_things(stomp_thing) {
+        place(s, x, y)
+        true
+    } else {
+        false
+    }
+}
+
+;; The thing `s` at (x, y), between the heights of the check.
+func place (s, x, y) {
+    val ceil = tm_ceiling
+    `P_UnsetThingPosition(MO($s:int));`
+    `MO($s:int)->floorz = tmfloorz; MO($s:int)->ceilingz = $ceil:int;`
+    `MO($s:int)->x = $x:int; MO($s:int)->y = $y:int;`
+    `P_SetThingPosition(MO($s:int));`
+}
+
+;; MOVEMENT
+
+;; SpechitOverrun: a line of more than 8 in spechit wrote, in doom2.exe,
+;; over the box of the check, then over crushchange and nofit.
+func spechit_overrun (l) {
+    val n = `:number.integer numspechit`
+    val addr = `:number.integer cl_spechit_base()` + (l * 0x3E)
+    ifs {
+        n == 9  => { set tm_top = addr }
+        n == 10 => { set tm_bottom = addr }
+        n == 11 => { set tm_left = addr }
+        n == 12 => { set tm_right = addr }
+        n == 13 => `crushchange = $addr:int;`
+        n == 14 => `nofit = $addr:int;`
+        else => `fprintf(stderr, "SpechitOverrun: Warning: unable to emulatean overrun where numspechit=%i\n", $n:int);`
+    }
+}
+
+;; PIT_CheckLine: a line that the box crosses lowers the ceiling or
+;; raises the floor of the check, or blocks.
+func check_line (l) {
+    ifs {
+        `:boolean $tm_right:int <= lines[$l:int].bbox[BOXLEFT]` => true
+        `:boolean $tm_left:int >= lines[$l:int].bbox[BOXRIGHT]` => true
+        `:boolean $tm_top:int <= lines[$l:int].bbox[BOXBOTTOM]` => true
+        `:boolean $tm_bottom:int >= lines[$l:int].bbox[BOXTOP]` => true
+        map.box_on_line_side(tm_top, tm_bottom, tm_left, tm_right, l) != -1 => true
+        `:boolean lines[$l:int].backsector == NULL` => false        ;; one side
+        !has(tm_flags, MF_MISSILE) && `:boolean lines[$l:int].flags & ML_BLOCKING` => false
+        !has(tm_flags, MF_MISSILE) && `:boolean !MO($tm:int)->player && (lines[$l:int].flags & ML_BLOCKMONSTERS)` => false
+        else => {
+            map.line_opening(l)
+            if `:boolean opentop < $tm_ceiling:int` {
+                set tm_ceiling = `:number.integer opentop`
+                `ceilingline = &lines[$l:int];`
+            }
+            `if (openbottom > tmfloorz) tmfloorz = openbottom;`
+            if `:boolean lowfloor < $tm_dropoff:int` {
+                set tm_dropoff = `:number.integer lowfloor`
+            }
+            if `:boolean lines[$l:int].special` {
+                `spechit[numspechit++] = &lines[$l:int];`
+                if `:boolean numspechit > MAXSPECIALCROSS_ORIGINAL` {
+                    spechit_overrun(l)
+                }
+            }
+            true
+        }
+    }
+}
+
+;; PIT_CheckThing: a thing that the box touches blocks, or is hit by a
+;; skull or a missile, or is picked up.
+func check_thing (s) {
+    val flags = `:number.integer MO($s:int)->flags`
+    ifs {
+        !has(flags, MF_SOLID + MF_SPECIAL + MF_SHOOTABLE) => true
+        !touches(s) => true
+        s == tm => true                 ;; itself
+        has(tm_flags, MF_SKULLFLY) => {
+            ;; a skull slams into it
+            val damage = ((`:number.integer P_Random()` % 8) + 1) * `:number.integer MO($tm:int)->info->damage`
+            `P_DamageMobj(MO($s:int), MO($tm:int), MO($tm:int), $damage:int);`
+            `MO($tm:int)->flags &= ~MF_SKULLFLY;`
+            `MO($tm:int)->momx = MO($tm:int)->momy = MO($tm:int)->momz = 0;`
+            `P_SetMobjState(MO($tm:int), MO($tm:int)->info->spawnstate);`
+            false
+        }
+        has(tm_flags, MF_MISSILE) => missile_hits(s, flags)
+        has(flags, MF_SPECIAL) => {
+            if has(tm_flags, MF_PICKUP) {
+                `P_TouchSpecialThing(MO($s:int), MO($tm:int));`
+            }
+            !has(flags, MF_SOLID)
+        }
+        else => !has(flags, MF_SOLID)
+    }
+}
+
+;; The missile of the check and the thing `s`: over or under it, or of
+;; the species of its shooter (its shooter goes on, the others explode
+;; it with no damage, but players), or hit.
+func missile_hits (s, flags) {
+    val same = `:boolean MO($tm:int)->target && (MO($tm:int)->target->type == MO($s:int)->type || (MO($tm:int)->target->type == MT_KNIGHT && MO($s:int)->type == MT_BRUISER) || (MO($tm:int)->target->type == MT_BRUISER && MO($s:int)->type == MT_KNIGHT))`
+    ifs {
+        `:boolean MO($tm:int)->z > MO($s:int)->z + MO($s:int)->height` => true  ;; over
+        `:boolean MO($tm:int)->z + MO($tm:int)->height < MO($s:int)->z` => true ;; under
+        same && `:boolean MO($s:int) == MO($tm:int)->target` => true
+        same && `:boolean MO($s:int)->type != MT_PLAYER && !deh_species_infighting` => false
+        else => missile_damage(s, flags)
+    }
+}
+
+func missile_damage (s, flags) {
+    if !has(flags, MF_SHOOTABLE) {
+        !has(flags, MF_SOLID)           ;; no damage
+    } else {
+        val damage = ((`:number.integer P_Random()` % 8) + 1) * `:number.integer MO($tm:int)->info->damage`
+        `P_DamageMobj(MO($s:int), MO($tm:int), MO($tm:int)->target, $damage:int);`
+        false
+    }
+}
+
+;; P_CheckPosition: whether the thing `s` fits at (x, y), and the floor,
+;; the ceiling, the dropoff and the special lines there (the things
+;; that it may pick up, it picks up).
+func check_position (s, x, y) {
+    check_start(s, x, y)
+    ifs {
+        has(tm_flags, MF_NOCLIP) => true
+        !near_things(check_thing) => false
+        else => near_lines(check_line)
+    }
+}
+
+;; P_TryMove: the thing `s` to (x, y) if it fits there, by the step and
+;; the dropoff; then the special lines that it crossed.
+func try_move (s, x, y) {
+    `floatok = false;`
+    val fits = \{
+        val flags = `:number.integer MO($s:int)->flags`
+        val z = `:number.integer MO($s:int)->z`
+        val height = `:number.integer MO($s:int)->height`
+        val floor = tm_floor()
+        ifs {
+            has(flags, MF_NOCLIP) => true
+            tm_ceiling - floor < height => false
+            else => {
+                `floatok = true;`
+                ifs {
+                    !has(flags, MF_TELEPORT) && (tm_ceiling - z < height) => false
+                    !has(flags, MF_TELEPORT) && (floor - z > (24 * FRACUNIT)) => false
+                    !has(flags, MF_DROPOFF + MF_FLOAT) && (floor - tm_dropoff > (24 * FRACUNIT)) => false
+                    else => true
+                }
+            }
+        }
+    }
+    if check_position(s, x, y) && fits() {
+        val ox = `:number.integer MO($s:int)->x`
+        val oy = `:number.integer MO($s:int)->y`
+        place(s, x, y)
+        if !has(`:number.integer MO($s:int)->flags`, MF_TELEPORT + MF_NOCLIP) {
+            loop {
+                until `:boolean numspechit-- == 0`
+                val l = `:number.integer spechit[numspechit] - lines`
+                val side = map.point_on_line_side(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`, l)
+                val oldside = map.point_on_line_side(ox, oy, l)
+                if (side != oldside) && `:boolean lines[$l:int].special` {
+                    `P_CrossSpecialLine($l:int, $oldside:int, MO($s:int));`
+                }
+            }
+        }
+        true
+    } else {
+        false
+    }
+}
+
+;; P_ThingHeightClip: the floor and the ceiling of the thing `s` after its
+;; sector moved; on the floor, it goes with the floor; false if it does
+;; not fit.
+func height_clip (s) {
+    val onfloor = `:boolean MO($s:int)->z == MO($s:int)->floorz`
+    check_position(s, `:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`)
+    val ceil = tm_ceiling
+    `MO($s:int)->floorz = tmfloorz; MO($s:int)->ceilingz = $ceil:int;`
+    if onfloor {
+        `MO($s:int)->z = MO($s:int)->floorz;`
+    } else {
+        `if (MO($s:int)->z + MO($s:int)->height > MO($s:int)->ceilingz) MO($s:int)->z = MO($s:int)->ceilingz - MO($s:int)->height;`
+    }
+    `:boolean MO($s:int)->ceilingz - MO($s:int)->floorz >= MO($s:int)->height`
+}
+
+`CL_TELE  = $teleport_move;  a_inc(CL_TELE);`
+`CL_CHECK = $check_position; a_inc(CL_CHECK);`
+`CL_TRY   = $try_move;       a_inc(CL_TRY);`
+`CL_CLIP  = $height_clip;    a_inc(CL_CLIP);`
+
+[
+    check_position = check_position,
+    try_move       = try_move,
+    teleport_move  = teleport_move,
+    height_clip    = height_clip,
+]
