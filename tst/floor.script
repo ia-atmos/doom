@@ -1,0 +1,22 @@
+# The floors and the stairs, of every type, by calls of the specials of
+# the lines (see tst/i_video.c) on the sectors of the tags 1 (59, line
+# 308) and 2 (70, line 195) of E1M1, where the player stands.
+50  press escape        # the main menu
+70  press enter         # New Game
+90  press enter         # Knee-Deep in the Dead
+110 press enter         # Hurt me plenty
+150  call floor 308 0       # lowerFloor
+151  call floor 195 3       # raiseFloor
+300  call floor 308 4       # raiseFloorToNearest
+301  call floor 195 1       # lowerFloorToLowest
+450  call floor 308 2       # turboLower
+451  call floor 195 9       # raiseFloorCrush
+600  call floor 308 5       # raiseToTexture
+601  call floor 195 6       # lowerAndChange
+750  call floor 308 7       # raiseFloor24
+751  call floor 195 8       # raiseFloor24AndChange
+900  call floor 308 10      # raiseFloorTurbo
+901  call floor 195 12      # raiseFloor512
+1300 call stairs 308 0      # build8
+1301 call stairs 195 1      # turbo16
+1700 quit

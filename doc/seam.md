@@ -203,6 +203,7 @@ two more are included, unedited, with one function each renamed:
 | `src/doom/p_tick.c` | Included by `game/thinkers.atm`, with `P_InitThinkers` renamed | `P_InitThinkers`: the original, then `:thinkers.reset` |
 | `src/doom/p_saveg.c` | Included by `game/thinkers.atm`, with `P_ArchiveSpecials` renamed | `P_ArchiveSpecials`: `:save.sync`, then the original |
 | `src/doom/p_lights.c` | Out: `game/specials/lights.atm` | its functions: the spawns and the thinkers of the lights, `EV_StartLightStrobing`, `EV_TurnTagLightsOff`, `EV_LightTurnOn` |
+| `src/doom/p_floor.c` | Included by `game/specials/floors.atm`, with `T_MoveFloor`, `EV_DoFloor` and `EV_BuildStairs` renamed: `T_MovePlane` stays | the three |
 | `src/doom/p_ceilng.c` | Out: `game/specials/ceilings.atm` | its functions: `EV_DoCeiling`, `EV_CeilingCrushStop`, `P_ActivateInStasisCeiling`, `T_MoveCeiling`, `P_AddActiveCeiling` (for `p_saveg.c` only), `P_RemoveActiveCeiling`; the array `activeceilings` stays |
 | `src/doom/p_plats.c` | Out: `game/specials/plats.atm` | its functions: `EV_DoPlat`, `EV_StopPlat`, `P_ActivateInStasis`, `T_PlatRaise`, `P_AddActivePlat` (for `p_saveg.c` only), `P_RemoveActivePlat`; the array `activeplats` stays, for `p_saveg.c` and `p_spec.c` |
 | `src/doom/p_doors.c` | Out: `game/specials/doors.atm` | its functions: `EV_DoDoor`, `EV_DoLockedDoor`, `EV_VerticalDoor`, `P_SpawnDoorCloseIn30`, `P_SpawnDoorRaiseIn5Mins`, `T_VerticalDoor` |

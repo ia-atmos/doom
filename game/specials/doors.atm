@@ -107,6 +107,8 @@ int  plat_is (void* th);
 void plat_door (void* th, int player);
 int  ceil_is (void* th);
 void ceil_door (void* th, int player);
+int  floor_is (void* th);
+void floor_door (void* th, int player);
 
 static void door_foreign (int s, int player) {
     vldoor_t* door = sectors[s].specialdata;
@@ -116,6 +118,10 @@ static void door_foreign (int s, int player) {
     }
     if (ceil_is(door)) {            // a ceiling of the program (ceilings.atm)
         ceil_door(door, player);
+        return;
+    }
+    if (floor_is(door)) {           // a floor of the program (floors.atm)
+        floor_door(door, player);
         return;
     }
     if (door->direction == -1) {
@@ -159,14 +165,16 @@ static int door_player (mobj_t* thing) {
 
 int EV_DoDoor (line_t* line, vldoor_e type) {
     AVal e = doom_evt("door.ev.do");
-    doom_evt_int(e, "line", line - lines);
+    doom_evt_int(e, "line", line_index(line));
+    doom_evt_int(e, "tag", line->tag);
     doom_evt_int(e, "kind", type);
     return doom_call(e);
 }
 
 int EV_DoLockedDoor (line_t* line, vldoor_e type, mobj_t* thing) {
     AVal e = doom_evt("door.ev.locked");
-    doom_evt_int(e, "line", line - lines);
+    doom_evt_int(e, "line", line_index(line));
+    doom_evt_int(e, "tag", line->tag);
     doom_evt_int(e, "kind", type);
     doom_evt_int(e, "player", door_player(thing));
     return doom_call(e);
@@ -215,7 +223,7 @@ func special (l)     { `:number.integer lines[$l:int].special` }
 func unspecial (l)   { `lines[$l:int].special = 0;` }
 func behind (l)      { `:number.integer door_behind($l:int)` }
 func busy (s)        { `:number.integer door_special($s:int)` }
-func tagged (l, s)   { `:number.integer P_FindSectorFromLineTag(&lines[$l:int], $s:int)` }
+func tagged (t, s)   { `:number.integer tag_sector($t:int, $s:int)` }
 
 ;; T_MovePlane of the ceiling: :ok, :crushed or :pastdest.
 func plane (d, dest, dir) {
@@ -394,7 +402,7 @@ spawn {
                         \{ (it == :door.ev.locked) || (it == :door.ev.do) } => {
                             val l = e.line
                             val p = e.player
-                            val sp = special(l)
+                            val sp = if l >= 0 => special(l) => 0
                             val ok = (tag(e) == :door.ev.do) || ((p >= 0) && ifs {
                                 (sp == 99) || (sp == 133) => `:number.integer door_key($p:int, 0, PD_BLUEO)` == 1
                                 (sp == 134) || (sp == 135) => `:number.integer door_key($p:int, 2, PD_REDO)` == 1
@@ -403,7 +411,7 @@ spawn {
                             })
                             if ok {
                                 val k = KINDS@(e.kind)
-                                var s = tagged(l, -1)
+                                var s = tagged(e.tag, -1)
                                 loop {
                                     until s < 0
                                     if busy(s) == -1 {
@@ -425,7 +433,7 @@ spawn {
                                         }
                                         vector.insert(news, r)
                                     }
-                                    set s = tagged(l, s)
+                                    set s = tagged(e.tag, s)
                                 }
                             }
                         }

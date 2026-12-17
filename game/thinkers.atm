@@ -39,6 +39,8 @@ void  th_del (int slot);
 void  th_tic (void* th);
 void  th_emit (int slot, const char* tag);
 int   doom_call (AVal evt);
+int   line_index (line_t* l);
+int   tag_sector (int tag, int start);
 extern int doom_ret;
 void  doom_emit_v (AVal evt);
 AVal  doom_evt (const char* tag);
@@ -182,6 +184,20 @@ int doom_call (AVal evt) {
     doom_ret = 0;
     doom_emit_v(evt);
     return doom_ret;
+}
+
+// The index of a line of the map, or -1 for a line that is not one (the
+// end of a boss makes one on the stack, with a tag, A_BossDeath).
+int line_index (line_t* l) {
+    return (l >= lines && l < lines + numlines) ? (l - lines) : -1;
+}
+
+// P_FindSectorFromLineTag, by the tag: the next sector after `start`.
+int tag_sector (int tag, int start) {
+    for (int i = start + 1; i < numsectors; i++) {
+        if (sectors[i].tag == tag) return i;
+    }
+    return -1;
 }
 
 // The list of C is emptied: the slots go, and every thing in Atmos ends.

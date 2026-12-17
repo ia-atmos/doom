@@ -31,7 +31,8 @@
 //                              ceilstop (EV_CeilingCrushStop), plat
 //                              (EV_DoPlat, type <n>), platstop
 //                              (EV_StopPlat), door (EV_DoDoor, type <n>),
-//                              floor (EV_DoFloor, type <n>): for the
+//                              floor (EV_DoFloor, type <n>), stairs
+//                              (EV_BuildStairs, type <n>): for the
 //                              specials that no map of the shareware WAD
 //                              has
 //     <frame> reload           after <frame>, inside a level: saves the
@@ -588,6 +589,7 @@ static void TST_Call (tst_cmd_t* cmd)
     else if (!strcmp(cmd->file, "platstop")) EV_StopPlat(l);
     else if (!strcmp(cmd->file, "door"))     EV_DoDoor(l, cmd->n);
     else if (!strcmp(cmd->file, "floor"))    EV_DoFloor(l, cmd->n);
+    else if (!strcmp(cmd->file, "stairs"))   EV_BuildStairs(l, cmd->n);
     else I_Error("call: unknown %s", cmd->file);
 }
 
