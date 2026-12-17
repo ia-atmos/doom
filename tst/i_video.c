@@ -35,6 +35,11 @@
 //                              (EV_BuildStairs, type <n>): for the
 //                              specials that no map of the shareware WAD
 //                              has
+//     <frame> use <line> <n>   after <frame>, inside a level: the line
+//                              <line> takes the special <n>, and the
+//                              player uses it (P_UseSpecialLine), as
+//                              from its front: the switches and the
+//                              buttons that the shareware maps lack
 //     <frame> reload           after <frame>, inside a level: saves the
 //                              game and loads it at once (the test of
 //                              the save: a run with reloads must have
@@ -47,7 +52,8 @@
 //     <frame> <gametic> <gamestate> <rndindex> <prndindex> <sim> <screen> <x> <y> <angle>
 //
 // <sim> covers the objects (position, momentum, health, row, tics), the
-// sectors (heights, light, special), and the players (health, armor,
+// sectors (heights, light, special, flat of the floor), the sides
+// (textures, offsets), the specials of the lines, and the players (health, armor,
 // ammo, weapons, rows of the weapon sprites). <screen> covers the 64000
 // pixels and the palette in use. <x> <y> <angle> are the position of the
 // player (map units, degrees) inside a level, for who reads the trace:
@@ -302,6 +308,17 @@ static void TST_Load (const char *file)
         {
             TST_Add(frame, TST_RELOAD, 0, NULL);
         }
+        else if (n >= 3 && !strcmp(cmd, "use"))
+        {
+            int l = 0, k = 0;
+            if (sscanf(buf, "%*d %*s %d %d", &l, &k) < 2)
+            {
+                I_Error("%s:%d: use: expected a line and a special", file, line);
+            }
+            TST_Add(frame, TST_CALL, 0, "use");
+            tst_cmds[tst_ncmds - 1].line = l;
+            tst_cmds[tst_ncmds - 1].n = k;
+        }
         else if (n >= 3 && !strcmp(cmd, "call"))
         {
             int l = 0, k = 0;
@@ -443,6 +460,22 @@ static unsigned int TST_SumSim (void)
         TST_SumInt(sectors[i].lightlevel);
         TST_SumInt(sectors[i].special);
         TST_SumInt(sectors[i].floorpic);
+    }
+
+    // the walls: what the switches, the buttons and the scrolling walls
+    // change, and the specials that a line loses when it is used
+    for (i = 0; i < numsides; i++)
+    {
+        TST_SumInt(sides[i].textureoffset);
+        TST_SumInt(sides[i].rowoffset);
+        TST_SumInt(sides[i].toptexture);
+        TST_SumInt(sides[i].midtexture);
+        TST_SumInt(sides[i].bottomtexture);
+    }
+
+    for (i = 0; i < numlines; i++)
+    {
+        TST_SumInt(lines[i].special);
     }
 
     for (i = 0; i < MAXPLAYERS; i++)
@@ -590,6 +623,11 @@ static void TST_Call (tst_cmd_t* cmd)
     else if (!strcmp(cmd->file, "door"))     EV_DoDoor(l, cmd->n);
     else if (!strcmp(cmd->file, "floor"))    EV_DoFloor(l, cmd->n);
     else if (!strcmp(cmd->file, "stairs"))   EV_BuildStairs(l, cmd->n);
+    else if (!strcmp(cmd->file, "use"))
+    {
+        l->special = cmd->n;
+        P_UseSpecialLine(players[consoleplayer].mo, l, 0);
+    }
     else I_Error("call: unknown %s", cmd->file);
 }
 

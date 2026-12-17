@@ -1,0 +1,16 @@
+# The switches and the buttons: a new game of E1M1, where the player
+# stands, and the line of the exit switch (330, SW1STRTN) used with other
+# specials (see tst/i_video.c): a button comes back after a second.
+50  press escape        # the main menu
+70  press enter         # New Game
+90  press enter         # Knee-Deep in the Dead
+110 press enter         # Hurt me plenty
+150  use 330 138        # SR: the lights of the tag 0 to 255; a button
+160  use 330 138        # again, before it comes back: no second button
+200  use 330 139        # SR: the lights to 35; a button
+260  use 330 139        # again
+300  call ceiling 308 3 # a crusher on 59, meanwhile
+320  use 330 9          # S1 donut on the sectors of the tag 0
+340  use 330 138        # the button again
+341  use 330 11         # S1 exit: the switch changes for good, the level ends
+600  quit
