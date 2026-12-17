@@ -2,7 +2,7 @@
 ;;
 ;; What a player does at each tic (p_user.c): it turns and moves by its
 ;; command, its view bobs, it uses lines, it changes weapons, its
-;; weapons move (p_pspr.c, still C), its powers run out; dead, it turns
+;; weapons move (weapons.atm), its powers run out; dead, it turns
 ;; to its killer until a key brings it back.
 ;;
 ;; Each player is a task that P_PlayerThink wakes (`:tic`, to it only),
@@ -13,6 +13,7 @@
 import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
+val weapons = import "weapons.atm"
 
 ```:prelude.c
 #include "d_event.h"
@@ -148,7 +149,7 @@ func walk (p) {
 
 ;; P_DeathThink: the view goes down, and turns to the killer.
 func death (p) {
-    `P_MovePsprites(PL($p:int));`
+    weapons.move_psprites(p)
     var vh = `:number.integer PL($p:int)->viewheight`
     if vh > (6 * FRACUNIT) {
         set vh = vh - FRACUNIT
@@ -240,7 +241,7 @@ func think (p) {
     } else {
         `PL($p:int)->usedown = false;`
     }
-    `P_MovePsprites(PL($p:int));`
+    weapons.move_psprites(p)
     `if (PL($p:int)->powers[pw_strength]) PL($p:int)->powers[pw_strength]++;`
     less(p, `:number.integer pw_invulnerability`)
     `if (PL($p:int)->powers[pw_invisibility]) if (!--PL($p:int)->powers[pw_invisibility]) MO($p:int)->flags &= ~MF_SHADOW;`
