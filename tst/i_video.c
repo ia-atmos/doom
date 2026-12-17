@@ -24,6 +24,16 @@
 //     <frame> press <key>      down at <frame>, up at <frame>+1
 //     <frame> shot  <file>     writes the screen of <frame> (a PPM file)
 //     <frame> quit             ends the run after <frame>
+//     <frame> call <f> <line> [<n>]  after <frame>, inside a level: calls
+//                              what a line with that special would, on
+//                              the line <line> (its tag) of the map: <f>
+//                              is ceiling (EV_DoCeiling, type <n>),
+//                              ceilstop (EV_CeilingCrushStop), plat
+//                              (EV_DoPlat, type <n>), platstop
+//                              (EV_StopPlat), door (EV_DoDoor, type <n>),
+//                              floor (EV_DoFloor, type <n>): for the
+//                              specials that no map of the shareware WAD
+//                              has
 //     <frame> reload           after <frame>, inside a level: saves the
 //                              game and loads it at once (the test of
 //                              the save: a run with reloads must have
@@ -149,7 +159,7 @@ void I_ReadScreen (pixel_t *scr)
 
 // The script.
 
-typedef enum { TST_DOWN, TST_UP, TST_SHOT, TST_QUIT, TST_RELOAD } tst_kind_t;
+typedef enum { TST_DOWN, TST_UP, TST_SHOT, TST_QUIT, TST_RELOAD, TST_CALL } tst_kind_t;
 
 typedef struct
 {
@@ -157,6 +167,7 @@ typedef struct
     tst_kind_t kind;
     int key;
     char file[256];
+    int line, n;                // TST_CALL: the line and the number
 } tst_cmd_t;
 
 static tst_cmd_t *tst_cmds = NULL;
@@ -289,6 +300,17 @@ static void TST_Load (const char *file)
         else if (n >= 2 && !strcmp(cmd, "reload"))
         {
             TST_Add(frame, TST_RELOAD, 0, NULL);
+        }
+        else if (n >= 3 && !strcmp(cmd, "call"))
+        {
+            int l = 0, k = 0;
+            if (sscanf(buf, "%*d %*s %*s %d %d", &l, &k) < 1)
+            {
+                I_Error("%s:%d: call: expected a line", file, line);
+            }
+            TST_Add(frame, TST_CALL, 0, arg);
+            tst_cmds[tst_ncmds - 1].line = l;
+            tst_cmds[tst_ncmds - 1].n = k;
         }
         else
         {
@@ -545,6 +567,30 @@ static void TST_Reload (void)
     AM_Ticker();
 }
 
+// A call of the script, as a line with that special would make it.
+static void TST_Call (tst_cmd_t* cmd)
+{
+    line_t* l;
+
+    if (gamestate != GS_LEVEL)
+    {
+        return;
+    }
+    if (cmd->line < 0 || cmd->line >= numlines)
+    {
+        I_Error("call: no line %d", cmd->line);
+    }
+    l = &lines[cmd->line];
+
+    if (!strcmp(cmd->file, "ceiling"))       EV_DoCeiling(l, cmd->n);
+    else if (!strcmp(cmd->file, "ceilstop")) EV_CeilingCrushStop(l);
+    else if (!strcmp(cmd->file, "plat"))     EV_DoPlat(l, cmd->n, 0);
+    else if (!strcmp(cmd->file, "platstop")) EV_StopPlat(l);
+    else if (!strcmp(cmd->file, "door"))     EV_DoDoor(l, cmd->n);
+    else if (!strcmp(cmd->file, "floor"))    EV_DoFloor(l, cmd->n);
+    else I_Error("call: unknown %s", cmd->file);
+}
+
 // The end of a frame.
 
 void I_FinishUpdate (void)
@@ -585,6 +631,10 @@ void I_FinishUpdate (void)
         else if (cmd->kind == TST_RELOAD)
         {
             TST_Reload();
+        }
+        else if (cmd->kind == TST_CALL)
+        {
+            TST_Call(cmd);
         }
     }
 

@@ -32,6 +32,9 @@ column of the trace differs, with a reload every 35 frames:
 | `x`, `y` | 778 | 778 | the player is somewhere else |
 
 Also lost by the save of C, and not reached by these runs first: the
+lifts in stasis (`P_ArchiveSpecials` looks for the thinkers with no
+function in `activeceilings` only, so a stopped lift is not saved, and
+its sector is free after a load; the test `plat` reaches it); the
 target and the tracer of every thing (`p_saveg.c` sets them to
 `NULL`), so a monster forgets whom it chases; the attacker of the
 player; the sound target of each sector; the timers of the switches

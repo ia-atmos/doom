@@ -1,0 +1,20 @@
+# The ceilings and the crushers, which no map of the shareware WAD has:
+# a new game of E1M1, where the player stands, and calls of the specials
+# of the lines (see tst/i_video.c) on the sectors of the tags 1 (59,
+# line 308) and 2 (70, line 195).
+50  press escape        # the main menu
+70  press enter         # New Game
+90  press enter         # Knee-Deep in the Dead
+110 press enter         # Hurt me plenty
+150  call ceiling 308 3     # crushAndRaise on 59
+260  call ceilstop 308      # in stasis
+300  call ceiling 308 5     # the crusher of 59 goes on (and no new one)
+420  call ceilstop 308
+430  call ceiling 195 2     # lowerAndCrush on 70: down, then it ends
+520  call ceiling 195 1     # raiseToHighest on 70
+700  call ceiling 195 0     # lowerToFloor on 70
+900  call ceiling 195 4     # fastCrushAndRaise on 70
+1000 call ceilstop 195
+1050 call ceiling 308 4     # the crusher of 59 goes on
+1100 call ceiling 195 3     # and the one of 70
+1300 quit

@@ -1,0 +1,17 @@
+# The lifts that no map of the shareware WAD reaches by itself: a new
+# game of E1M1, where the player stands, and calls of the specials of the
+# lines (see tst/i_video.c) on the sectors of the tags 1 (59, line 308)
+# and 2 (70, line 195).
+50  press escape        # the main menu
+70  press enter         # New Game
+90  press enter         # Knee-Deep in the Dead
+110 press enter         # Hurt me plenty
+150  call plat 195 0        # perpetualRaise on 70
+300  call platstop 195      # in stasis
+400  call plat 195 0        # it goes on (and no new one)
+600  call platstop 195
+700  call plat 308 1        # downWaitUpStay on 59
+1000 call plat 308 4        # blazeDWUS on 59
+1200 call plat 195 0        # 70 goes on
+1300 call plat 308 3        # raiseToNearestAndChange on 59
+1500 quit

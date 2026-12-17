@@ -105,11 +105,17 @@ static int door_slot (int s) {
 // which reads and writes that struct as a door (a lift stops instead).
 int  plat_is (void* th);
 void plat_door (void* th, int player);
+int  ceil_is (void* th);
+void ceil_door (void* th, int player);
 
 static void door_foreign (int s, int player) {
     vldoor_t* door = sectors[s].specialdata;
     if (plat_is(door)) {            // a lift of the program (plats.atm)
         plat_door(door, player);
+        return;
+    }
+    if (ceil_is(door)) {            // a ceiling of the program (ceilings.atm)
+        ceil_door(door, player);
         return;
     }
     if (door->direction == -1) {
