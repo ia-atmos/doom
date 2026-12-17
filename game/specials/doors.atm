@@ -16,11 +16,9 @@
 ;; EV_DoLockedDoor, EV_VerticalDoor, and the two doors that a level
 ;; starts with) emit an event to this module, which does what they did.
 ;;
-;; The save is still the one of p_saveg.c (until step I2 of the plan):
-;; at :save.sync each record goes into its struct of C, with its
-;; direction (1, 0, -1, 2) from the label of its task (data.path); a
-;; struct that p_saveg.c loads becomes a record, at the label of its
-;; direction, when its sector or its tic is first reached.
+;; The save is game/save.atm's: each record goes into it at
+;; :save.collect with the label of its task, and comes back at
+;; :door.ev.restore, where its task starts at that label.
 
 import iter, data, vector
 import "../thinkers.atm"
@@ -46,26 +44,7 @@ static int door_new (int s) {
     return th_add(d);
 }
 
-// A struct of a door that p_saveg.c loaded, with no task yet: its record.
-static int door_adopt (vldoor_t* d) {
-    int slot = th_add(d);
-    AVal e = doom_evt("door.ev.load");
-    doom_evt_int(e, "slot", slot);
-    doom_evt_int(e, "sector", d->sector - sectors);
-    doom_evt_int(e, "kind", d->type);
-    doom_evt_int(e, "topheight", d->topheight);
-    doom_evt_int(e, "speed", d->speed);
-    doom_evt_int(e, "direction", d->direction);
-    doom_evt_int(e, "topwait", d->topwait);
-    doom_evt_int(e, "topcountdown", d->topcountdown);
-    doom_emit_v(e);
-    return slot;
-}
-
 void T_VerticalDoor (vldoor_t* d) {
-    if (th_find(d) < 0) {
-        door_adopt(d);
-    }
     th_tic(d);
 }
 
@@ -74,17 +53,6 @@ static void door_end (int slot) {
     d->sector->specialdata = NULL;
     P_RemoveThinker(&d->thinker);
     th_del(slot);
-}
-
-static void door_sync (int slot, int kind, int top, int speed, int dir,
-                       int wait, int count) {
-    vldoor_t* d = th_ptr(slot);
-    d->type = kind;
-    d->topheight = top;
-    d->speed = speed;
-    d->direction = dir;
-    d->topwait = wait;
-    d->topcountdown = count;
 }
 
 // The specialdata of a sector: -1 if none, else 1 if it is a door of
@@ -97,8 +65,7 @@ static int door_special (int s) {
 
 static int door_slot (int s) {
     vldoor_t* d = sectors[s].specialdata;
-    int slot = th_find(d);
-    return (slot >= 0) ? slot : door_adopt(d);
+    return th_find(d);
 }
 
 // A door used while its sector moves by another special: what C did,
@@ -504,16 +471,6 @@ spawn {
                             set r.slot = `:number.integer door_new($s:int)`
                             vector.insert(news, r)
                         }
-
-                        ;; a struct of C that p_saveg.c loaded
-                        :door.ev.load => {
-                            vector.insert(news, :Door [
-                                slot = e.slot, sector = e.sector, kind = KINDS@(e.kind),
-                                state = label(e.direction),
-                                topheight = e.topheight, speed = e.speed,
-                                topwait = e.topwait, topcountdown = e.topcountdown,
-                            ])
-                        }
                     }
                     loop r in iter.v(news) {
                         set recs@(r.slot) = r
@@ -529,25 +486,6 @@ spawn {
                             val c = data.copy(r)
                             set c.state = p
                             set e.out@slot = c
-                        }
-                    }
-                }
-            } with {
-                loop {
-                    await :save.sync
-                    loop slot, r in iter.kv(recs) {
-                        val p = data.path(doors@slot)
-                        if (p == nil) || (p == :done) {
-                            set recs@slot = nil         ;; ended
-                            set doors@slot = nil
-                        } else {
-                            val dir = DIRS@(at(p))
-                            val k = kind_c(r.kind)
-                            val top = r.topheight
-                            val sp = r.speed
-                            val w = r.topwait
-                            val c = r.topcountdown
-                            `door_sync($slot:int, $k:int, $top:int, $sp:int, $dir:int, $w:int, $c:int);`
                         }
                     }
                 }

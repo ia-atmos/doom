@@ -13,10 +13,8 @@
 ;; C (thinkers.atm), whose stub gives the light its tic. The light of a
 ;; sector is still a field of C (sector_t), which the renderer reads.
 ;;
-;; The save is still the one of p_saveg.c (until step I2 of the plan):
-;; at :save.sync each record is written into its struct of C, and a
-;; struct that p_saveg.c loads becomes a record at its first tic. As in
-;; C, the fire is not saved, and a load leaves it out.
+;; The save is game/save.atm's: each record goes into it at
+;; :save.collect, and comes back at :light.restore.
 
 import bit, iter, data
 import "../thinkers.atm"
@@ -28,7 +26,7 @@ import "../thinkers.atm"
 
 // The functions of C that leave with p_lights.c: each light is made as
 // before (a struct of C in the list of thinkers, for its place and for
-// p_saveg.c), and its record and task by the program, at the event.
+// the save), and its record and task by the program, at the event.
 
 static void light_new (const char* tag, thinker_t* th, actionf_p1 f,
                        sector_t* sec, int dark, int sync) {
@@ -39,22 +37,6 @@ static void light_new (const char* tag, thinker_t* th, actionf_p1 f,
     doom_evt_int(e, "sector", sec - sectors);
     doom_evt_int(e, "dark", dark);
     doom_evt_int(e, "sync", sync);
-    doom_emit_v(e);
-}
-
-// A struct loaded by p_saveg.c, at its first tic: its fields to a
-// record.
-static void light_load (const char* tag, thinker_t* th, sector_t* sec,
-                        int maxl, int minl, int a, int b, int c) {
-    AVal e = doom_evt(tag);
-    doom_evt_int(e, "slot", th_add(th));
-    doom_evt_int(e, "sector", sec - sectors);
-    doom_evt_int(e, "load", 1);
-    doom_evt_int(e, "maxlight", maxl);
-    doom_evt_int(e, "minlight", minl);
-    doom_evt_int(e, "a", a);
-    doom_evt_int(e, "b", b);
-    doom_evt_int(e, "c", c);
     doom_emit_v(e);
 }
 
@@ -82,50 +64,19 @@ static int light_across (int s, int i) {
     return (o == NULL) ? -1 : (o - sectors);
 }
 
-// A record into its struct, for p_saveg.c (at :save.sync).
-static void light_sync_flash (int slot, int s, int mx, int mn, int a, int b, int c) {
-    lightflash_t* p = th_ptr(slot);
-    p->sector = &sectors[s]; p->maxlight = mx; p->minlight = mn;
-    p->maxtime = a; p->mintime = b; p->count = c;
-}
-
-static void light_sync_strobe (int slot, int s, int mx, int mn, int a, int b, int c) {
-    strobe_t* p = th_ptr(slot);
-    p->sector = &sectors[s]; p->maxlight = mx; p->minlight = mn;
-    p->brighttime = a; p->darktime = b; p->count = c;
-}
-
-static void light_sync_glow (int slot, int s, int mx, int mn, int d) {
-    glow_t* p = th_ptr(slot);
-    p->sector = &sectors[s]; p->maxlight = mx; p->minlight = mn;
-    p->direction = d;
-}
-
 void T_FireFlicker (fireflicker_t* f) {
     th_tic(f);
 }
 
 void T_LightFlash (lightflash_t* f) {
-    if (th_find(f) < 0) {
-        light_load("light.flash", &f->thinker, f->sector, f->maxlight,
-                   f->minlight, f->maxtime, f->mintime, f->count);
-    }
     th_tic(f);
 }
 
 void T_StrobeFlash (strobe_t* f) {
-    if (th_find(f) < 0) {
-        light_load("light.strobe", &f->thinker, f->sector, f->maxlight,
-                   f->minlight, f->brighttime, f->darktime, f->count);
-    }
     th_tic(f);
 }
 
 void T_Glow (glow_t* g) {
-    if (th_find(g) < 0) {
-        light_load("light.glow", &g->thinker, g->sector, g->maxlight,
-                   g->minlight, g->direction, 0, 0);
-    }
     th_tic(g);
 }
 
@@ -278,7 +229,7 @@ task Glow (r) {
     }
 }
 
-;; A new light, or one loaded by p_saveg.c (`e.load`): its record.
+;; A new light, or one of a save (`:light.restore`): its record.
 func record (e) {
     if tag(e) == :light.restore {           ;; a light of a save
         val r = data.copy(e.rec)
@@ -293,19 +244,13 @@ func record (e) {
             slot=e.slot, sector=s, count=4,
             maxlight=light(s), minlight=min_around(s) + 16,
         ]
-        :light.flash => if e.load {
-            :Flash [ slot=e.slot, sector=s, maxlight=e.maxlight, minlight=e.minlight,
-                     maxtime=e.a, mintime=e.b, count=e.c ]
-        } else {
+        :light.flash => {
             val r = :Flash [ slot=e.slot, sector=s, maxtime=64, mintime=7,
                              maxlight=light(s), minlight=min_around(s) ]
             set r.count = bit.and(random(), r.maxtime) + 1
             r
         }
-        :light.strobe => if e.load {
-            :Strobe [ slot=e.slot, sector=s, maxlight=e.maxlight, minlight=e.minlight,
-                      brighttime=e.a, darktime=e.b, count=e.c ]
-        } else {
+        :light.strobe => {
             val r = :Strobe [ slot=e.slot, sector=s, darktime=e.dark,
                               brighttime=`:number.integer STROBEBRIGHT`,
                               maxlight=light(s), minlight=min_around(s) ]
@@ -315,40 +260,10 @@ func record (e) {
             set r.count = if e.sync != 0 => 1 => (bit.and(random(), 7) + 1)
             r
         }
-        :light.glow => if e.load {
-            :Glow [ slot=e.slot, sector=s, maxlight=e.maxlight, minlight=e.minlight,
-                    direction=e.a ]
-        } else {
+        :light.glow => {
             :Glow [ slot=e.slot, sector=s, direction=-1,
                     maxlight=light(s), minlight=min_around(s) ]
         }
-    }
-}
-
-;; A record into its struct of C, for p_saveg.c (the fire is not saved).
-func sync (r) {
-    val slot = r.slot
-    val sec  = r.sector
-    val mx   = r.maxlight
-    val mn   = r.minlight
-    match tag(r) {
-        :Flash => {
-            val a = r.maxtime
-            val b = r.mintime
-            val c = r.count
-            `light_sync_flash($slot:int, $sec:int, $mx:int, $mn:int, $a:int, $b:int, $c:int);`
-        }
-        :Strobe => {
-            val a = r.brighttime
-            val b = r.darktime
-            val c = r.count
-            `light_sync_strobe($slot:int, $sec:int, $mx:int, $mn:int, $a:int, $b:int, $c:int);`
-        }
-        :Glow => {
-            val d = r.direction
-            `light_sync_glow($slot:int, $sec:int, $mx:int, $mn:int, $d:int);`
-        }
-        else => nil
     }
 }
 
@@ -418,13 +333,6 @@ spawn {
                     val e = await :save.collect
                     loop slot, r in iter.kv(recs) {
                         set e.out@slot = data.copy(r)
-                    }
-                }
-            } with {
-                loop {
-                    await :save.sync
-                    loop _, r in iter.kv(recs) {
-                        sync(r)
                     }
                 }
             }

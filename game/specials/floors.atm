@@ -7,9 +7,9 @@
 ;;              floordestheight, speed]
 ;;
 ;; A floor never turns back: its task has one label, `moving`, which
-;; data.path gives while it moves (and :done once it ended). The donut (EV_DoDonut, still in p_spec.c) and
-;; p_saveg.c make structs of C with the thinker T_MoveFloor: each becomes
-;; a record at its first tic.
+;; data.path gives while it moves (and :done once it ended). The donut
+;; (lines.atm) makes structs of C with the thinker T_MoveFloor: each
+;; becomes a record at its first tic.
 ;;
 ;; The functions of C get the tag of their line, and not the line: the
 ;; end of a boss (A_BossDeath) calls them with a line of its own.
@@ -42,7 +42,7 @@ import "../thinkers.atm"
 #include "sounds.h"
 #include "z_zone.h"
 
-// A struct of a floor with no record yet (the donut, or p_saveg.c).
+// A struct of a floor with no record yet (the donut, in lines.atm).
 static void floor_adopt (floormove_t* f) {
     int slot = th_add(f);
     AVal e = doom_evt("floor.ev.load");
@@ -96,15 +96,6 @@ static void floor_end (int slot) {
     f->sector->specialdata = NULL;
     P_RemoveThinker(&f->thinker);
     th_del(slot);
-}
-
-static void floor_sync (int slot, int kind, int crush, int dir, int ns,
-                        int tex, int high, int dest, int speed) {
-    floormove_t* f = th_ptr(slot);
-    f->type = kind; f->crush = crush; f->direction = dir;
-    f->newspecial = ns; f->texture = tex;
-    ((unsigned short*) &f->texture)[1] = high ? 0xFFFF : 0;
-    f->floordestheight = dest; f->speed = speed;
 }
 
 // The smallest height of the lower textures of the two-sided lines of a
@@ -413,7 +404,7 @@ spawn {
                             vector.insert(news, r)
                         }
 
-                        ;; a struct of C (the donut, or p_saveg.c)
+                        ;; a struct of C (the donut, in lines.atm)
                         :floor.ev.load => {
                             vector.insert(news, :Floor [
                                 slot = e.slot, sector = e.sector, kind = KINDS@(e.kind),
@@ -438,27 +429,6 @@ spawn {
                             val c = data.copy(r)
                             set c.state = p
                             set e.out@slot = c
-                        }
-                    }
-                }
-            } with {
-                loop {
-                    await :save.sync
-                    loop slot, r in iter.kv(recs) {
-                        val p = data.path(flrs@slot)
-                        if (p == nil) || (p == :done) {
-                            set recs@slot = nil         ;; ended
-                            set flrs@slot = nil
-                        } else {
-                            val k = index(KINDS, r.kind)
-                            val c = r.crush
-                            val d = r.direction
-                            val ns = r.newspecial
-                            val tex = r.texture
-                            val hi = if r.high => 1 => 0
-                            val dest = r.floordestheight
-                            val v = r.speed
-                            `floor_sync($slot:int, $k:int, $c:int, $d:int, $ns:int, $tex:int, $hi:int, $dest:int, $v:int);`
                         }
                     }
                 }

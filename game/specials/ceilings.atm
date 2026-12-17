@@ -10,8 +10,8 @@
 ;; no function: its task gets no tic and stays at its label.
 ;; `olddirection` is only what C keeps for its save.
 ;;
-;; The array activeceilings of C stays: p_saveg.c finds the ceilings in
-;; stasis in it, and p_spec.c empties it when a level starts. As in C, a
+;; The array activeceilings of C stays: p_spec.c empties it when a level starts, and
+;; the lines that stop and start crushers look in it. As in C, a
 ;; ceiling beyond its 30 places is not in it, and no line stops it.
 ;;
 ;; A door line used on the sector of a ceiling (EV_VerticalDoor) reads
@@ -54,25 +54,6 @@ void P_RemoveActiveCeiling (ceiling_t* c) {
     }
 }
 
-// Called by p_saveg.c only, with a ceiling that it loaded: into the
-// array, and its record.
-void P_AddActiveCeiling (ceiling_t* c) {
-    ceil_array_add(c);
-    int slot = th_add(c);
-    AVal e = doom_evt("ceil.ev.load");
-    doom_evt_int(e, "slot", slot);
-    doom_evt_int(e, "sector", c->sector - sectors);
-    doom_evt_int(e, "kind", c->type);
-    doom_evt_int(e, "bottomheight", c->bottomheight);
-    doom_evt_int(e, "topheight", c->topheight);
-    doom_evt_int(e, "speed", c->speed);
-    doom_evt_int(e, "crush", c->crush);
-    doom_evt_int(e, "direction", c->direction);
-    doom_evt_int(e, "tag", c->tag);
-    doom_evt_int(e, "olddirection", c->olddirection);
-    doom_emit_v(e);
-}
-
 // A new ceiling in the sector s: its struct, as the specialdata of the
 // sector; its slot. Into the array at the end (ceil_array).
 static int ceil_new (int s) {
@@ -109,14 +90,6 @@ static int ceil_stopped (int slot) {
 static void ceil_stop (int slot, int stop) {
     ceiling_t* c = th_ptr(slot);
     c->thinker.function.acp1 = stop ? NULL : (actionf_p1) T_MoveCeiling;
-}
-
-static void ceil_sync (int slot, int kind, int bottom, int top, int speed,
-                       int crush, int dir, int tag, int old) {
-    ceiling_t* c = th_ptr(slot);
-    c->type = kind; c->bottomheight = bottom; c->topheight = top;
-    c->speed = speed; c->crush = crush; c->direction = dir;
-    c->tag = tag; c->olddirection = old;
 }
 
 // A struct that is a ceiling of the program, or not.
@@ -392,18 +365,6 @@ spawn {
                             set r.stopped = nil
                             vector.insert(news, r)
                         }
-
-                        ;; a struct of C that p_saveg.c loaded
-                        :ceil.ev.load => {
-                            val dir = if e.direction == 0 => e.olddirection => e.direction
-                            vector.insert(news, :Ceiling [
-                                slot = e.slot, sector = e.sector, kind = KINDS@(e.kind),
-                                bottomheight = e.bottomheight, topheight = e.topheight,
-                                speed = e.speed, crush = e.crush != 0, tag = e.tag,
-                                olddirection = e.olddirection,
-                                state = if dir == 1 => :up => :down,
-                            ])
-                        }
                     }
                     loop r in iter.v(news) {
                         set recs@(r.slot) = r
@@ -419,29 +380,6 @@ spawn {
                             val c = data.copy(r)
                             set c.state = p
                             set e.out@slot = c
-                        }
-                    }
-                }
-            } with {
-                loop {
-                    await :save.sync
-                    loop slot, r in iter.kv(recs) {
-                        val p = data.path(ceils@slot)
-                        if (p == nil) || (p == :done) {
-                            set recs@slot = nil
-                            set ceils@slot = nil
-                        } else {
-                            val here = DIRS@(at(p))
-                            val stopped = `:boolean ceil_stopped($slot:int)`
-                            val dir = if stopped => 0 => here
-                            val old = if stopped => here => r.olddirection
-                            val k = index(KINDS, r.kind)
-                            val c = if r.crush => 1 => 0
-                            val b = r.bottomheight
-                            val t = r.topheight
-                            val v = r.speed
-                            val g = r.tag
-                            `ceil_sync($slot:int, $k:int, $b:int, $t:int, $v:int, $c:int, $dir:int, $g:int, $old:int);`
                         }
                     }
                 }

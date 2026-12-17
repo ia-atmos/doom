@@ -10,8 +10,8 @@
 ;; function: its stub is not called, so its task gets no tic and stays at
 ;; its label. `oldstatus` is only what C keeps for its save.
 ;;
-;; The array activeplats of C stays: p_saveg.c finds the lifts in stasis
-;; in it, and p_spec.c empties it when a level starts.
+;; The array activeplats of C stays: p_spec.c empties it when a level starts, and
+;; a door line looks for a lift in it.
 ;;
 ;; A door line used on the sector of a lift (EV_VerticalDoor) reads and
 ;; writes the struct of the lift as a door: on a build of 64 bits, the
@@ -56,27 +56,6 @@ void P_RemoveActivePlat (plat_t* p) {
     I_Error("P_RemoveActivePlat: can't find plat!");
 }
 
-// Called by p_saveg.c only, with a lift that it loaded: into the array,
-// and its record.
-void P_AddActivePlat (plat_t* p) {
-    plat_array_add(p);
-    int slot = th_add(p);
-    AVal e = doom_evt("plat.ev.load");
-    doom_evt_int(e, "slot", slot);
-    doom_evt_int(e, "sector", p->sector - sectors);
-    doom_evt_int(e, "kind", p->type);
-    doom_evt_int(e, "speed", p->speed);
-    doom_evt_int(e, "low", p->low);
-    doom_evt_int(e, "high", p->high);
-    doom_evt_int(e, "wait", p->wait);
-    doom_evt_int(e, "count", p->count);
-    doom_evt_int(e, "status", p->status);
-    doom_evt_int(e, "oldstatus", p->oldstatus);
-    doom_evt_int(e, "crush", p->crush);
-    doom_evt_int(e, "tag", p->tag);
-    doom_emit_v(e);
-}
-
 // A new lift in the sector s: its struct in the list of thinkers, as
 // the specialdata of the sector; its slot. Into the array at the end
 // (plat_array), as C did after its sound.
@@ -106,15 +85,6 @@ static int plat_stopped (int slot) {
 static void plat_stop (int slot, int stop) {
     plat_t* p = th_ptr(slot);
     p->thinker.function.acp1 = stop ? NULL : (actionf_p1) T_PlatRaise;
-}
-
-static void plat_sync (int slot, int kind, int speed, int low, int high,
-                       int wait, int count, int status, int old,
-                       int crush, int tag) {
-    plat_t* p = th_ptr(slot);
-    p->type = kind; p->speed = speed; p->low = low; p->high = high;
-    p->wait = wait; p->count = count; p->status = status;
-    p->oldstatus = old; p->crush = crush; p->tag = tag;
 }
 
 // A struct that is a lift of the program (in activeplats), or not.
@@ -388,19 +358,6 @@ spawn {
                             set r.stopped = nil
                             vector.insert(news, r)
                         }
-
-                        ;; a struct of C that p_saveg.c loaded
-                        :plat.ev.load => {
-                            val st = STATUS@(e.status)
-                            val r = :Plat [
-                                slot = e.slot, sector = e.sector, kind = KINDS@(e.kind),
-                                speed = e.speed, low = e.low, high = e.high,
-                                wait = e.wait, count = e.count, crush = e.crush != 0,
-                                tag = e.tag, oldstatus = STATUS@(e.oldstatus),
-                                state = if st == :in_stasis => STATUS@(e.oldstatus) => st,
-                            ]
-                            vector.insert(news, r)
-                        }
                     }
                     loop r in iter.v(news) {
                         set recs@(r.slot) = r
@@ -416,31 +373,6 @@ spawn {
                             val c = data.copy(r)
                             set c.state = p
                             set e.out@slot = c
-                        }
-                    }
-                }
-            } with {
-                loop {
-                    await :save.sync
-                    loop slot, r in iter.kv(recs) {
-                        val p = data.path(plats@slot)
-                        if (p == nil) || (p == :done) {
-                            set recs@slot = nil
-                            set plats@slot = nil
-                        } else {
-                            val here = index(STATUS, at(p))
-                            val stopped = `:boolean plat_stopped($slot:int)`
-                            val status = if stopped => 3 => here
-                            val old = if stopped => here => index(STATUS, r.oldstatus)
-                            val k = index(KINDS, r.kind)
-                            val c = if r.crush => 1 => 0
-                            val sp = r.speed
-                            val lo = r.low
-                            val hi = r.high
-                            val w = r.wait
-                            val n = r.count
-                            val t = r.tag
-                            `plat_sync($slot:int, $k:int, $sp:int, $lo:int, $hi:int, $w:int, $n:int, $status:int, $old:int, $c:int, $t:int);`
                         }
                     }
                 }
