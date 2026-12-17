@@ -274,8 +274,10 @@ int doom_fn (AVal f, int n, ...) {
         a_push(a_int(va_arg(ap, int)));
     }
     va_end(ap);
-    if (a_call(f, base) != A_OK) {
-        I_Error("doom_fn: the call to the program failed");
+    AStatus st = a_call(f, base);
+    if (st != A_OK) {
+        if (st == A_ERROR) a_error_dump();
+        I_Error("doom_fn: the call to the program failed (%d)", st);
     }
     int v = 0;
     if (a_top > base) {

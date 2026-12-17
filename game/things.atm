@@ -79,8 +79,9 @@ static void tg_respawn (int slot) {
 static void tg_on (AVal t) { TG_TASK = t; TG_ON = 1; }
 static void tg_off (void) { TG_ON = 0; }
 #else
-void thing_new (void* th) {}
-void thing_end (void* th) {}
+// no task, but a slot: the map (map.atm) knows a thing by its slot
+void thing_new (void* th) { th_add(th); }
+void thing_end (void* th) { int s = th_find(th); if (s >= 0) th_del(s); }
 static int tg_move (int slot) { return 0; }
 static void tg_respawn (int slot) {}
 static void tg_on (AVal t) {}

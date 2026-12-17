@@ -29,6 +29,9 @@ import "thinkers.atm"
 #define P_PointOnDivlineSide P_PointOnDivlineSide_C
 #define P_InterceptVector    P_InterceptVector_C
 #define P_LineOpening        P_LineOpening_C
+#define P_BlockLinesIterator  P_BlockLinesIterator_C
+#define P_BlockThingsIterator P_BlockThingsIterator_C
+#define P_PathTraverse        P_PathTraverse_C
 #include "p_maputl.c"
 #undef P_AproxDistance
 #undef P_PointOnLineSide
@@ -36,6 +39,9 @@ import "thinkers.atm"
 #undef P_PointOnDivlineSide
 #undef P_InterceptVector
 #undef P_LineOpening
+#undef P_BlockLinesIterator
+#undef P_BlockThingsIterator
+#undef P_PathTraverse
 
 // The functions of the module, for the names of C below.
 static AVal MP_DIST, MP_LSIDE, MP_BOX, MP_DSIDE, MP_ICEPT, MP_OPEN;
@@ -67,9 +73,96 @@ fixed_t P_InterceptVector (divline_t* v2, divline_t* v1) {
 void P_LineOpening (line_t* ld) {
     doom_fn(MP_OPEN, 1, (int) (ld - lines));
 }
+
+// The iterators of blocks and the traversal are the program's. C that
+// calls them gives a function of C, which the program calls back from
+// the top of a stack (an entry per call in progress, as a function of C
+// may call an iterator again).
+static AVal MP_BLINES, MP_BTHINGS, MP_PATH;
+static boolean (*MP_FLINE[16]) (line_t*);
+static boolean (*MP_FTHING[16]) (mobj_t*);
+static traverser_t MP_FTRAV[16];
+static int MP_NLINE = 0, MP_NTHING = 0, MP_NTRAV = 0;
+
+boolean P_BlockLinesIterator (int x, int y, boolean (*f) (line_t*)) {
+    MP_FLINE[MP_NLINE++] = f;
+    int r = doom_fn(MP_BLINES, 2, x, y);
+    MP_NLINE--;
+    return r;
+}
+
+boolean P_BlockThingsIterator (int x, int y, boolean (*f) (mobj_t*)) {
+    MP_FTHING[MP_NTHING++] = f;
+    int r = doom_fn(MP_BTHINGS, 2, x, y);
+    MP_NTHING--;
+    return r;
+}
+
+boolean P_PathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2,
+                        int flags, traverser_t f) {
+    MP_FTRAV[MP_NTRAV++] = f;
+    int r = doom_fn(MP_PATH, 5, x1, y1, x2, y2, flags);
+    MP_NTRAV--;
+    return r;
+}
+
+static int mp_fline (int l) {
+    return MP_FLINE[MP_NLINE-1](&lines[l]);
+}
+
+static int mp_fthing (int s) {
+    return MP_FTHING[MP_NTHING-1](th_ptr(s));
+}
+
+// An intercept of the program, to a traverser of C: a line (its index)
+// or a thing (its slot).
+static intercept_t MP_IN;
+static int mp_ftrav (int frac, int isaline, int ref) {
+    MP_IN.frac = frac;
+    MP_IN.isaline = isaline;
+    if (isaline) {
+        MP_IN.d.line = &lines[ref];
+    } else {
+        MP_IN.d.thing = th_ptr(ref);
+        if (MP_IN.d.thing == NULL) I_Error("P_PathTraverse: a thing went");
+    }
+    return MP_FTRAV[MP_NTRAV-1](&MP_IN);
+}
+
+// The things of a block, which the program walks with a cursor here: a
+// thing that the function removes still has its next.
+static mobj_t* MP_CUR[64];
+static int MP_NCUR = 0;
+
+static void mp_cur_start (int x, int y) {
+    MP_CUR[MP_NCUR++] = blocklinks[y*bmapwidth+x];
+}
+
+static int mp_cur_slot (void) {
+    mobj_t* mo = MP_CUR[MP_NCUR-1];
+    if (mo == NULL) return -1;
+    int s = th_find(mo);
+    if (s < 0) I_Error("P_BlockThingsIterator: a thing with no slot");
+    return s;
+}
+
+static void mp_cur_next (void) {
+    MP_CUR[MP_NCUR-1] = MP_CUR[MP_NCUR-1]->bnext;
+}
+
+// The overrun of the intercepts of vanilla Doom (InterceptsOverrun),
+// for the intercept `n` of the list.
+static void mp_overrun (int n, int frac, int isaline, int ref) {
+    intercept_t in;
+    in.frac = frac;
+    in.isaline = isaline;
+    if (isaline) in.d.line = &lines[ref]; else in.d.thing = th_ptr(ref);
+    InterceptsOverrun(n, &in);
+}
 ```
 
 val FRACBITS = 16
+val FRACUNIT = fx.unit
 
 ;; P_AproxDistance: the distance that the game estimates for a delta.
 func aprox_distance (dx, dy) {
@@ -199,6 +292,284 @@ func line_opening (l) {
     }
 }
 
+val MAPBLOCKSHIFT = FRACBITS + 7
+val MAPBTOFRAC    = 7
+val MAPBMASK      = bit.shl(128, FRACBITS) - 1
+
+;; P_BlockLinesIterator: f(l) for each line of the block (x, y) that this
+;; check has not seen yet (validcount); false as soon as f is.
+func block_lines (x, y, f) {
+    if `:boolean $x:int < 0 || $y:int < 0 || $x:int >= bmapwidth || $y:int >= bmapheight` {
+        true
+    } else {
+        var i = `:number.integer blockmap[$y:int*bmapwidth + $x:int]`
+        var ok = true
+        loop {
+            val l = `:number.integer blockmaplump[$i:int]`
+            until l == -1
+            set i = i + 1
+            if `:boolean lines[$l:int].validcount != validcount` {
+                `lines[$l:int].validcount = validcount;`
+                set ok = f(l)
+            }
+            until !ok
+        }
+        ok
+    }
+}
+
+;; P_BlockThingsIterator: f(s) for each thing of the block (x, y), by its
+;; slot; false as soon as f is.
+func block_things (x, y, f) {
+    if `:boolean $x:int < 0 || $y:int < 0 || $x:int >= bmapwidth || $y:int >= bmapheight` {
+        true
+    } else {
+        `mp_cur_start($x:int, $y:int);`
+        var ok = true
+        loop {
+            val s = `:number.integer mp_cur_slot()`
+            until s == -1
+            set ok = f(s)
+            until !ok
+            `mp_cur_next();`
+        }
+        `MP_NCUR--;`
+        ok
+    }
+}
+
+;; THE TRAVERSALS: the lines and the things that a trace crosses, in the
+;; order of the trace. The trace is also in `trace` of C, which the
+;; traversers of p_map.c read.
+
+var tr_x  = 0
+var tr_y  = 0
+var tr_dx = 0
+var tr_dy = 0
+var earlyout = false
+var ics = []                            ;; [frac, line] or [frac, thing]
+
+func add_intercept (frac, line, thing) {
+    val n = #ics
+    set ics@+ = [frac=frac, line=line, thing=thing]
+    if n > `:number.integer MAXINTERCEPTS_ORIGINAL` {
+        if line {
+            `mp_overrun($n:int, $frac:int, 1, $line:int);`
+        } else {
+            `mp_overrun($n:int, $frac:int, 0, $thing:int);`
+        }
+    }
+}
+
+;; PIT_AddLineIntercepts
+func add_line_intercepts (l) {
+    val x1 = `:number.integer lines[$l:int].v1->x`
+    val y1 = `:number.integer lines[$l:int].v1->y`
+    val x2 = `:number.integer lines[$l:int].v2->x`
+    val y2 = `:number.integer lines[$l:int].v2->y`
+    val big = 16 * FRACUNIT
+    var s1 = 0
+    var s2 = 0
+    if (tr_dx > big) || (tr_dy > big) || (tr_dx < -big) || (tr_dy < -big) {
+        set s1 = point_on_divline_side(x1, y1, tr_x, tr_y, tr_dx, tr_dy)
+        set s2 = point_on_divline_side(x2, y2, tr_x, tr_y, tr_dx, tr_dy)
+    } else {
+        set s1 = point_on_line_side(tr_x, tr_y, l)
+        set s2 = point_on_line_side(tr_x + tr_dx, tr_y + tr_dy, l)
+    }
+    ifs {
+        s1 == s2 => true                ;; not crossed
+        else => {
+            val frac = intercept_vector(tr_x, tr_y, tr_dx, tr_dy,
+                x1, y1, `:number.integer lines[$l:int].dx`, `:number.integer lines[$l:int].dy`)
+            ifs {
+                frac < 0 => true        ;; behind the source
+                earlyout && (frac < FRACUNIT) && `:boolean lines[$l:int].backsector == NULL` => false
+                else => {
+                    add_intercept(frac, l, nil)
+                    true
+                }
+            }
+        }
+    }
+}
+
+;; PIT_CompatAddLineIntercepts: of Doom 1.0 to 1.2.
+func compat_add_line_intercepts (l) {
+    val x1 = `:number.integer lines[$l:int].v1->x`
+    val y1 = `:number.integer lines[$l:int].v1->y`
+    val x2 = `:number.integer lines[$l:int].v2->x`
+    val y2 = `:number.integer lines[$l:int].v2->y`
+    val ldx = `:number.integer lines[$l:int].dx`
+    val ldy = `:number.integer lines[$l:int].dy`
+    ifs {
+        point_on_divline_side(x1, y1, tr_x, tr_y, tr_dx, tr_dy)
+            == point_on_divline_side(x2, y2, tr_x, tr_y, tr_dx, tr_dy) => true
+        point_on_divline_side(tr_x, tr_y, x1, y1, ldx, ldy)
+            == point_on_divline_side(tr_x + tr_dx, tr_y + tr_dy, x1, y1, ldx, ldy) => true
+        else => {
+            val frac = intercept_vector(tr_x, tr_y, tr_dx, tr_dy, x1, y1, ldx, ldy)
+            if `:boolean lines[$l:int].backsector == NULL` {
+                false
+            } else {
+                add_intercept(frac, l, nil)
+                true
+            }
+        }
+    }
+}
+
+;; PIT_AddThingIntercepts: a thing is crossed by its diagonal that faces
+;; the trace.
+func add_thing_intercepts (s) {
+    val x = `:number.integer ((mobj_t*) th_ptr($s:int))->x`
+    val y = `:number.integer ((mobj_t*) th_ptr($s:int))->y`
+    val r = `:number.integer ((mobj_t*) th_ptr($s:int))->radius`
+    val x1 = x - r
+    val x2 = x + r
+    val up = bit.xor(tr_dx, tr_dy) > 0  ;; the trace goes up and right
+    val y1 = if up => y + r => y - r
+    val y2 = if up => y - r => y + r
+    ifs {
+        point_on_divline_side(x1, y1, tr_x, tr_y, tr_dx, tr_dy)
+            == point_on_divline_side(x2, y2, tr_x, tr_y, tr_dx, tr_dy) => true
+        else => {
+            val frac = intercept_vector(tr_x, tr_y, tr_dx, tr_dy, x1, y1, x2 - x1, y2 - y1)
+            if frac >= 0 {
+                add_intercept(frac, nil, s)
+            }
+            true
+        }
+    }
+}
+
+;; P_TraverseIntercepts: f(in) for the intercepts in the order of their
+;; fractions, up to maxfrac; false as soon as f is.
+func traverse_intercepts (f, maxfrac) {
+    val INT_MAX = 0x7FFFFFFF
+    var ok = true
+    loop k in #ics {
+        var dist = INT_MAX
+        var it = nil
+        loop i in #ics {
+            val sc = ics@i
+            if sc.frac < dist {
+                set dist = sc.frac
+                set it = sc
+            }
+        }
+        until dist > maxfrac
+        set ok = f(it)
+        until !ok
+        set it.frac = INT_MAX
+    }
+    ok
+}
+
+;; P_PathTraverse: the trace from (x1, y1) to (x2, y2) through the blocks
+;; of the map, which collects what `flags` asks for (lines, things), then
+;; f(in) for each, in order; false if f stopped it.
+func path_traverse (x1, y1, x2, y2, flags, f) {
+    set earlyout = bit.and(flags, `:number.integer PT_EARLYOUT`) != 0
+    `validcount++;`
+    set ics = []
+    val ox = `:number.integer bmaporgx`
+    val oy = `:number.integer bmaporgy`
+    var ax = x1
+    var ay = y1
+    if bit.and(ax - ox, MAPBMASK) == 0 { set ax = ax + FRACUNIT }   ;; not on a line
+    if bit.and(ay - oy, MAPBMASK) == 0 { set ay = ay + FRACUNIT }
+    set tr_x = ax
+    set tr_y = ay
+    set tr_dx = x2 - ax
+    set tr_dy = y2 - ay
+    `trace.x = $tr_x:int; trace.y = $tr_y:int; trace.dx = $tr_dx:int; trace.dy = $tr_dy:int;`
+
+    val bx1 = ax - ox
+    val by1 = ay - oy
+    val bx2 = x2 - ox
+    val by2 = y2 - oy
+    val xt1 = bit.shr(bx1, MAPBLOCKSHIFT)
+    val yt1 = bit.shr(by1, MAPBLOCKSHIFT)
+    val xt2 = bit.shr(bx2, MAPBLOCKSHIFT)
+    val yt2 = bit.shr(by2, MAPBLOCKSHIFT)
+    val abs = \(v) { if v < 0 => -v => v }
+    val frac = \(v) { bit.and(bit.shr(v, MAPBTOFRAC), FRACUNIT - 1) }
+
+    val mapxstep = ifs { xt2 > xt1 => 1 ; xt2 < xt1 => -1 ; else => 0 }
+    val xpartial = ifs {
+        mapxstep ==  1 => FRACUNIT - frac(bx1)
+        mapxstep == -1 => frac(bx1)
+        else           => FRACUNIT
+    }
+    val ystep = if mapxstep == 0 => 256 * FRACUNIT => fx.div(by2 - by1, abs(bx2 - bx1))
+    var yintercept = bit.shr(by1, MAPBTOFRAC) + fx.mul(xpartial, ystep)
+    val mapystep = ifs { yt2 > yt1 => 1 ; yt2 < yt1 => -1 ; else => 0 }
+    val ypartial = ifs {
+        mapystep ==  1 => FRACUNIT - frac(by1)
+        mapystep == -1 => frac(by1)
+        else           => FRACUNIT
+    }
+    val xstep = if mapystep == 0 => 256 * FRACUNIT => fx.div(bx2 - bx1, abs(by2 - by1))
+    var xintercept = bit.shr(bx1, MAPBTOFRAC) + fx.mul(ypartial, xstep)
+
+    ;; through the blocks; the count stops a rounding that would miss
+    ;; the last
+    var mapx = xt1
+    var mapy = yt1
+    var ok = true
+    loop k in 64 {
+        if bit.and(flags, `:number.integer PT_ADDLINES`) != 0 {
+            set ok = block_lines(mapx, mapy, add_line_intercepts)
+        }
+        until !ok
+        if bit.and(flags, `:number.integer PT_ADDTHINGS`) != 0 {
+            set ok = block_things(mapx, mapy, add_thing_intercepts)
+        }
+        until !ok
+        if bit.and(flags, `:number.integer PT_COMPATADDLINES`) != 0 {
+            set ok = block_lines(mapx, mapy, compat_add_line_intercepts)
+        }
+        until !ok
+        until (mapx == xt2) && (mapy == yt2)
+        ifs {
+            bit.shr(yintercept, FRACBITS) == mapy => {
+                set yintercept = yintercept + ystep
+                set mapx = mapx + mapxstep
+            }
+            bit.shr(xintercept, FRACBITS) == mapx => {
+                set xintercept = xintercept + xstep
+                set mapy = mapy + mapystep
+            }
+        }
+    }
+    ok && traverse_intercepts(f, FRACUNIT)
+}
+
+;; For the callers of C (P_BlockLinesIterator, ...), whose function of C
+;; is on a stack of C.
+func c_block_lines (x, y) {
+    block_lines(x, y, \(l) { `:boolean mp_fline($l:int)` })
+}
+func c_block_things (x, y) {
+    block_things(x, y, \(s) { `:boolean mp_fthing($s:int)` })
+}
+func c_path_traverse (x1, y1, x2, y2, flags) {
+    path_traverse(x1, y1, x2, y2, flags, \(it) {
+        val frac = it.frac
+        if it.line {
+            val l = it.line
+            `:boolean mp_ftrav($frac:int, 1, $l:int)`
+        } else {
+            val t = it.thing
+            `:boolean mp_ftrav($frac:int, 0, $t:int)`
+        }
+    })
+}
+
+`MP_BLINES  = $c_block_lines;   a_inc(MP_BLINES);`
+`MP_BTHINGS = $c_block_things;  a_inc(MP_BTHINGS);`
+`MP_PATH    = $c_path_traverse; a_inc(MP_PATH);`
 `MP_DIST  = $aprox_distance;        a_inc(MP_DIST);`
 `MP_LSIDE = $point_on_line_side;    a_inc(MP_LSIDE);`
 `MP_BOX   = $box_on_line_side;      a_inc(MP_BOX);`
@@ -213,4 +584,7 @@ func line_opening (l) {
     point_on_divline_side = point_on_divline_side,
     intercept_vector      = intercept_vector,
     line_opening          = line_opening,
+    block_lines           = block_lines,
+    block_things          = block_things,
+    path_traverse         = path_traverse,
 ]
