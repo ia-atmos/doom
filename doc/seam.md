@@ -200,7 +200,10 @@ two more are included, unedited, with one function each renamed:
 
 | File | In the program | The program defines |
 |------|----------------|---------------------|
-| `src/doom/p_tick.c` | Included by `game/thinkers.atm`, with `P_InitThinkers` renamed | `P_InitThinkers`: the original, then `:thinkers.reset` |
+| `src/doom/p_tick.c` | Included by `game/thinkers.atm`, with `P_InitThinkers`, `P_AddThinker` and `P_RemoveThinker` renamed | `P_InitThinkers`: the original, then `:thinkers.reset`; `P_AddThinker` and `P_RemoveThinker`: the originals, and a thing gets or loses its slot and its task |
+| `src/doom/p_mobj.c` | Included by `game/things.atm`, with `P_MobjThinker` renamed | `P_MobjThinker`: a stub, `:tic` to the task of the thing (its moves and its states, through C) |
+| `src/doom/p_maputl.c` | Included by `game/map.atm`, with its geometry, its iterators and `P_PathTraverse` renamed: `P_SetThingPosition` and `P_UnsetThingPosition` stay (they link structs of C, until the level moves) | the eight, each a call of a function of the program (`doom_fn`) |
+| `src/doom/p_map.c` | Out (2026-12-17): `game/collide.atm` | its functions (`P_CheckPosition`, `P_TryMove`, `P_TeleportMove`, `P_ThingHeightClip`, `P_SlideMove`, `P_AimLineAttack`, `P_LineAttack`, `P_UseLines`, `P_RadiusAttack`, `P_ChangeSector`), each a call by `doom_fn`; the globals that C reads (`floatok`, `tmfloorz`, `ceilingline`, `spechit`, `numspechit`, `linetarget`, `attackrange`) |
 | `src/doom/p_saveg.c` | Out (2026-12-17): `game/save.atm` writes and reads the file as data | what `g_game.c` and the menus call: `P_SaveGameFile`, `P_TempSaveGameFile`, `save_stream`, the header, the archive and unarchive functions (the last of each does all) |
 | `src/doom/p_lights.c` | Out: `game/specials/lights.atm` | its functions: the spawns and the thinkers of the lights, `EV_StartLightStrobing`, `EV_TurnTagLightsOff`, `EV_LightTurnOn` |
 | `src/doom/p_pspr.c` | Included by `game/weapons.atm`, with all but `A_BFGSpray` (an action of a thing) and `P_CalcSwing` renamed | `P_SetupPsprites`, `P_DropWeapon`, and the actions of the weapons in the table of states (each a directed event to the module); `P_SetPsprite` and the actions are Atmos |
@@ -216,7 +219,8 @@ What crosses:
 
 | Direction | What |
 |-----------|------|
-| Engine to program | The thinker of a light or a door (a stub, at its place in the list): `:tic` to its task. A function of C that the program took: an event with its arguments (`:light.flash [...]`, `:door.ev.do [...]`), and for one that returns a number, what the program puts in `doom_ret` (`doom_call`). `:thinkers.reset`, `:save.sync` |
+| Engine to program | A function of C that the program took, which C still calls often (the map, the collision): a call of a function of the program with integers, by `doom_fn` (`a_call`, about 340 instructions, against 1,500 for an emit); a thing is its slot, a line its index; a function of C that it takes (an iterator's) is called back from a stack in C |
+| Engine to program | The thinker of a light, a door or a thing (a stub, at its place in the list): `:tic` to its task. A function of C that the program took: an event with its arguments (`:light.flash [...]`, `:door.ev.do [...]`), and for one that returns a number, what the program puts in `doom_ret` (`doom_call`). `:thinkers.reset`, `:save.sync` |
 | Program to engine | The sectors and the lines by index: light, heights, tag, special; `T_MovePlane`, `P_FindLowestCeilingSurrounding`, `P_FindMinSurroundingLight`, `getNextSector`, `S_StartSound`, `P_Random`; the structs of the thinkers, written only at `:save.sync` |
 
 ## The variant (var.atm)

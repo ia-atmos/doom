@@ -212,3 +212,28 @@ place of one directed emit per thing, in the order of the list) was
 tried, and differs from the first tic: the things and the specials
 (the lights flicker by `P_Random`) take their random numbers in another
 order. The things stay woken one by one, in the order of the list.
+
+## Slice 4, step 2: the map and the collision in Atmos
+
+On 2026-12-17, after `2fd192b` (p_map.c out; `game/map.atm`,
+`game/collide.atm`), by `tst/count.sh`, millions of instructions.
+
+| Demo | C | Things as tasks | Now | Now / C |
+|------|---|-----------------|-----|---------|
+| demo1, no rendering | 208.0 | 3058.0 | 6248.1 | 30.0 |
+| demo2, no rendering | 144.9 | 2974.1 | 4937.7 | 34.1 |
+| demo3, no rendering | 105.2 | 1681.2 | 3454.7 | 32.8 |
+| demo1, rendering | 5868.6 | 8750.8 | 11947.5 | 2.04 |
+| demo2, rendering | 4375.0 | 7231.8 | 9203.6 | 2.10 |
+| demo3, rendering | 2539.6 | 4139.3 | 5917.7 | 2.33 |
+
+On demo1 with no rendering (callgrind, inclusive), the collision is
+about 3,200 M of the 6,248: `P_TryMove` 1,880 M for 32,534 calls (about
+58,000 instructions a call), `P_ChangeSector` 680 M, `P_LineAttack`
+460 M for 535 shots, `P_SlideMove` 133 M for 411. A call from C
+(`doom_fn`, `a_call`) costs about 340 instructions; what costs is inside:
+a check of a position walks 9 blocks of things and 1 to 4 of lines, and
+each thing or line is a few calls of small functions of Atmos (`has`,
+`touches`, `abs`, the closures of the iterators), at about 190
+instructions a call, against a few for the same test in C. The natives
+that read the structs (`MO(s)->x`) are cheap.
