@@ -328,12 +328,6 @@ task Door (d) {
     nil
 }
 
-;; The label where a task is, from its path (data.path): the path is the
-;; label alone, or the label with the elements of its blocks.
-func at (p) {
-    if type(p) == :tag => p => tag(p)
-}
-
 ;; The direction of C of a door, from the label of its task, and back.
 val DIRS = &[opening=1, waiting=0, closing=(-1), delay=2]
 func label (dir) {

@@ -234,12 +234,6 @@ task Plat (r) {
     nil
 }
 
-;; The label where a task is, from its path (data.path): the path is the
-;; label alone, or the label with the elements of its blocks.
-func at (p) {
-    if type(p) == :tag => p => tag(p)
-}
-
 ;; EV_StopPlat, P_ActivateInStasis: the lifts of a tag stop (`halt`), or
 ;; go on from where they stopped.
 func stop (recs, plats, t, halt) {
@@ -249,7 +243,7 @@ func stop (recs, plats, t, halt) {
         val live = (p != nil) && (p != :done)
         if live && (r.tag == t) && (`:boolean plat_stopped($slot:int)` != halt) {
             if halt {
-                set r.oldstatus = at(data.path(plats@slot))
+                set r.oldstatus = tag(data.path(plats@slot))
             }
             `plat_stop($slot:int, $n:int);`
         }

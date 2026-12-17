@@ -674,7 +674,7 @@ spawn {
 spawn {
     loop {
         val e = await <:save.file || :save.header || :save.apply>
-        match if type(e) == :tag => e => tag(e) {
+        match tag(e) {
             :save.file => {
                 val text = ";; " ++ `:bytes sv_desc` ++ "\n" ++ data.dump(save()) ++ "\n"
                 `fputs($text:text, save_stream);`

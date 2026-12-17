@@ -436,7 +436,7 @@ spawn {
     defer { `LN_ON = 0;` }
     loop {
         val e = await :line.ev
-        match if type(e) == :tag => e => tag(e) {      ;; a tag alone, or a table
+        match tag(e) {
             :line.ev.cross  => cross(e.line, e.side, e.player != 0, e.kind)
             :line.ev.shoot  => shoot(e.line, e.player != 0)
             :line.ev.sector => sector(e.player)

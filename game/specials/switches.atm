@@ -299,7 +299,7 @@ spawn {
     defer { `SW_ON = 0;` }
     loop {
         val e = await <:switch.ev || :specials.tic || :thinkers.reset>
-        match if type(e) == :tag => e => tag(e) {      ;; a tag alone, or a table
+        match tag(e) {
             :specials.tic => update()
             :thinkers.reset => {
                 ;; a level starts or a game is loaded: P_SpawnSpecials

@@ -157,11 +157,6 @@ func tagged (l, s)   { `:number.integer P_FindSectorFromLineTag(&lines[$l:int], 
 func busy (s)        { `:boolean sectors[$s:int].specialdata != NULL` }
 func highest (s)     { `:number.integer P_FindHighestCeilingSurrounding(&sectors[$s:int])` }
 
-;; The label where a task is, from its path (data.path).
-func at (p) {
-    if type(p) == :tag => p => tag(p)
-}
-
 ;; T_MovePlane of the ceiling: :ok, :crushed or :pastdest.
 func plane (r, dest, crush, dir) {
     val s = r.sector
@@ -261,7 +256,7 @@ func stop (recs, ceils, t, halt) {
             && (`:boolean ceil_stopped($slot:int)` != halt)
         {
             if halt {
-                set r.olddirection = DIRS@(at(p))
+                set r.olddirection = DIRS@(tag(p))
             }
             `ceil_stop($slot:int, $h:int);`
             set n = n + 1
