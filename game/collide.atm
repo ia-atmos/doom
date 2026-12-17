@@ -10,11 +10,11 @@
 ;; A check keeps its state in the module (the thing, its box, the
 ;; heights found), as p_map.c keeps it in globals. What the rest of C
 ;; reads of it stays in the globals of C: floatok, tmfloorz, ceilingline,
-;; spechit and numspechit (p_enemy.c, p_mobj.c).
+;; spechit and numspechit (p_enemy.c, p_mobj.c), and of a shot:
+;; linetarget and attackrange.
 ;;
 ;; The things and the lines are structs of C still: a thing is its slot
-;; (game/thinkers.atm), a line its index. p_map.c is included below,
-;; with the functions of this module renamed away.
+;; (game/thinkers.atm), a line its index. p_map.c left the build.
 
 import bit
 val fx = import "../fx.atm"
@@ -27,27 +27,22 @@ val map = import "map.atm"
 #include "p_local.h"
 #include "r_state.h"
 
-#define P_TeleportMove    P_TeleportMove_C
-#define P_CheckPosition   P_CheckPosition_C
-#define P_TryMove         P_TryMove_C
-#define P_ThingHeightClip P_ThingHeightClip_C
-#define P_SlideMove       P_SlideMove_C
-#define P_AimLineAttack   P_AimLineAttack_C
-#define P_LineAttack      P_LineAttack_C
-#define P_UseLines        P_UseLines_C
-#define P_RadiusAttack    P_RadiusAttack_C
-#define P_ChangeSector    P_ChangeSector_C
-#include "p_map.c"
-#undef P_TeleportMove
-#undef P_CheckPosition
-#undef P_TryMove
-#undef P_ThingHeightClip
-#undef P_SlideMove
-#undef P_AimLineAttack
-#undef P_LineAttack
-#undef P_UseLines
-#undef P_RadiusAttack
-#undef P_ChangeSector
+#include "deh_misc.h"
+#include "m_bbox.h"
+#include "s_sound.h"
+#include "doomstat.h"
+
+// What C reads of a check and of a shot (p_enemy.c, p_mobj.c, ...).
+boolean floatok;
+fixed_t tmfloorz;
+line_t* ceilingline;
+line_t* spechit[MAXSPECIALCROSS];
+int     numspechit;
+mobj_t* linetarget;
+fixed_t attackrange;
+
+// The magic of PrBoom-plus for the overrun of spechit.
+#define DEFAULT_SPECHIT_MAGIC 0x01C09C98
 
 #define MO(s) ((mobj_t*) th_ptr(s))
 
