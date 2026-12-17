@@ -114,7 +114,7 @@ task Face () {
         `st_faceindex = a_dbl($face);`
     }
 
-    val me = task
+    val me = pub
     `ST_FACE = $me; ST_FACE_ON = 1;`
     defer { `ST_FACE_ON = 0;` }        ;; C keeps the task with no reference: no event after its end
 

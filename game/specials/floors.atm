@@ -192,7 +192,7 @@ func busy (s)        { `:boolean sectors[$s:int].specialdata != NULL` }
 
 ;; A floor. Its tics come from its thinker.
 task Floor (r) {
-    val me = task
+    val me = pub
     val slot = r.slot
     `th_task($slot:int, $me);`
     goto r.state                    ;; nil: there is only one place

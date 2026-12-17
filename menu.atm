@@ -1119,7 +1119,7 @@ task Open () {
 ;; THE MENUS: closed, then open, until they close, again. The close
 ;; button of the window, anywhere, asks to quit.
 task Menus () {
-    val me = task
+    val me = pub
     `MENUS = $me; MENUS_ON = 1;`
     defer { `MENUS_ON = 0;` }        ;; C keeps the task with no reference: no event after its end
     keys()

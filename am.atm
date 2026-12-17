@@ -214,7 +214,7 @@ func am_keys () {
 ;; THE AUTOMAP: closed, then open until its key, or until the engine
 ;; closes it (a new level, the end of a level, the death of the player).
 task Automap () {
-    val me = task
+    val me = pub
     `AUTOMAP = $me; AM_ON = 1;`
     defer { `AM_ON = 0;` }        ;; C keeps the task with no reference: no event after its end
     am_keys()

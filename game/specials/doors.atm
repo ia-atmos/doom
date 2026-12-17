@@ -213,7 +213,7 @@ val SFX = &[
 
 ;; A door. Its tics come from its thinker; a use comes as an event.
 task Door (d) {
-    val me = task
+    val me = pub
     val slot = d.slot
     `th_task($slot:int, $me);`
 

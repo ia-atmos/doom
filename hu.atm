@@ -360,7 +360,7 @@ task Chat () {
 }
 
 task Hud () {
-    val me = task
+    val me = pub
     `HU = $me; HU_ON = 1;`
     defer { `HU_ON = 0;` }        ;; C keeps the task with no reference: no event after its end
     set H.maps = hu_maps()

@@ -157,7 +157,7 @@ task Tics (r) {
 }
 
 task Fire (r) {
-    val me = task
+    val me = pub
     val slot = r.slot
     `th_task($slot:int, $me);`
     loop {
@@ -173,7 +173,7 @@ task Fire (r) {
 }
 
 task Flash (r) {
-    val me = task
+    val me = pub
     val slot = r.slot
     `th_task($slot:int, $me);`
     loop {
@@ -189,7 +189,7 @@ task Flash (r) {
 }
 
 task Strobe (r) {
-    val me = task
+    val me = pub
     val slot = r.slot
     `th_task($slot:int, $me);`
     loop {
@@ -205,7 +205,7 @@ task Strobe (r) {
 }
 
 task Glow (r) {
-    val me = task
+    val me = pub
     val slot = r.slot
     `th_task($slot:int, $me);`
     val speed = `:number.integer GLOWSPEED`

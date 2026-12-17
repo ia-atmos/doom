@@ -91,7 +91,7 @@ static void tg_off (void) {}
 ;; A thing: it awaits its tics until its slot is gone, or went to
 ;; another thinker while it thought (th_del_tic wakes it to end).
 task Thing (slot) {
-    val me = task
+    val me = pub
     val gen = `:number.integer th_gen($slot:int)`
     `th_task($slot:int, $me);`
     loop {
@@ -112,7 +112,7 @@ task Thing (slot) {
 
 ;; The things of a level, in one pool, until the list of C is emptied.
 spawn {
-    val me = task
+    val me = pub
     `tg_on($me);`
     defer { `tg_off();` }
     loop {

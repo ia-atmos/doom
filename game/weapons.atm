@@ -879,7 +879,7 @@ task Body (p, at, aat, row) {
 ;; The weapon of a player: its Body, from each start (C: a player is
 ;; born, or dies; a save is loaded), until the next.
 task Gun (p) {
-    val me = task
+    val me = pub
     `GUN_TASK[$p:int] = $me; GUN_ON[$p:int] = 1;`
     defer { `GUN_ON[$p:int] = 0;` }
     var ev = await :gun.start
@@ -929,7 +929,7 @@ func move_psprites (p) {
 }
 
 spawn {
-    val me = task
+    val me = pub
     `WP_TASK = $me; WP_ON = 1;`
     defer { `WP_ON = 0;` }
     loop {

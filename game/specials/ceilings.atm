@@ -179,7 +179,7 @@ func grind (r) {
 
 ;; A ceiling. Its tics come from its thinker, while it is not in stasis.
 task Ceiling (r) {
-    val me = task
+    val me = pub
     val slot = r.slot
     `th_task($slot:int, $me);`
 

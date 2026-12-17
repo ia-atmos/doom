@@ -294,7 +294,7 @@ func update () {
 }
 
 spawn {
-    val me = task
+    val me = pub
     `SW_TASK = $me; SW_ON = 1;`
     defer { `SW_ON = 0;` }
     loop {

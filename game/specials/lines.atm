@@ -431,7 +431,7 @@ func donut (t, l) {
 }
 
 spawn {
-    val me = task
+    val me = pub
     `LN_TASK = $me; LN_ON = 1;`
     defer { `LN_ON = 0;` }
     loop {

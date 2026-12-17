@@ -253,7 +253,7 @@ func think (p) {
 }
 
 task Player (p) {
-    val me = task
+    val me = pub
     `PL_TASK[$p:int] = $me; PL_ON[$p:int] = 1;`
     defer { `PL_ON[$p:int] = 0;` }
     loop {

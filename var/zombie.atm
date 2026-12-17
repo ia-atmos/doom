@@ -385,7 +385,7 @@ task Life (z, from) {
 ;; A zombieman: its life, which a jump from the engine (pain, death)
 ;; interrupts at any row, and starts again from there.
 task Zombie (z) {
-    val me = task
+    val me = pub
     `ZZ($z)->task = $me;`
     var st = nil                        ;; its birth
     loop {
