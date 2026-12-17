@@ -32,16 +32,27 @@ val map = import "map.atm"
 #define P_TryMove         P_TryMove_C
 #define P_ThingHeightClip P_ThingHeightClip_C
 #define P_SlideMove       P_SlideMove_C
+#define P_AimLineAttack   P_AimLineAttack_C
+#define P_LineAttack      P_LineAttack_C
+#define P_UseLines        P_UseLines_C
+#define P_RadiusAttack    P_RadiusAttack_C
+#define P_ChangeSector    P_ChangeSector_C
 #include "p_map.c"
 #undef P_TeleportMove
 #undef P_CheckPosition
 #undef P_TryMove
 #undef P_ThingHeightClip
 #undef P_SlideMove
+#undef P_AimLineAttack
+#undef P_LineAttack
+#undef P_UseLines
+#undef P_RadiusAttack
+#undef P_ChangeSector
 
 #define MO(s) ((mobj_t*) th_ptr(s))
 
 static AVal CL_TELE, CL_CHECK, CL_TRY, CL_CLIP, CL_SLIDE;
+static AVal CL_AIM, CL_SHOOT, CL_USE, CL_BOMB, CL_CHANGE;
 
 static int cl_slot (mobj_t* mo) {
     int s = th_find(mo);
@@ -68,6 +79,36 @@ boolean P_ThingHeightClip (mobj_t* mo) {
 void P_SlideMove (mobj_t* mo) {
     doom_fn(CL_SLIDE, 1, cl_slot(mo));
 }
+
+// A shooter of NULL is a dummy (P_SubstNullMobj), which gets a slot.
+static int cl_shooter (mobj_t* mo) {
+    mo = P_SubstNullMobj(mo);
+    int s = th_find(mo);
+    return (s >= 0) ? s : th_add(mo);
+}
+
+fixed_t P_AimLineAttack (mobj_t* t1, angle_t angle, fixed_t distance) {
+    return doom_fn(CL_AIM, 3, cl_shooter(t1), angle, distance);
+}
+
+void P_LineAttack (mobj_t* t1, angle_t angle, fixed_t distance, fixed_t slope, int damage) {
+    doom_fn(CL_SHOOT, 5, cl_slot(t1), angle, distance, slope, damage);
+}
+
+void P_UseLines (player_t* player) {
+    doom_fn(CL_USE, 1, cl_slot(player->mo));
+}
+
+void P_RadiusAttack (mobj_t* spot, mobj_t* source, int damage) {
+    doom_fn(CL_BOMB, 3, cl_slot(spot), source ? cl_slot(source) : -1, damage);
+}
+
+boolean P_ChangeSector (sector_t* sector, boolean crunch) {
+    return doom_fn(CL_CHANGE, 2, (int) (sector - sectors), crunch);
+}
+
+// The mobj of a slot, or NULL for -1.
+#define MOZ(s) ((s) < 0 ? NULL : MO(s))
 
 // The start of a check at (x, y): the floor of the sector there in
 // tmfloorz, and its ceiling.
@@ -193,6 +234,10 @@ func touches (s) {
         (abs(`:number.integer MO($s:int)->y` - tm_y) < dist)
 }
 
+;; the sector changes (below), over which spechit writes
+var crush_change = 0
+var no_fit       = false
+
 ;; TELEPORT
 
 ;; PIT_StompThing: the thing that teleports kills what it touches; a
@@ -242,8 +287,8 @@ func spechit_overrun (l) {
         n == 10 => { set tm_bottom = addr }
         n == 11 => { set tm_left = addr }
         n == 12 => { set tm_right = addr }
-        n == 13 => `crushchange = $addr:int;`
-        n == 14 => `nofit = $addr:int;`
+        n == 13 => { set crush_change = addr }
+        n == 14 => { set no_fit = addr }
         else => `fprintf(stderr, "SpechitOverrun: Warning: unable to emulatean overrun where numspechit=%i\n", $n:int);`
     }
 }
@@ -541,6 +586,311 @@ func slide_move (s) {
     }
 }
 
+;; ATTACKS: the aim of a shot, the shot, the use of a line, the blast
+
+var shoot_mo     = 0                    ;; the shooter (its slot)
+var shoot_z      = 0                    ;; the height of the shot
+var la_damage    = 0
+var aim_slope    = 0
+var top_slope    = 0
+var bottom_slope = 0
+val MF_NOBLOOD   = `:number.integer MF_NOBLOOD`
+
+;; attackrange, in C (p_mobj.c reads it)
+func attack_range () { `:number.integer attackrange` }
+
+;; The start of a shot of `s` at `angle` and `distance`: its end.
+func shot_start (s, angle, distance) {
+    val a = fx.ushr(angle, ANGLETOFINESHIFT)
+    set shoot_mo = s
+    set shoot_z = `:number.integer MO($s:int)->z + (MO($s:int)->height>>1) + 8*FRACUNIT`
+    `attackrange = $distance:int;`
+    val d = bit.shr(distance, FRACBITS)
+    [ `:number.integer MO($s:int)->x` + (d * `:number.integer finecosine[$a:int]`),
+      `:number.integer MO($s:int)->y` + (d * `:number.integer finesine[$a:int]`) ]
+}
+
+;; The slopes from the shooter to the top and the bottom of the thing
+;; `t`, at the fraction `frac` of the shot.
+func thing_slopes (t, frac) {
+    val dist = fx.mul(attack_range(), frac)
+    [ fx.div(`:number.integer MO($t:int)->z + MO($t:int)->height` - shoot_z, dist),
+      fx.div(`:number.integer MO($t:int)->z` - shoot_z, dist) ]
+}
+
+;; PTR_AimTraverse: a line narrows the slopes of the aim, or stops it; the
+;; first shootable thing between them is the target, at the middle of
+;; what of it is between them.
+func aim_traverse (it) {
+    if it.line {
+        val l = it.line
+        ifs {
+            `:boolean !(lines[$l:int].flags & ML_TWOSIDED)` => false
+            else => {
+                map.line_opening(l)
+                if `:boolean openbottom >= opentop` {
+                    false
+                } else {
+                    val dist = fx.mul(attack_range(), it.frac)
+                    if `:boolean lines[$l:int].backsector == NULL || lines[$l:int].frontsector->floorheight != lines[$l:int].backsector->floorheight` {
+                        val slope = fx.div(`:number.integer openbottom` - shoot_z, dist)
+                        if slope > bottom_slope { set bottom_slope = slope }
+                    }
+                    if `:boolean lines[$l:int].backsector == NULL || lines[$l:int].frontsector->ceilingheight != lines[$l:int].backsector->ceilingheight` {
+                        val slope = fx.div(`:number.integer opentop` - shoot_z, dist)
+                        if slope < top_slope { set top_slope = slope }
+                    }
+                    top_slope > bottom_slope
+                }
+            }
+        }
+    } else {
+        val t = it.thing
+        ifs {
+            t == shoot_mo => true       ;; itself
+            !has(`:number.integer MO($t:int)->flags`, MF_SHOOTABLE) => true
+            else => {
+                val sl = thing_slopes(t, it.frac)
+                val top = sl@0
+                val bottom = sl@1
+                ifs {
+                    top < bottom_slope => true      ;; over it
+                    bottom > top_slope => true      ;; under it
+                    else => {
+                        val t2 = if top > top_slope => top_slope => top
+                        val b2 = if bottom < bottom_slope => bottom_slope => bottom
+                        set aim_slope = (t2 + b2) // 2
+                        `linetarget = MO($t:int);`
+                        false
+                    }
+                }
+            }
+        }
+    }
+}
+
+;; P_AimLineAttack: the slope to the target of `s` at `angle` up to
+;; `distance` (in linetarget), or 0.
+func aim_line_attack (s, angle, distance) {
+    val end = shot_start(s, angle, distance)
+    set top_slope = `:number.integer (SCREENHEIGHT/2)*FRACUNIT/(SCREENWIDTH/2)`
+    set bottom_slope = `:number.integer -(SCREENHEIGHT/2)*FRACUNIT/(SCREENWIDTH/2)`
+    `linetarget = NULL;`
+    map.path_traverse(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`,
+        end@0, end@1, `:number.integer PT_ADDLINES|PT_ADDTHINGS`, aim_traverse)
+    if `:boolean linetarget` => aim_slope => 0
+}
+
+;; The point of the shot at the fraction `frac`, a bit before.
+func shot_point (frac, before) {
+    val f = frac - fx.div(before, attack_range())
+    [ `:number.integer trace.x` + fx.mul(`:number.integer trace.dx`, f),
+      `:number.integer trace.y` + fx.mul(`:number.integer trace.dy`, f),
+      shoot_z + fx.mul(aim_slope, fx.mul(f, attack_range())) ]
+}
+
+;; PTR_ShootTraverse: a line that the shot hits gets a puff, unless it
+;; is the sky; a thing gets blood (or a puff) and the damage.
+func shoot_traverse (it) {
+    if it.line {
+        val l = it.line
+        if `:boolean lines[$l:int].special` {
+            `P_ShootSpecialLine(MO($shoot_mo:int), &lines[$l:int]);`
+        }
+        val hits = ifs {
+            `:boolean !(lines[$l:int].flags & ML_TWOSIDED)` => true
+            else => {
+                map.line_opening(l)
+                val dist = fx.mul(attack_range(), it.frac)
+                ;; e6y: a missed back side, NULL, hits by both heights
+                val noback = `:boolean lines[$l:int].backsector == NULL`
+                ifs {
+                    (noback || `:boolean lines[$l:int].frontsector->floorheight != lines[$l:int].backsector->floorheight`)
+                        && (fx.div(`:number.integer openbottom` - shoot_z, dist) > aim_slope) => true
+                    (noback || `:boolean lines[$l:int].frontsector->ceilingheight != lines[$l:int].backsector->ceilingheight`)
+                        && (fx.div(`:number.integer opentop` - shoot_z, dist) < aim_slope) => true
+                    else => false
+                }
+            }
+        }
+        if !hits {
+            true                        ;; the shot goes on
+        } else {
+            val p = shot_point(it.frac, 4 * FRACUNIT)
+            val x = p@0
+            val y = p@1
+            val z = p@2
+            ifs {
+                `:boolean lines[$l:int].frontsector->ceilingpic == skyflatnum` && `:boolean $z:int > lines[$l:int].frontsector->ceilingheight` => false
+                `:boolean lines[$l:int].frontsector->ceilingpic == skyflatnum && lines[$l:int].backsector && lines[$l:int].backsector->ceilingpic == skyflatnum` => false
+                else => {
+                    `P_SpawnPuff($x:int, $y:int, $z:int);`
+                    false
+                }
+            }
+        }
+    } else {
+        val t = it.thing
+        ifs {
+            t == shoot_mo => true       ;; itself
+            !has(`:number.integer MO($t:int)->flags`, MF_SHOOTABLE) => true
+            else => {
+                val sl = thing_slopes(t, it.frac)
+                ifs {
+                    sl@0 < aim_slope => true        ;; over it
+                    sl@1 > aim_slope => true        ;; under it
+                    else => {
+                        val p = shot_point(it.frac, 10 * FRACUNIT)
+                        val x = p@0
+                        val y = p@1
+                        val z = p@2
+                        val dmg = la_damage
+                        if has(`:number.integer MO($t:int)->flags`, MF_NOBLOOD) {
+                            `P_SpawnPuff($x:int, $y:int, $z:int);`
+                        } else {
+                            `P_SpawnBlood($x:int, $y:int, $z:int, $dmg:int);`
+                        }
+                        if dmg != 0 {
+                            `P_DamageMobj(MO($t:int), MO($shoot_mo:int), MO($shoot_mo:int), $dmg:int);`
+                        }
+                        false
+                    }
+                }
+            }
+        }
+    }
+}
+
+;; P_LineAttack: the shot of `s` at `angle`, `distance` and `slope`; with
+;; no damage, a test that leaves linetarget.
+func line_attack (s, angle, distance, slope, damage) {
+    val end = shot_start(s, angle, distance)
+    set la_damage = damage
+    set aim_slope = slope
+    map.path_traverse(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`,
+        end@0, end@1, `:number.integer PT_ADDLINES|PT_ADDTHINGS`, shoot_traverse)
+}
+
+;; P_UseLines: the first special line in front of the player, in range,
+;; is used; a wall before it says no.
+func use_lines (s) {
+    val a = fx.ushr(`:number.integer MO($s:int)->angle`, ANGLETOFINESHIFT)
+    val x1 = `:number.integer MO($s:int)->x`
+    val y1 = `:number.integer MO($s:int)->y`
+    val d = bit.shr(`:number.integer USERANGE`, FRACBITS)
+    val x2 = x1 + (d * `:number.integer finecosine[$a:int]`)
+    val y2 = y1 + (d * `:number.integer finesine[$a:int]`)
+    map.path_traverse(x1, y1, x2, y2, `:number.integer PT_ADDLINES`, \(it) {
+        val l = it.line
+        if `:boolean !lines[$l:int].special` {
+            map.line_opening(l)
+            if `:boolean openrange <= 0` {
+                `S_StartSound(MO($s:int), sfx_noway);`
+                false                   ;; a wall
+            } else {
+                true
+            }
+        } else {
+            val side = map.point_on_line_side(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`, l)
+            `P_UseSpecialLine(MO($s:int), &lines[$l:int], $side:int);`
+            false                       ;; one at a time
+        }
+    })
+}
+
+;; P_RadiusAttack: the blast at the thing `spot`, caused by `source` (a
+;; slot, or -1), hurts the shootable things that see it, less with the
+;; distance; not the cyborg nor the spider.
+func radius_attack (spot, source, damage) {
+    ;; as C, in 32 bits: MAXRADIUS wraps away
+    val dist = `:number.integer (int32_t) ((uint32_t) ($damage:int + MAXRADIUS) << FRACBITS)`
+    val sx = `:number.integer MO($spot:int)->x`
+    val sy = `:number.integer MO($spot:int)->y`
+    val ox = `:number.integer bmaporgx`
+    val oy = `:number.integer bmaporgy`
+    val yh = bit.shr(sy + dist - oy, MAPBLOCKSHIFT)
+    val yl = bit.shr(sy - dist - oy, MAPBLOCKSHIFT)
+    val xh = bit.shr(sx + dist - ox, MAPBLOCKSHIFT)
+    val xl = bit.shr(sx - dist - ox, MAPBLOCKSHIFT)
+    val hit = \(t) {
+        ifs {
+            !has(`:number.integer MO($t:int)->flags`, MF_SHOOTABLE) => {}
+            `:boolean MO($t:int)->type == MT_CYBORG || MO($t:int)->type == MT_SPIDER` => {}
+            else => {
+                val dx = abs(`:number.integer MO($t:int)->x` - sx)
+                val dy = abs(`:number.integer MO($t:int)->y` - sy)
+                var d = bit.shr((if dx > dy => dx => dy) - `:number.integer MO($t:int)->radius`, FRACBITS)
+                if d < 0 { set d = 0 }
+                if (d < damage) && `:boolean P_CheckSight(MO($t:int), MO($spot:int))` {
+                    val dmg = damage - d
+                    `P_DamageMobj(MO($t:int), MO($spot:int), MOZ($source:int), $dmg:int);`
+                }
+            }
+        }
+        true
+    }
+    ;; by rows
+    var y = yl
+    loop {
+        until y > yh
+        var x = xl
+        loop {
+            until x > xh
+            map.block_things(x, y, hit)
+            set x = x + 1
+        }
+        set y = y + 1
+    }
+}
+
+;; PIT_ChangeSector: a thing that no longer fits is crushed: a corpse to
+;; gibs, a dropped item away, a shootable thing hurt (if the sector
+;; crushes) and no fit.
+func change_thing (t) {
+    ifs {
+        height_clip(t) => {}
+        `:boolean MO($t:int)->health <= 0` => {
+            `P_SetMobjState(MO($t:int), S_GIBS);`
+            `if (gameversion > exe_doom_1_2) MO($t:int)->flags &= ~MF_SOLID;`
+            `MO($t:int)->height = 0; MO($t:int)->radius = 0;`
+        }
+        `:boolean MO($t:int)->flags & MF_DROPPED` => {
+            `P_RemoveMobj(MO($t:int));`
+        }
+        !has(`:number.integer MO($t:int)->flags`, MF_SHOOTABLE) => {}
+        else => {
+            set no_fit = true
+            if (crush_change != 0) && (crush_change != false) && `:boolean !(leveltime&3)` {
+                `P_DamageMobj(MO($t:int), NULL, NULL, 10);`
+                `{ mobj_t* b = P_SpawnMobj(MO($t:int)->x, MO($t:int)->y, MO($t:int)->z + MO($t:int)->height/2, MT_BLOOD);`
+                `  b->momx = P_SubRandom() << 12; b->momy = P_SubRandom() << 12; }`
+            }
+        }
+    }
+    true
+}
+
+;; P_ChangeSector: the things near the sector `sec` after its heights
+;; changed; true if one does not fit.
+func change_sector (sec, crunch) {
+    set no_fit = false
+    set crush_change = crunch
+    val xl = `:number.integer sectors[$sec:int].blockbox[BOXLEFT]`
+    val xh = `:number.integer sectors[$sec:int].blockbox[BOXRIGHT]`
+    val yl = `:number.integer sectors[$sec:int].blockbox[BOXBOTTOM]`
+    val yh = `:number.integer sectors[$sec:int].blockbox[BOXTOP]`
+    blocks(xl, xh, yl, yh, \(x, y) {
+        map.block_things(x, y, change_thing)
+        true
+    })
+    no_fit
+}
+
+`CL_AIM    = $aim_line_attack; a_inc(CL_AIM);`
+`CL_SHOOT  = $line_attack;     a_inc(CL_SHOOT);`
+`CL_USE    = $use_lines;       a_inc(CL_USE);`
+`CL_BOMB   = $radius_attack;   a_inc(CL_BOMB);`
+`CL_CHANGE = $change_sector;   a_inc(CL_CHANGE);`
 `CL_SLIDE = $slide_move;     a_inc(CL_SLIDE);`
 `CL_TELE  = $teleport_move;  a_inc(CL_TELE);`
 `CL_CHECK = $check_position; a_inc(CL_CHECK);`
@@ -553,4 +903,9 @@ func slide_move (s) {
     teleport_move  = teleport_move,
     height_clip    = height_clip,
     slide_move     = slide_move,
+    aim_line_attack = aim_line_attack,
+    line_attack    = line_attack,
+    use_lines      = use_lines,
+    radius_attack  = radius_attack,
+    change_sector  = change_sector,
 ]
