@@ -1,0 +1,445 @@
+;; THE LINES AND THE SECTORS
+;;
+;; What a line does when a thing crosses it (P_CrossSpecialLine) or a shot
+;; hits it (P_ShootSpecialLine): tables from the special of the line to
+;; its action, and whether the line keeps its special. What a sector does
+;; to a player on its floor (P_PlayerInSpecialSector): the sectors that
+;; hurt, the secrets, the end of E1M8. What a level starts with
+;; (P_SpawnSpecials): the lights, the two doors, the secrets, the walls
+;; that scroll. And the donut (EV_DoDonut).
+;;
+;; p_spec.c is included, with those functions renamed (and
+;; P_UpdateSpecials, which is switches.atm's): what stays of it is the
+;; geometry of the map (P_Find*, getSide, getSector, twoSided,
+;; getNextSector) and the animations (P_InitPicAnims, spec_animate).
+
+import vector
+import "../thinkers.atm"
+
+```:prelude.c
+#define P_UpdateSpecials        P_UpdateSpecials_C
+#define P_CrossSpecialLine      P_CrossSpecialLine_C
+#define P_ShootSpecialLine      P_ShootSpecialLine_C
+#define P_PlayerInSpecialSector P_PlayerInSpecialSector_C
+#define P_SpawnSpecials         P_SpawnSpecials_C
+#define EV_DoDonut              EV_DoDonut_C
+#include "p_spec.c"
+#undef P_UpdateSpecials
+#undef P_CrossSpecialLine
+#undef P_ShootSpecialLine
+#undef P_PlayerInSpecialSector
+#undef P_SpawnSpecials
+#undef EV_DoDonut
+
+// The textures and flats that animate, at this tic (switches.atm).
+void spec_animate (void) {
+    for (anim_t* a = anims; a < lastanim; a++) {
+        for (int i = a->basepic; i < a->basepic + a->numpics; i++) {
+            int pic = a->basepic + ((leveltime / a->speed + i) % a->numpics);
+            if (a->istexture) texturetranslation[i] = pic;
+            else              flattranslation[i] = pic;
+        }
+    }
+}
+
+// The thing that crosses or shoots a line, during the call: a pointer,
+// which a number of the program cannot hold.
+static mobj_t* ln_thing;
+
+void P_CrossSpecialLine (int linenum, int side, mobj_t* thing) {
+    mobj_t* old = ln_thing;
+    ln_thing = thing;
+    AVal e = doom_evt("line.ev.cross");
+    doom_evt_int(e, "line", linenum);
+    doom_evt_int(e, "side", side);
+    doom_evt_int(e, "player", thing->player != NULL);
+    doom_evt_int(e, "kind", thing->type);
+    doom_emit_v(e);
+    ln_thing = old;
+}
+
+void P_ShootSpecialLine (mobj_t* thing, line_t* line) {
+    mobj_t* old = ln_thing;
+    ln_thing = thing;
+    AVal e = doom_evt("line.ev.shoot");
+    doom_evt_int(e, "line", line - lines);
+    doom_evt_int(e, "player", thing->player != NULL);
+    doom_emit_v(e);
+    ln_thing = old;
+}
+
+void P_PlayerInSpecialSector (player_t* player) {
+    AVal e = doom_evt("line.ev.sector");
+    doom_evt_int(e, "player", player - players);
+    doom_emit_v(e);
+}
+
+void P_SpawnSpecials (void) {
+    doom_emit("line.ev.spawn");
+}
+
+int EV_DoDonut (line_t* line) {
+    AVal e = doom_evt("line.ev.donut");
+    doom_evt_int(e, "line", line_index(line));
+    doom_evt_int(e, "tag", line->tag);
+    return doom_call(e);
+}
+
+// A floor of the donut: a struct of C with its thinker, which floors.atm
+// takes at its first tic.
+static void ln_donut_floor (int s, int type, int dir, int tex, int dest) {
+    floormove_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0);
+    P_AddThinker(&f->thinker);
+    sectors[s].specialdata = f;
+    f->thinker.function.acp1 = (actionf_p1) T_MoveFloor;
+    f->type = type;
+    f->crush = false;
+    f->direction = dir;
+    f->sector = &sectors[s];
+    f->speed = FLOORSPEED / 2;
+    if (type == donutRaise) {
+        f->texture = tex;
+        f->newspecial = 0;
+    }
+    f->floordestheight = dest;
+}
+
+// The third sector of a donut, and what C reads past its end when the
+// line has no back sector (DonutOverrun, with -donut).
+static int ln_donut_height, ln_donut_pic;
+static void ln_donut_s3 (int s3, int l, int s1) {
+    if (s3 < 0) {
+        fixed_t h; short p;
+        DonutOverrun(&h, &p, (l < 0) ? NULL : &lines[l], &sectors[s1]);
+        ln_donut_height = h;
+        ln_donut_pic = p;
+    } else {
+        ln_donut_height = sectors[s3].floorheight;
+        ln_donut_pic = sectors[s3].floorpic;
+    }
+}
+
+static int ln_back (int s, int i) {
+    sector_t* b = sectors[s].lines[i]->backsector;
+    return (b == NULL) ? -1 : (b - sectors);
+}
+
+static int ln_next (int s) {
+    sector_t* o = getNextSector(sectors[s].lines[0], &sectors[s]);
+    return (o == NULL) ? -1 : (o - sectors);
+}
+```
+
+func special (l)    { `:number.integer lines[$l:int].special` }
+func unspecial (l)  { `lines[$l:int].special = 0;` }
+
+;; What a line does when it is crossed: special -> [once, action]. A line
+;; of `once` loses its special after its action.
+func door (l, k)  { `EV_DoDoor(&lines[$l:int], $k:int);` }
+func flr (l, k)   { `EV_DoFloor(&lines[$l:int], $k:int);` }
+func ceil (l, k)  { `EV_DoCeiling(&lines[$l:int], $k:int);` }
+func plat (l, k)  { `EV_DoPlat(&lines[$l:int], $k:int, 0);` }
+func light (l, b) { `EV_LightTurnOn(&lines[$l:int], $b:int);` }
+func tele (l, side) { `EV_Teleport(&lines[$l:int], $side:int, ln_thing);` }
+
+val D = [normal=`:number.integer vld_normal`, close30=`:number.integer vld_close30ThenOpen`,
+          close=`:number.integer vld_close`, open=`:number.integer vld_open`,
+          blazeRaise=`:number.integer vld_blazeRaise`, blazeOpen=`:number.integer vld_blazeOpen`,
+          blazeClose=`:number.integer vld_blazeClose`]
+val F = [lower=`:number.integer lowerFloor`, lowest=`:number.integer lowerFloorToLowest`,
+          turbo=`:number.integer turboLower`, raise=`:number.integer raiseFloor`,
+          nearest=`:number.integer raiseFloorToNearest`, texture=`:number.integer raiseToTexture`,
+          change=`:number.integer lowerAndChange`, r24=`:number.integer raiseFloor24`,
+          r24change=`:number.integer raiseFloor24AndChange`, crush=`:number.integer raiseFloorCrush`,
+          rturbo=`:number.integer raiseFloorTurbo`]
+val C = [lower=`:number.integer lowerToFloor`, highest=`:number.integer raiseToHighest`,
+          crush=`:number.integer lowerAndCrush`, crushRaise=`:number.integer crushAndRaise`,
+          fast=`:number.integer fastCrushAndRaise`, silent=`:number.integer silentCrushAndRaise`]
+val P = [perpetual=`:number.integer perpetualRaise`, dwus=`:number.integer downWaitUpStay`,
+          nearest=`:number.integer raiseToNearestAndChange`, blaze=`:number.integer blazeDWUS`]
+
+val CROSS = [
+    @2   = [true,  \(l, sd) { door(l, D.open) }],
+    @3   = [true,  \(l, sd) { door(l, D.close) }],
+    @4   = [true,  \(l, sd) { door(l, D.normal) }],
+    @5   = [true,  \(l, sd) { flr(l, F.raise) }],
+    @6   = [true,  \(l, sd) { ceil(l, C.fast) }],
+    @8   = [true,  \(l, sd) { `EV_BuildStairs(&lines[$l:int], build8);` }],
+    @10  = [true,  \(l, sd) { `EV_DoPlat(&lines[$l:int], downWaitUpStay, 0);` }],
+    @12  = [true,  \(l, sd) { light(l, 0) }],
+    @13  = [true,  \(l, sd) { light(l, 255) }],
+    @16  = [true,  \(l, sd) { door(l, D.close30) }],
+    @17  = [true,  \(l, sd) { `EV_StartLightStrobing(&lines[$l:int]);` }],
+    @19  = [true,  \(l, sd) { flr(l, F.lower) }],
+    @22  = [true,  \(l, sd) { plat(l, P.nearest) }],
+    @25  = [true,  \(l, sd) { ceil(l, C.crushRaise) }],
+    @30  = [true,  \(l, sd) { flr(l, F.texture) }],
+    @35  = [true,  \(l, sd) { light(l, 35) }],
+    @36  = [true,  \(l, sd) { flr(l, F.turbo) }],
+    @37  = [true,  \(l, sd) { flr(l, F.change) }],
+    @38  = [true,  \(l, sd) { flr(l, F.lowest) }],
+    @39  = [true,  \(l, sd) { tele(l, sd) }],
+    @40  = [true,  \(l, sd) {
+        ceil(l, C.highest)
+        flr(l, F.lowest)
+    }],
+    @44  = [true,  \(l, sd) { ceil(l, C.crush) }],
+    @52  = [false, \(l, sd) { `G_ExitLevel();` }],
+    @53  = [true,  \(l, sd) { plat(l, P.perpetual) }],
+    @54  = [true,  \(l, sd) { `EV_StopPlat(&lines[$l:int]);` }],
+    @56  = [true,  \(l, sd) { flr(l, F.crush) }],
+    @57  = [true,  \(l, sd) { `EV_CeilingCrushStop(&lines[$l:int]);` }],
+    @58  = [true,  \(l, sd) { flr(l, F.r24) }],
+    @59  = [true,  \(l, sd) { flr(l, F.r24change) }],
+    @104 = [true,  \(l, sd) { `EV_TurnTagLightsOff(&lines[$l:int]);` }],
+    @108 = [true,  \(l, sd) { door(l, D.blazeRaise) }],
+    @109 = [true,  \(l, sd) { door(l, D.blazeOpen) }],
+    @100 = [true,  \(l, sd) { `EV_BuildStairs(&lines[$l:int], turbo16);` }],
+    @110 = [true,  \(l, sd) { door(l, D.blazeClose) }],
+    @119 = [true,  \(l, sd) { flr(l, F.nearest) }],
+    @121 = [true,  \(l, sd) { plat(l, P.blaze) }],
+    @124 = [false, \(l, sd) { `G_SecretExitLevel();` }],
+    @130 = [true,  \(l, sd) { flr(l, F.rturbo) }],
+    @141 = [true,  \(l, sd) { ceil(l, C.silent) }],
+    @72  = [false, \(l, sd) { ceil(l, C.crush) }],
+    @73  = [false, \(l, sd) { ceil(l, C.crushRaise) }],
+    @74  = [false, \(l, sd) { `EV_CeilingCrushStop(&lines[$l:int]);` }],
+    @75  = [false, \(l, sd) { door(l, D.close) }],
+    @76  = [false, \(l, sd) { door(l, D.close30) }],
+    @77  = [false, \(l, sd) { ceil(l, C.fast) }],
+    @79  = [false, \(l, sd) { light(l, 35) }],
+    @80  = [false, \(l, sd) { light(l, 0) }],
+    @81  = [false, \(l, sd) { light(l, 255) }],
+    @82  = [false, \(l, sd) { flr(l, F.lowest) }],
+    @83  = [false, \(l, sd) { flr(l, F.lower) }],
+    @84  = [false, \(l, sd) { flr(l, F.change) }],
+    @86  = [false, \(l, sd) { door(l, D.open) }],
+    @87  = [false, \(l, sd) { plat(l, P.perpetual) }],
+    @88  = [false, \(l, sd) { plat(l, P.dwus) }],
+    @89  = [false, \(l, sd) { `EV_StopPlat(&lines[$l:int]);` }],
+    @90  = [false, \(l, sd) { door(l, D.normal) }],
+    @91  = [false, \(l, sd) { flr(l, F.raise) }],
+    @92  = [false, \(l, sd) { flr(l, F.r24) }],
+    @93  = [false, \(l, sd) { flr(l, F.r24change) }],
+    @94  = [false, \(l, sd) { flr(l, F.crush) }],
+    @95  = [false, \(l, sd) { plat(l, P.nearest) }],
+    @96  = [false, \(l, sd) { flr(l, F.texture) }],
+    @97  = [false, \(l, sd) { tele(l, sd) }],
+    @98  = [false, \(l, sd) { flr(l, F.turbo) }],
+    @105 = [false, \(l, sd) { door(l, D.blazeRaise) }],
+    @106 = [false, \(l, sd) { door(l, D.blazeOpen) }],
+    @107 = [false, \(l, sd) { door(l, D.blazeClose) }],
+    @120 = [false, \(l, sd) { plat(l, P.blaze) }],
+    @128 = [false, \(l, sd) { flr(l, F.nearest) }],
+    @129 = [false, \(l, sd) { flr(l, F.rturbo) }],
+]
+
+;; The specials that a monster may cross; the projectiles that cross
+;; none.
+val MONSTER = &[@39=true, @97=true, @125=true, @126=true, @4=true, @10=true, @88=true]
+val SHOTS = &[`:number.integer MT_ROCKET`, `:number.integer MT_PLASMA`, `:number.integer MT_BFG`,
+              `:number.integer MT_TROOPSHOT`, `:number.integer MT_HEADSHOT`, `:number.integer MT_BRUISERSHOT`]
+
+func cross (l, sd, player, kind) {
+    val sp = special(l)
+    val old = `:boolean gameversion <= exe_doom_1_2`
+    if old && (sp > 98) && (sp != 104) {
+        return(nil)
+    }
+    if !old && !player {
+        loop i in #SHOTS {
+            if SHOTS@i == kind {
+                return(nil)
+            }
+        }
+    }
+    if !player && !MONSTER@sp {
+        return(nil)
+    }
+    ifs {
+        sp == 125 => {
+            if !player {
+                tele(l, sd)
+                unspecial(l)
+            }
+        }
+        sp == 126 => {
+            if !player {
+                tele(l, sd)
+            }
+        }
+        else => {
+            val c = CROSS@sp
+            if c != nil {
+                c@1(l, sd)
+                if c@0 {
+                    unspecial(l)
+                }
+            }
+        }
+    }
+}
+
+;; What a line does when a shot hits it.
+func shoot (l, player) {
+    val sp = special(l)
+    if !player && (sp != 46) {
+        return(nil)
+    }
+    ifs {
+        sp == 24 => {
+            flr(l, F.raise)
+            `P_ChangeSwitchTexture(&lines[$l:int], 0);`
+        }
+        sp == 46 => {
+            door(l, D.open)
+            `P_ChangeSwitchTexture(&lines[$l:int], 1);`
+        }
+        sp == 47 => {
+            plat(l, P.nearest)
+            `P_ChangeSwitchTexture(&lines[$l:int], 0);`
+        }
+        else => nil
+    }
+}
+
+;; What the sector under a player does to it, when it stands on its
+;; floor: the slime and the lava hurt every 32 tics (the suit protects,
+;; but not always from the worst), a secret counts once, and the end of
+;; E1M8 takes the god mode away and ends the level.
+func damage (p, n) {
+    `P_DamageMobj(players[$p:int].mo, NULL, NULL, $n:int);`
+}
+func sector (p) {
+    val s = `:number.integer players[$p:int].mo->subsector->sector - sectors`
+    if `:boolean players[$p:int].mo->z != sectors[$s:int].floorheight` {
+        return(nil)
+    }
+    val sp = `:number.integer sectors[$s:int].special`
+    val suit = `:boolean players[$p:int].powers[pw_ironfeet]`
+    val every = `:boolean !(leveltime & 0x1f)`
+    ifs {
+        sp == 5 => {
+            if !suit && every { damage(p, 10) }
+        }
+        sp == 7 => {
+            if !suit && every { damage(p, 5) }
+        }
+        (sp == 16) || (sp == 4) => {
+            if (!suit || (`:number.integer P_Random()` < 5)) && every {
+                damage(p, 20)
+            }
+        }
+        sp == 9 => {
+            `players[$p:int].secretcount++;`
+            `sectors[$s:int].special = 0;`
+        }
+        sp == 11 => {
+            `players[$p:int].cheats &= ~CF_GODMODE;`
+            if every { damage(p, 20) }
+            if `:boolean players[$p:int].health <= 10` {
+                `G_ExitLevel();`
+            }
+        }
+        else => `I_Error("P_PlayerInSpecialSector: unknown special %i", sectors[$s:int].special);`
+    }
+}
+
+;; What a level starts with.
+func spawn_specials () {
+    if `:boolean timelimit > 0 && deathmatch` {
+        `levelTimer = true; levelTimeCount = timelimit * 60 * TICRATE;`
+    } else {
+        `levelTimer = false;`
+    }
+    loop i in `:number.integer numsectors` {
+        val sp = `:number.integer sectors[$i:int].special`
+        ifs {
+            sp == 1  => `P_SpawnLightFlash(&sectors[$i:int]);`
+            sp == 2  => `P_SpawnStrobeFlash(&sectors[$i:int], FASTDARK, 0);`
+            sp == 3  => `P_SpawnStrobeFlash(&sectors[$i:int], SLOWDARK, 0);`
+            sp == 4  => {
+                `P_SpawnStrobeFlash(&sectors[$i:int], FASTDARK, 0);`
+                `sectors[$i:int].special = 4;`
+            }
+            sp == 8  => `P_SpawnGlowingLight(&sectors[$i:int]);`
+            sp == 9  => `totalsecret++;`
+            sp == 10 => `P_SpawnDoorCloseIn30(&sectors[$i:int]);`
+            sp == 12 => `P_SpawnStrobeFlash(&sectors[$i:int], SLOWDARK, 1);`
+            sp == 13 => `P_SpawnStrobeFlash(&sectors[$i:int], FASTDARK, 1);`
+            sp == 14 => `P_SpawnDoorRaiseIn5Mins(&sectors[$i:int], $i:int);`
+            sp == 17 => {
+                if `:boolean gameversion > exe_doom_1_2` {
+                    `P_SpawnFireFlicker(&sectors[$i:int]);`
+                }
+            }
+            else => nil
+        }
+    }
+    ;; the walls that scroll
+    val max = if `:boolean gameversion <= exe_doom_1_2` => `:number.integer MAXLINEANIMS1_2` => `:number.integer MAXLINEANIMS`
+    `numlinespecials = 0;`
+    loop i in `:number.integer numlines` {
+        if special(i) == 48 {
+            if `:number.integer numlinespecials` >= max {
+                `I_Error("P_SpawnSpecials: Too many scrolling wall linedefs (%d)! (Vanilla limit is %d)", NumScrollers(), $max:int);`
+            }
+            `linespeciallist[numlinespecials++] = &lines[$i:int];`
+        }
+    }
+    `for (int i = 0; i < MAXCEILINGS; i++) activeceilings[i] = NULL;`
+    `for (int i = 0; i < MAXPLATS; i++) activeplats[i] = NULL;`
+    `for (int i = 0; i < MAXBUTTONS; i++) memset(&buttonlist[i], 0, sizeof(button_t));`
+}
+
+;; EV_DoDonut: in each free sector of the tag (the hole), the sector
+;; around it (the donut) rises to the floor of the sector around that,
+;; and the hole goes down to it.
+func donut (t, l) {
+    var r = 0
+    var s1 = `:number.integer tag_sector($t:int, -1)`
+    loop {
+        until s1 < 0
+        if `:boolean sectors[$s1:int].specialdata == NULL` {
+            set r = 1
+            val s2 = `:number.integer ln_next($s1:int)`
+            if s2 < 0 {
+                `fprintf(stderr, "EV_DoDonut: linedef had no second sidedef! Unexpected behavior may occur in Vanilla Doom. \n");`
+                break
+            }
+            loop i in `:number.integer sectors[$s2:int].linecount` {
+                val s3 = `:number.integer ln_back($s2:int, $i:int)`
+                if s3 != s1 {
+                    if s3 < 0 {
+                        `fprintf(stderr, "EV_DoDonut: WARNING: emulating buffer overrun due to NULL back sector. Unexpected behavior may occur in Vanilla Doom.\n");`
+                    }
+                    `ln_donut_s3($s3:int, $l:int, $s1:int);`
+                    `ln_donut_floor($s2:int, donutRaise, 1, ln_donut_pic, ln_donut_height);`
+                    `ln_donut_floor($s1:int, lowerFloor, -1, 0, ln_donut_height);`
+                    break
+                }
+            }
+        }
+        set s1 = `:number.integer tag_sector($t:int, $s1:int)`
+    }
+    r
+}
+
+spawn {
+    loop {
+        val e = await :line.ev
+        match if type(e) == :tag => e => tag(e) {      ;; a tag alone, or a table
+            :line.ev.cross  => cross(e.line, e.side, e.player != 0, e.kind)
+            :line.ev.shoot  => shoot(e.line, e.player != 0)
+            :line.ev.sector => sector(e.player)
+            :line.ev.spawn  => spawn_specials()
+            :line.ev.donut  => {
+                if donut(e.tag, e.line) != 0 {
+                    `doom_ret = 1;`
+                }
+            }
+        }
+    }
+}
+
+[]

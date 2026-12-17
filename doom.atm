@@ -25,7 +25,7 @@
 ;;      flow.atm    the flow: the title, the demos, the levels
 ;;      game/       the logic of the game, rewritten: game/thinkers.atm
 ;;                  (the thinkers of C and the tasks), game/specials/
-;;                  (the lights, the doors, the lifts, the ceilings, the floors, the switches)
+;;                  (the lights, the doors, the lifts, the ceilings, the floors, the switches, the lines and the sectors)
 ;;
 ;; The program is game.atm, which imports this module and then runs the
 ;; loop of frames (frames.atm). The variant of the study (var.atm)
@@ -136,5 +136,6 @@ import "game/specials/plats.atm"
 import "game/specials/ceilings.atm"
 import "game/specials/floors.atm"
 import "game/specials/switches.atm"
+import "game/specials/lines.atm"
 
 []

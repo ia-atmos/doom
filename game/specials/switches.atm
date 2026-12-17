@@ -17,8 +17,9 @@
 ;; array as a thing (whether the sound is heard, and so M_Random, depends
 ;; on it).
 ;;
-;; p_switch.c and p_spec.c are included, with the functions that this
-;; module takes renamed; what stays of them is C until step I1.8.
+;; p_switch.c is included, with the functions that this module takes
+;; renamed; P_InitSwitchList and its table stay. P_UpdateSpecials of
+;; p_spec.c is this module's (lines.atm includes p_spec.c).
 
 import iter, vector
 import "../thinkers.atm"
@@ -31,9 +32,10 @@ import "../thinkers.atm"
 #undef P_ChangeSwitchTexture
 #undef P_StartButton
 #undef P_UseSpecialLine
-#define P_UpdateSpecials      P_UpdateSpecials_C
-#include "p_spec.c"
-#undef P_UpdateSpecials
+// of p_spec.c, included by lines.atm
+extern short numlinespecials;
+extern line_t* linespeciallist[];
+void spec_animate (void);
 
 // The thing that uses a line, during P_UseSpecialLine: a pointer, which
 // a number of the program cannot hold (integers of 32 bits).
@@ -91,16 +93,6 @@ static int* sw_texture (int l, int where) {
            (where == 1) ? &s->midtexture : &s->bottomtexture;
 }
 
-// The textures and flats that animate, at this tic.
-static void sw_animate (void) {
-    for (anim_t* a = anims; a < lastanim; a++) {
-        for (int i = a->basepic; i < a->basepic + a->numpics; i++) {
-            int pic = a->basepic + ((leveltime / a->speed + i) % a->numpics);
-            if (a->istexture) texturetranslation[i] = pic;
-            else              flattranslation[i] = pic;
-        }
-    }
-}
 ```
 
 val BUTTONTIME = `:number.integer BUTTONTIME`
@@ -274,7 +266,7 @@ func update () {
             `G_ExitLevel();`
         }
     }
-    `sw_animate();`
+    `spec_animate();`
     ;; the walls that scroll (special 48)
     loop i in `:number.integer numlinespecials` {
         if `:boolean linespeciallist[$i:int]->special == 48` {
