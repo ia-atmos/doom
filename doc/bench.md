@@ -206,3 +206,9 @@ of a directed `emit @t :tic` to each (300,000 emits), counts per emit:
 called in place of the emit, 190. The `||` builds its pattern of three
 nodes at each wake (about 1,400 of the 3,470). The rest of the cost of a thing is the
 directed emit from C, under that number, and its natives.
+
+One `emit @ts :tic` to the pool of things after the thinkers of C (in
+place of one directed emit per thing, in the order of the list) was
+tried, and differs from the first tic: the things and the specials
+(the lights flicker by `P_Random`) take their random numbers in another
+order. The things stay woken one by one, in the order of the list.
