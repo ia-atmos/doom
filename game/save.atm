@@ -1,0 +1,341 @@
+;; THE SAVE
+;;
+;; The state of a level as data, written by data.dump and read by
+;; data.load (plan 261216-doom-impl, slice 2):
+;;
+;;      :Save [game, time, random, level, sectors, sides, lines,
+;;             scrollers, blocks, thinkers, players, buttons]
+;;
+;; `thinkers` is the list of C in its order (the order of the tics, and
+;; so of P_Random): a thing (`:Mobj [...]`) or a special, as the record
+;; of its module with the place of its task (`state`, from data.path).
+;; A reference to a thing (a target, a tracer, an attacker, the sound
+;; target of a sector, the order of the things of a sector or of a block
+;; of the map) is its index in `thinkers`, or -1.
+;;
+;; The things, the players and the map are C still: their sections are
+;; made here by natives that read the structs field by field, and go as
+;; each part moves to Atmos. The specials give their records at
+;; `:save.collect` (their modules).
+
+import iter, data, io
+import "thinkers.atm"
+
+```:prelude.c
+#include "g_game.h"
+#include "m_random.h"
+#include "info.h"
+#include "p_local.h"
+#include "r_state.h"
+#include "z_zone.h"
+
+extern mobj_t* bodyque[];
+extern int bodyqueslot;
+extern int levelstarttic;
+extern int totalkills, totalitems, totalsecret;
+extern int prndindex;
+extern short numlinespecials;
+extern line_t* linespeciallist[];
+
+// Tables made in C: an owned value; a field or a place takes it.
+static AVal sv_new (const char* tag) {
+    AVal t = a_tab();
+    if (tag != NULL) a_settag(t, a_tagz(tag));
+    return t;
+}
+static void sv_int (AVal t, const char* k, long v) {
+    a_tab_set(A_TAB_OF(t), a_tagz(k), a_int(v));
+}
+static void sv_put (AVal t, const char* k, AVal v) {
+    a_tab_set(A_TAB_OF(t), a_tagz(k), v);
+    a_dec(v);
+}
+static void sv_at (AVal t, long i, AVal v) {
+    a_tab_set(A_TAB_OF(t), a_int(i), v);
+    a_dec(v);
+}
+static void sv_ati (AVal t, long i, long v) {
+    a_tab_set(A_TAB_OF(t), a_int(i), a_int(v));
+}
+static AVal sv_ints (const int* xs, int n) {
+    AVal t = sv_new(NULL);
+    for (int i = 0; i < n; i++) sv_ati(t, i, xs[i]);
+    return t;
+}
+
+// The index of each thinker in the list, for the references: the
+// thinkers in their order, and an index from a pointer to its place.
+static thinker_t** SV_TH = NULL;
+static int SV_N = 0;
+static int* SV_IX = NULL;
+static int SV_CAP = 0;
+
+static unsigned sv_hash (const void* p) {
+    return (unsigned) (((uintptr_t) p >> 4) * 2654435761u);
+}
+
+static void sv_index (void) {
+    SV_N = 0;
+    for (thinker_t* th = thinkercap.next; th != &thinkercap; th = th->next) {
+        if (th->function.acv == (actionf_v) (-1)) continue;     // removed
+        SV_N++;
+    }
+    SV_TH = realloc(SV_TH, (SV_N + 1) * sizeof(*SV_TH));
+    int i = 0;
+    for (thinker_t* th = thinkercap.next; th != &thinkercap; th = th->next) {
+        if (th->function.acv == (actionf_v) (-1)) continue;
+        SV_TH[i++] = th;
+    }
+    SV_CAP = 64;
+    while (SV_CAP < 2 * SV_N + 2) SV_CAP *= 2;
+    SV_IX = realloc(SV_IX, SV_CAP * sizeof(int));
+    for (i = 0; i < SV_CAP; i++) SV_IX[i] = -1;
+    for (i = 0; i < SV_N; i++) {
+        unsigned h = sv_hash(SV_TH[i]) & (SV_CAP - 1);
+        while (SV_IX[h] != -1) h = (h + 1) & (SV_CAP - 1);
+        SV_IX[h] = i;
+    }
+}
+
+static int sv_ref (const void* p) {
+    if (p == NULL || SV_CAP == 0) return -1;
+    unsigned h = sv_hash(p) & (SV_CAP - 1);
+    while (SV_IX[h] != -1) {
+        if (SV_TH[SV_IX[h]] == p) return SV_IX[h];
+        h = (h + 1) & (SV_CAP - 1);
+    }
+    return -1;
+}
+
+static AVal sv_mobj (mobj_t* mo) {
+    AVal t = sv_new("Mobj");
+    sv_int(t, "type", mo->type);
+    sv_int(t, "x", mo->x); sv_int(t, "y", mo->y); sv_int(t, "z", mo->z);
+    sv_int(t, "angle", (int) mo->angle);
+    sv_int(t, "sprite", mo->sprite); sv_int(t, "frame", mo->frame);
+    sv_int(t, "floorz", mo->floorz); sv_int(t, "ceilingz", mo->ceilingz);
+    sv_int(t, "radius", mo->radius); sv_int(t, "height", mo->height);
+    sv_int(t, "momx", mo->momx); sv_int(t, "momy", mo->momy); sv_int(t, "momz", mo->momz);
+    sv_int(t, "validcount", mo->validcount);
+    sv_int(t, "tics", mo->tics);
+    sv_int(t, "state", mo->state - states);
+    sv_int(t, "flags", mo->flags);
+    sv_int(t, "health", mo->health);
+    sv_int(t, "movedir", mo->movedir); sv_int(t, "movecount", mo->movecount);
+    sv_int(t, "target", sv_ref(mo->target));
+    sv_int(t, "reactiontime", mo->reactiontime);
+    sv_int(t, "threshold", mo->threshold);
+    sv_int(t, "player", mo->player ? (mo->player - players) : -1);
+    sv_int(t, "lastlook", mo->lastlook);
+    AVal sp = sv_new(NULL);
+    sv_int(sp, "x", mo->spawnpoint.x); sv_int(sp, "y", mo->spawnpoint.y);
+    sv_int(sp, "angle", mo->spawnpoint.angle); sv_int(sp, "type", mo->spawnpoint.type);
+    sv_int(sp, "options", mo->spawnpoint.options);
+    sv_put(t, "spawnpoint", sp);
+    sv_int(t, "tracer", sv_ref(mo->tracer));
+    return t;
+}
+
+static AVal sv_player (player_t* p) {
+    AVal t = sv_new("Player");
+    sv_int(t, "mo", sv_ref(p->mo));
+    sv_int(t, "playerstate", p->playerstate);
+    sv_int(t, "viewz", p->viewz); sv_int(t, "viewheight", p->viewheight);
+    sv_int(t, "deltaviewheight", p->deltaviewheight); sv_int(t, "bob", p->bob);
+    sv_int(t, "health", p->health);
+    sv_int(t, "armorpoints", p->armorpoints); sv_int(t, "armortype", p->armortype);
+    sv_put(t, "powers", sv_ints(p->powers, NUMPOWERS));
+    sv_put(t, "cards", sv_ints((int*) p->cards, NUMCARDS));
+    sv_int(t, "backpack", p->backpack);
+    sv_put(t, "frags", sv_ints(p->frags, MAXPLAYERS));
+    sv_int(t, "readyweapon", p->readyweapon); sv_int(t, "pendingweapon", p->pendingweapon);
+    sv_put(t, "weaponowned", sv_ints(p->weaponowned, NUMWEAPONS));
+    sv_put(t, "ammo", sv_ints(p->ammo, NUMAMMO));
+    sv_put(t, "maxammo", sv_ints(p->maxammo, NUMAMMO));
+    sv_int(t, "attackdown", p->attackdown); sv_int(t, "usedown", p->usedown);
+    sv_int(t, "cheats", p->cheats); sv_int(t, "refire", p->refire);
+    sv_int(t, "killcount", p->killcount); sv_int(t, "itemcount", p->itemcount);
+    sv_int(t, "secretcount", p->secretcount);
+    sv_int(t, "damagecount", p->damagecount); sv_int(t, "bonuscount", p->bonuscount);
+    sv_int(t, "attacker", sv_ref(p->attacker));
+    sv_int(t, "extralight", p->extralight);
+    sv_int(t, "fixedcolormap", p->fixedcolormap); sv_int(t, "colormap", p->colormap);
+    AVal ps = sv_new(NULL);
+    for (int i = 0; i < NUMPSPRITES; i++) {
+        AVal q = sv_new(NULL);
+        sv_int(q, "state", p->psprites[i].state ? (p->psprites[i].state - states) : -1);
+        sv_int(q, "tics", p->psprites[i].tics);
+        sv_int(q, "sx", p->psprites[i].sx); sv_int(q, "sy", p->psprites[i].sy);
+        sv_at(ps, i, q);
+    }
+    sv_put(t, "psprites", ps);
+    sv_int(t, "didsecret", p->didsecret);
+    return t;
+}
+
+// The sections of C, and the thinkers with a slot of a special in its
+// place (:Special [slot]), which the program fills.
+static AVal sv_world (void) {
+    sv_index();
+    AVal s = sv_new("Save");
+
+    AVal g = sv_new(NULL);
+    sv_int(g, "skill", gameskill); sv_int(g, "episode", gameepisode); sv_int(g, "map", gamemap);
+    sv_put(s, "game", g);
+    AVal tm = sv_new(NULL);
+    sv_int(tm, "leveltime", leveltime); sv_int(tm, "levelstarttic", levelstarttic);
+    sv_put(s, "time", tm);
+    AVal rn = sv_new(NULL);
+    sv_int(rn, "rnd", rndindex); sv_int(rn, "prnd", prndindex);
+    sv_put(s, "random", rn);
+
+    AVal lv = sv_new(NULL);
+    sv_int(lv, "totalkills", totalkills); sv_int(lv, "totalitems", totalitems);
+    sv_int(lv, "totalsecret", totalsecret);
+    sv_int(lv, "timer", levelTimer); sv_int(lv, "timecount", levelTimeCount);
+    sv_int(lv, "bodyqueslot", bodyqueslot);
+    AVal bq = sv_new(NULL);
+    for (int i = 0; i < 32; i++) sv_ati(bq, i, sv_ref(bodyque[i]));
+    sv_put(lv, "bodyque", bq);
+    sv_int(lv, "iquehead", iquehead); sv_int(lv, "iquetail", iquetail);
+    AVal iq = sv_new(NULL);
+    for (int i = iquetail; i != iquehead; i = (i + 1) & (ITEMQUESIZE - 1)) {
+        AVal q = sv_new(NULL);
+        sv_int(q, "place", i);
+        sv_int(q, "x", itemrespawnque[i].x); sv_int(q, "y", itemrespawnque[i].y);
+        sv_int(q, "angle", itemrespawnque[i].angle); sv_int(q, "type", itemrespawnque[i].type);
+        sv_int(q, "options", itemrespawnque[i].options);
+        sv_int(q, "time", itemrespawntime[i]);
+        sv_at(iq, (i - iquetail) & (ITEMQUESIZE - 1), q);
+    }
+    sv_put(lv, "ique", iq);
+    sv_put(s, "level", lv);
+
+    AVal secs = sv_new(NULL);
+    for (int i = 0; i < numsectors; i++) {
+        sector_t* x = &sectors[i];
+        AVal t = sv_new(NULL);
+        sv_int(t, "floorheight", x->floorheight); sv_int(t, "ceilingheight", x->ceilingheight);
+        sv_int(t, "floorpic", x->floorpic); sv_int(t, "ceilingpic", x->ceilingpic);
+        sv_int(t, "lightlevel", x->lightlevel); sv_int(t, "special", x->special);
+        sv_int(t, "tag", x->tag); sv_int(t, "soundtraversed", x->soundtraversed);
+        sv_int(t, "soundtarget", sv_ref(x->soundtarget));
+        AVal things = sv_new(NULL);
+        int n = 0;
+        for (mobj_t* mo = x->thinglist; mo != NULL; mo = mo->snext) sv_ati(things, n++, sv_ref(mo));
+        sv_put(t, "things", things);
+        sv_at(secs, i, t);
+    }
+    sv_put(s, "sectors", secs);
+
+    AVal sds = sv_new(NULL);
+    for (int i = 0; i < numsides; i++) {
+        side_t* x = &sides[i];
+        AVal t = sv_new(NULL);
+        sv_int(t, "textureoffset", x->textureoffset); sv_int(t, "rowoffset", x->rowoffset);
+        sv_int(t, "toptexture", x->toptexture); sv_int(t, "midtexture", x->midtexture);
+        sv_int(t, "bottomtexture", x->bottomtexture);
+        sv_at(sds, i, t);
+    }
+    sv_put(s, "sides", sds);
+
+    AVal lns = sv_new(NULL);
+    for (int i = 0; i < numlines; i++) {
+        AVal t = sv_new(NULL);
+        sv_int(t, "special", lines[i].special); sv_int(t, "flags", lines[i].flags);
+        sv_int(t, "tag", lines[i].tag);
+        sv_at(lns, i, t);
+    }
+    sv_put(s, "lines", lns);
+
+    AVal scr = sv_new(NULL);
+    for (int i = 0; i < numlinespecials; i++) sv_ati(scr, i, linespeciallist[i] - lines);
+    sv_put(s, "scrollers", scr);
+
+    AVal blks = sv_new(NULL);
+    for (int c = 0; c < bmapwidth * bmapheight; c++) {
+        if (blocklinks[c] == NULL) continue;
+        AVal l = sv_new(NULL);
+        int n = 0;
+        for (mobj_t* mo = blocklinks[c]; mo != NULL; mo = mo->bnext) sv_ati(l, n++, sv_ref(mo));
+        sv_at(blks, c, l);
+    }
+    sv_put(s, "blocks", blks);
+
+    AVal ths = sv_new(NULL);
+    for (int i = 0; i < SV_N; i++) {
+        thinker_t* th = SV_TH[i];
+        if (th->function.acp1 == (actionf_p1) P_MobjThinker) {
+            sv_at(ths, i, sv_mobj((mobj_t*) th));
+        } else {
+            AVal t = sv_new("Special");
+            sv_int(t, "slot", th_find(th));
+            sv_int(t, "stopped", th->function.acv == (actionf_v) NULL);
+            sv_at(ths, i, t);
+        }
+    }
+    sv_put(s, "thinkers", ths);
+
+    AVal pls = sv_new(NULL);
+    for (int i = 0; i < MAXPLAYERS; i++) {
+        if (playeringame[i]) sv_at(pls, i, sv_player(&players[i]));
+    }
+    sv_put(s, "players", pls);
+
+    return s;
+}
+
+// The test platform writes the save at a frame (`<frame> dump <file>`):
+// a weak function there, this one in the program.
+void TST_Dump (const char* file) {
+    AVal e = doom_evt("save.write");
+    a_tab_set(A_TAB_OF(e), a_tagz("file"), a_bytesz(file));
+    doom_emit_v(e);
+}
+
+static AVal sv_buttons (void) {
+    AVal t = sv_new(NULL);
+    for (int i = 0; i < MAXBUTTONS; i++) {
+        if (!buttonlist[i].btimer) continue;
+        AVal b = sv_new(NULL);
+        sv_int(b, "line", buttonlist[i].line - lines);
+        sv_int(b, "where", buttonlist[i].where);
+        sv_int(b, "texture", buttonlist[i].btexture);
+        sv_int(b, "timer", buttonlist[i].btimer);
+        sv_at(t, i, b);
+    }
+    return t;
+}
+```
+
+;; The state of the level, as a table.
+func save () {
+    val s = `:atmos sv_world()`
+    ;; the specials: the records of their modules, at their slots
+    val specials = []
+    emit @:global :save.collect [out=specials]
+    loop i, t in iter.kv(s.thinkers) {
+        if tag(t) == :Special {
+            val r = specials@(t.slot)
+            if r == nil {
+                `I_Error("save: a thinker of C with no record");`
+            }
+            if t.stopped != 0 {
+                set r.stopped = true
+            }
+            set s.thinkers@i = r
+        }
+    }
+    set s.buttons = `:atmos sv_buttons()`
+    s
+}
+
+spawn {
+    loop {
+        val e = await :save.write
+        pin f = io.open(e.file, "w")
+        io.write(f, data.dump(save()), "\n")
+    }
+}
+
+[ save = save ]

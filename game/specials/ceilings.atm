@@ -398,6 +398,18 @@ spawn {
                 }
             } with {
                 loop {
+                    val e = await :save.collect
+                    loop slot, r in iter.kv(recs) {
+                        val p = data.path(ceils@slot)
+                        if (p != nil) && (p != :done) {
+                            val c = data.copy(r)
+                            set c.state = p
+                            set e.out@slot = c
+                        }
+                    }
+                }
+            } with {
+                loop {
                     await :save.sync
                     loop slot, r in iter.kv(recs) {
                         val p = data.path(ceils@slot)

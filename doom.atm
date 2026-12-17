@@ -137,5 +137,6 @@ import "game/specials/ceilings.atm"
 import "game/specials/floors.atm"
 import "game/specials/switches.atm"
 import "game/specials/lines.atm"
+import "game/save.atm"
 
 []

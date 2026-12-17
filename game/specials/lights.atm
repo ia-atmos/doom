@@ -18,7 +18,7 @@
 ;; struct that p_saveg.c loads becomes a record at its first tic. As in
 ;; C, the fire is not saved, and a load leaves it out.
 
-import bit, iter
+import bit, iter, data
 import "../thinkers.atm"
 
 ```:prelude.c
@@ -385,6 +385,13 @@ spawn {
                                 :Glow   => spawn @ts Glow(r)
                             }
                         }
+                    }
+                }
+            } with {
+                loop {
+                    val e = await :save.collect
+                    loop slot, r in iter.kv(recs) {
+                        set e.out@slot = data.copy(r)
                     }
                 }
             } with {

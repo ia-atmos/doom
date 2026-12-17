@@ -40,6 +40,8 @@
 //                              player uses it (P_UseSpecialLine), as
 //                              from its front: the switches and the
 //                              buttons that the shareware maps lack
+//     <frame> dump <file>      after <frame>, inside a level: the program
+//                              writes its save as data (game/save.atm)
 //     <frame> here <n>         after <frame>, inside a level: the sector
 //                              under the player takes the special <n>
 //     <frame> reload           after <frame>, inside a level: saves the
@@ -309,6 +311,12 @@ static void TST_Load (const char *file)
         else if (n >= 2 && !strcmp(cmd, "reload"))
         {
             TST_Add(frame, TST_RELOAD, 0, NULL);
+        }
+        else if (n >= 3 && !strcmp(cmd, "dump"))
+        {
+            char what[300];
+            snprintf(what, sizeof(what), "dump %s", arg);
+            TST_Add(frame, TST_CALL, 0, what);
         }
         else if (n >= 3 && !strcmp(cmd, "here"))
         {
@@ -608,6 +616,10 @@ static void TST_Reload (void)
     AM_Ticker();
 }
 
+// The save of the program as data (game/save.atm), if this is the
+// program (the engine all in C has none).
+void TST_Dump (const char* file) __attribute__((weak));
+
 // A call of the script, as a line with that special would make it.
 static void TST_Call (tst_cmd_t* cmd)
 {
@@ -615,6 +627,11 @@ static void TST_Call (tst_cmd_t* cmd)
 
     if (gamestate != GS_LEVEL)
     {
+        return;
+    }
+    if (!strncmp(cmd->file, "dump ", 5))
+    {
+        if (TST_Dump != NULL) TST_Dump(cmd->file + 5);
         return;
     }
     if (!strcmp(cmd->file, "here"))
