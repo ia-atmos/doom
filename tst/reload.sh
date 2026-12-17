@@ -5,6 +5,7 @@
 #     tst/reload.sh [<name>...]     default: level death; N=35
 #     N=10 tst/reload.sh level
 #     REF=c tst/reload.sh           compares with the same reloads on C
+#     LIMIT=600 tst/reload.sh       the most seconds of a run (900)
 #     tst/reload.sh all             every test but the demos (a load
 #                                   ends a demo, which then never ends)
 #
@@ -33,7 +34,7 @@ run () {
     echo "show_endoom 0" > "$D/extra.cfg"
     (
         cd "$D" &&
-        HOME=$D "$1" -iwad "$WAD" -nosound \
+        HOME=$D timeout "${LIMIT:-900}" "$1" -iwad "$WAD" -nosound \
             -config "$D/default.cfg" -extraconfig "$D/extra.cfg" \
             -savedir "$D/" \
             $(cat "$TST/$2.args") -tst-script "$3" -tst-trace "$4" > "$D/out" 2>&1

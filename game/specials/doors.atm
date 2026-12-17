@@ -103,8 +103,15 @@ static int door_slot (int s) {
 
 // A door used while its sector moves by another special: what C did,
 // which reads and writes that struct as a door (a lift stops instead).
+int  plat_is (void* th);
+void plat_door (void* th, int player);
+
 static void door_foreign (int s, int player) {
     vldoor_t* door = sectors[s].specialdata;
+    if (plat_is(door)) {            // a lift of the program (plats.atm)
+        plat_door(door, player);
+        return;
+    }
     if (door->direction == -1) {
         door->direction = 1;
     } else if (player >= 0) {
@@ -340,6 +347,12 @@ task Door (d) {
     nil
 }
 
+;; The label where a task is, from its path (data.path): the path is the
+;; label alone, or the label with the elements of its blocks.
+func at (p) {
+    if type(p) == :tag => p => tag(p)
+}
+
 ;; The direction of C of a door, from the label of its task, and back.
 val DIRS = &[opening=1, waiting=0, closing=(-1), delay=2]
 func label (dir) {
@@ -494,7 +507,7 @@ spawn {
                             set recs@slot = nil         ;; ended
                             set doors@slot = nil
                         } else {
-                            val dir = DIRS@(tag(p))
+                            val dir = DIRS@(at(p))
                             val k = kind_c(r.kind)
                             val top = r.topheight
                             val sp = r.speed

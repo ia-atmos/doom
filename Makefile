@@ -49,7 +49,8 @@ ATM_OUT  := $(OUT)/engine/src/doom/f_wipe.o $(OUT)/engine/src/doom/wi_stuff.o \
             $(OUT)/engine/src/doom/f_finale.o $(OUT)/engine/src/doom/m_menu.o \
             $(OUT)/engine/src/doom/hu_stuff.o \
             $(OUT)/engine/src/doom/p_tick.o $(OUT)/engine/src/doom/p_saveg.o \
-            $(OUT)/engine/src/doom/p_lights.o $(OUT)/engine/src/doom/p_doors.o
+            $(OUT)/engine/src/doom/p_lights.o $(OUT)/engine/src/doom/p_doors.o \
+            $(OUT)/engine/src/doom/p_plats.o
 ATM_OBJS := $(OUT)/doom.atm.o
 C_OBJS   := $(OUT)/c/main.o
 ATM_LIB  := $(ATMOS)/build/libatmos-i32.a

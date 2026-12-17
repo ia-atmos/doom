@@ -1,0 +1,425 @@
+;; THE LIFTS
+;;
+;; The platforms of p_plats.c: a lift is a task with a record, at the
+;; label of where it goes (up, down, waiting):
+;;
+;;      :Plat [slot, sector, kind, speed, low, high, wait, count, crush,
+;;             tag, oldstatus]
+;;
+;; A lift in stasis (stopped by a line) is one whose thinker of C has no
+;; function: its stub is not called, so its task gets no tic and stays at
+;; its label. `oldstatus` is only what C keeps for its save.
+;;
+;; The array activeplats of C stays: p_saveg.c finds the lifts in stasis
+;; in it, and p_spec.c empties it when a level starts.
+;;
+;; A door line used on the sector of a lift (EV_VerticalDoor) reads and
+;; writes the struct of the lift as a door: on a build of 64 bits, the
+;; direction of the door is the count of the lift. The module does the
+;; same to the record (door_plat, from doors.atm).
+
+import iter, bit, vector, math, data
+import "../thinkers.atm"
+
+```:prelude.c
+#include "i_system.h"
+#include "r_state.h"
+#include "s_sound.h"
+#include "sounds.h"
+#include "z_zone.h"
+
+plat_t* activeplats[MAXPLATS];
+
+void T_PlatRaise (plat_t* p) {
+    th_tic(p);
+}
+
+static void plat_array_add (plat_t* p) {
+    for (int i = 0; i < MAXPLATS; i++) {
+        if (activeplats[i] == NULL) {
+            activeplats[i] = p;
+            return;
+        }
+    }
+    I_Error("P_AddActivePlat: no more plats!");
+}
+
+void P_RemoveActivePlat (plat_t* p) {
+    for (int i = 0; i < MAXPLATS; i++) {
+        if (p == activeplats[i]) {
+            activeplats[i]->sector->specialdata = NULL;
+            P_RemoveThinker(&activeplats[i]->thinker);
+            activeplats[i] = NULL;
+            return;
+        }
+    }
+    I_Error("P_RemoveActivePlat: can't find plat!");
+}
+
+// Called by p_saveg.c only, with a lift that it loaded: into the array,
+// and its record.
+void P_AddActivePlat (plat_t* p) {
+    plat_array_add(p);
+    int slot = th_add(p);
+    AVal e = doom_evt("plat.ev.load");
+    doom_evt_int(e, "slot", slot);
+    doom_evt_int(e, "sector", p->sector - sectors);
+    doom_evt_int(e, "kind", p->type);
+    doom_evt_int(e, "speed", p->speed);
+    doom_evt_int(e, "low", p->low);
+    doom_evt_int(e, "high", p->high);
+    doom_evt_int(e, "wait", p->wait);
+    doom_evt_int(e, "count", p->count);
+    doom_evt_int(e, "status", p->status);
+    doom_evt_int(e, "oldstatus", p->oldstatus);
+    doom_evt_int(e, "crush", p->crush);
+    doom_evt_int(e, "tag", p->tag);
+    doom_emit_v(e);
+}
+
+// A new lift in the sector s: its struct in the list of thinkers, as
+// the specialdata of the sector; its slot. Into the array at the end
+// (plat_array), as C did after its sound.
+static int plat_new (int s) {
+    plat_t* p = Z_Malloc(sizeof(*p), PU_LEVSPEC, 0);
+    P_AddThinker(&p->thinker);
+    p->sector = &sectors[s];
+    sectors[s].specialdata = p;
+    p->thinker.function.acp1 = (actionf_p1) T_PlatRaise;
+    return th_add(p);
+}
+
+static void plat_array (int slot) {
+    plat_array_add(th_ptr(slot));
+}
+
+static void plat_end (int slot) {
+    P_RemoveActivePlat(th_ptr(slot));
+    th_del(slot);
+}
+
+static int plat_stopped (int slot) {
+    plat_t* p = th_ptr(slot);
+    return p->thinker.function.acv == (actionf_v) NULL;
+}
+
+static void plat_stop (int slot, int stop) {
+    plat_t* p = th_ptr(slot);
+    p->thinker.function.acp1 = stop ? NULL : (actionf_p1) T_PlatRaise;
+}
+
+static void plat_sync (int slot, int kind, int speed, int low, int high,
+                       int wait, int count, int status, int old,
+                       int crush, int tag) {
+    plat_t* p = th_ptr(slot);
+    p->type = kind; p->speed = speed; p->low = low; p->high = high;
+    p->wait = wait; p->count = count; p->status = status;
+    p->oldstatus = old; p->crush = crush; p->tag = tag;
+}
+
+// A struct that is a lift of the program (in activeplats), or not.
+int plat_is (void* th) {
+    for (int i = 0; i < MAXPLATS; i++) {
+        if (activeplats[i] == th) return 1;
+    }
+    return 0;
+}
+
+// A door line used on its sector (EV_VerticalDoor).
+void plat_door (void* th, int player) {
+    AVal e = doom_evt("plat.ev.door");
+    doom_evt_int(e, "slot", th_find(th));
+    doom_evt_int(e, "player", player);
+    doom_emit_v(e);
+}
+
+int EV_DoPlat (line_t* line, plattype_e type, int amount) {
+    AVal e = doom_evt("plat.ev.do");
+    doom_evt_int(e, "line", line - lines);
+    doom_evt_int(e, "kind", type);
+    doom_evt_int(e, "amount", amount);
+    return doom_call(e);
+}
+
+void EV_StopPlat (line_t* line) {
+    AVal e = doom_evt("plat.ev.stop");
+    doom_evt_int(e, "tag", line->tag);
+    doom_emit_v(e);
+}
+
+void P_ActivateInStasis (int tag) {
+    AVal e = doom_evt("plat.ev.start");
+    doom_evt_int(e, "tag", tag);
+    doom_emit_v(e);
+}
+```
+
+;; The types of lifts, in the order of plattype_e; the status of C, in
+;; the order of plat_e.
+val KINDS  = &[:perpetualRaise, :downWaitUpStay, :raiseAndChange,
+               :raiseToNearestAndChange, :blazeDWUS]
+val STATUS = &[:up, :down, :waiting, :in_stasis]
+func index (t, v) {
+    loop i, x in t {
+        if x == v {
+            return(i)
+        }
+    }
+}
+
+val FRACUNIT = `:number.integer FRACUNIT`
+val SPEED = `:number.integer PLATSPEED`
+val WAIT  = 35 * `:number.integer PLATWAIT`
+val SFX = &[
+    start = `:number.integer sfx_pstart`,
+    stop  = `:number.integer sfx_pstop`,
+    move  = `:number.integer sfx_stnmov`,
+]
+
+func floor (s)       { `:number.integer sectors[$s:int].floorheight` }
+func sound (s, sfx)  { `S_StartSound(&sectors[$s:int].soundorg, $sfx:int);` }
+func tagged (l, s)   { `:number.integer P_FindSectorFromLineTag(&lines[$l:int], $s:int)` }
+func busy (s)        { `:boolean sectors[$s:int].specialdata != NULL` }
+func lowest (s)      { `:number.integer P_FindLowestFloorSurrounding(&sectors[$s:int])` }
+func highest (s)     { `:number.integer P_FindHighestFloorSurrounding(&sectors[$s:int])` }
+func next_high (s)   { `:number.integer P_FindNextHighestFloor(&sectors[$s:int], sectors[$s:int].floorheight)` }
+func random ()       { `:number.integer P_Random()` }
+
+;; T_MovePlane of the floor: :ok, :crushed or :pastdest.
+func plane (r, dest, crush, dir) {
+    val s = r.sector
+    val v = r.speed
+    val c = if crush => 1 => 0
+    val res = `:number.integer T_MovePlane(&sectors[$s:int], $v:int, $dest:int, $c:int, 0, $dir:int)`
+    match res {
+        `:number.integer crushed`  => :crushed
+        `:number.integer pastdest` => :pastdest
+        else => :ok
+    }
+}
+
+;; A lift. Its tics come from its thinker, while it is not in stasis.
+task Plat (r) {
+    val me = task
+    val slot = r.slot
+    `th_task($slot:int, $me);`
+
+    goto r.state
+
+    ::up::
+    loop {
+        await :tic
+        val res = plane(r, r.high, r.crush, 1)
+        val change = (r.kind == :raiseAndChange) || (r.kind == :raiseToNearestAndChange)
+        if change && (bit.and(`:number.integer leveltime`, 7) == 0) {
+            sound(r.sector, SFX.move)
+        }
+        ifs {
+            (res == :crushed) && !r.crush => {
+                set r.count = r.wait
+                sound(r.sector, SFX.start)
+                goto :down
+            }
+            res == :pastdest => {
+                set r.count = r.wait
+                sound(r.sector, SFX.stop)
+                val k = r.kind
+                val old = `:boolean gameversion > exe_doom_1_2`
+                if (k == :blazeDWUS) || (k == :downWaitUpStay) || (k == :raiseAndChange) || ((k == :raiseToNearestAndChange) && old) {
+                    `plat_end($slot:int);`
+                    goto :done
+                }
+                goto :waiting
+            }
+            else => nil
+        }
+    }
+
+    ::down::
+    loop {
+        await :tic
+        if plane(r, r.low, false, -1) == :pastdest {
+            set r.count = r.wait
+            sound(r.sector, SFX.stop)
+            goto :waiting
+        }
+    }
+
+    ::waiting::
+    loop {
+        await :tic
+        set r.count = r.count - 1
+        if r.count == 0 {
+            val up = floor(r.sector) == r.low
+            sound(r.sector, SFX.start)
+            if up {
+                goto :up
+            } else {
+                goto :down
+            }
+        }
+    }
+
+    ::done::
+    nil
+}
+
+;; The label where a task is, from its path (data.path): the path is the
+;; label alone, or the label with the elements of its blocks.
+func at (p) {
+    if type(p) == :tag => p => tag(p)
+}
+
+;; EV_StopPlat, P_ActivateInStasis: the lifts of a tag stop (`halt`), or
+;; go on from where they stopped.
+func stop (recs, plats, t, halt) {
+    val n = if halt => 1 => 0
+    loop slot, r in iter.kv(recs) {
+        val live = data.path(plats@slot) != nil
+        if live && (r.tag == t) && (`:boolean plat_stopped($slot:int)` != halt) {
+            if halt {
+                set r.oldstatus = at(data.path(plats@slot))
+            }
+            `plat_stop($slot:int, $n:int);`
+        }
+    }
+}
+
+;; The lifts of a level, in one pool, until the list of C is emptied.
+spawn {
+    loop {
+        pin ts = tasks()
+        val recs = []                   ;; slot -> record
+        val plats = []                  ;; slot -> task
+
+        watching :thinkers.reset {
+            par {
+                loop {
+                    val e = await :plat.ev
+                    val news = []       ;; the records to spawn, in order
+                    match tag(e) {
+                        :plat.ev.do => {
+                            val k = KINDS@(e.kind)
+                            val l = e.line
+                            if k == :perpetualRaise {
+                                stop(recs, plats, `:number.integer lines[$l:int].tag`, false)
+                            }
+                            var s = tagged(l, -1)
+                            loop {
+                                until s < 0
+                                if !busy(s) {
+                                    `doom_ret = 1;`
+                                    val slot = `:number.integer plat_new($s:int)`
+                                    val r = :Plat [
+                                        slot = slot, sector = s, kind = k,
+                                        crush = false, oldstatus = :up, count = 0,
+                                        tag = `:number.integer lines[$l:int].tag`,
+                                        low = 0, high = 0, wait = 0,
+                                    ]
+                                    ifs {
+                                        k == :raiseToNearestAndChange => {
+                                            set r.speed = SPEED // 2
+                                            `sectors[$s:int].floorpic = sides[lines[$l:int].sidenum[0]].sector->floorpic;`
+                                            set r.high = next_high(s)
+                                            set r.state = :up
+                                            `sectors[$s:int].special = 0;`
+                                            sound(s, SFX.move)
+                                        }
+                                        k == :raiseAndChange => {
+                                            set r.speed = SPEED // 2
+                                            `sectors[$s:int].floorpic = sides[lines[$l:int].sidenum[0]].sector->floorpic;`
+                                            set r.high = floor(s) + (e.amount * FRACUNIT)
+                                            set r.state = :up
+                                            sound(s, SFX.move)
+                                        }
+                                        (k == :downWaitUpStay) || (k == :blazeDWUS) => {
+                                            set r.speed = if k == :blazeDWUS => SPEED * 8 => SPEED * 4
+                                            set r.low = math.min(lowest(s), floor(s))
+                                            set r.high = floor(s)
+                                            set r.wait = WAIT
+                                            set r.state = :down
+                                            sound(s, SFX.start)
+                                        }
+                                        k == :perpetualRaise => {
+                                            set r.speed = SPEED
+                                            set r.low = math.min(lowest(s), floor(s))
+                                            set r.high = math.max(highest(s), floor(s))
+                                            set r.wait = WAIT
+                                            set r.state = STATUS@(bit.and(random(), 1))
+                                            sound(s, SFX.start)
+                                        }
+                                    }
+                                    `plat_array($slot:int);`
+                                    vector.insert(news, r)
+                                }
+                                set s = tagged(l, s)
+                            }
+                        }
+                        :plat.ev.stop  => stop(recs, plats, e.tag, true)
+                        :plat.ev.start => stop(recs, plats, e.tag, false)
+
+                        ;; a door line on its sector: the struct read as a
+                        ;; door, whose direction is the count of the lift
+                        :plat.ev.door => {
+                            val r = recs@(e.slot)
+                            val slot = e.slot
+                            ifs {
+                                r.count == -1 => set r.count = 1
+                                e.player < 0 => nil
+                                !`:boolean plat_stopped($slot:int)` => set r.wait = -1
+                                else => {
+                                    `fprintf(stderr, "EV_VerticalDoor: Tried to close something that wasn't a door.\n");`
+                                    set r.count = -1
+                                }
+                            }
+                        }
+
+                        ;; a struct of C that p_saveg.c loaded
+                        :plat.ev.load => {
+                            val st = STATUS@(e.status)
+                            val r = :Plat [
+                                slot = e.slot, sector = e.sector, kind = KINDS@(e.kind),
+                                speed = e.speed, low = e.low, high = e.high,
+                                wait = e.wait, count = e.count, crush = e.crush != 0,
+                                tag = e.tag, oldstatus = STATUS@(e.oldstatus),
+                                state = if st == :in_stasis => STATUS@(e.oldstatus) => st,
+                            ]
+                            vector.insert(news, r)
+                        }
+                    }
+                    loop r in iter.v(news) {
+                        set recs@(r.slot) = r
+                        set plats@(r.slot) = spawn @ts Plat(r)
+                    }
+                }
+            } with {
+                loop {
+                    await :save.sync
+                    loop slot, r in iter.kv(recs) {
+                        val p = data.path(plats@slot)
+                        if p == nil {
+                            set recs@slot = nil
+                            set plats@slot = nil
+                        } else {
+                            val here = index(STATUS, at(p))
+                            val stopped = `:boolean plat_stopped($slot:int)`
+                            val status = if stopped => 3 => here
+                            val old = if stopped => here => index(STATUS, r.oldstatus)
+                            val k = index(KINDS, r.kind)
+                            val c = if r.crush => 1 => 0
+                            val sp = r.speed
+                            val lo = r.low
+                            val hi = r.high
+                            val w = r.wait
+                            val n = r.count
+                            val t = r.tag
+                            `plat_sync($slot:int, $k:int, $sp:int, $lo:int, $hi:int, $w:int, $n:int, $status:int, $old:int, $c:int, $t:int);`
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+[]
