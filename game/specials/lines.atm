@@ -42,6 +42,9 @@ void spec_animate (void) {
     }
 }
 
+// The task of this module, to which the events of C go (doom_emit_to_v).
+static AVal LN_TASK;
+
 // The thing that crosses or shoots a line, during the call: a pointer,
 // which a number of the program cannot hold.
 static mobj_t* ln_thing;
@@ -54,7 +57,7 @@ void P_CrossSpecialLine (int linenum, int side, mobj_t* thing) {
     doom_evt_int(e, "side", side);
     doom_evt_int(e, "player", thing->player != NULL);
     doom_evt_int(e, "kind", thing->type);
-    doom_emit_v(e);
+    doom_emit_to_v(LN_TASK, e);
     ln_thing = old;
 }
 
@@ -64,25 +67,25 @@ void P_ShootSpecialLine (mobj_t* thing, line_t* line) {
     AVal e = doom_evt("line.ev.shoot");
     doom_evt_int(e, "line", line - lines);
     doom_evt_int(e, "player", thing->player != NULL);
-    doom_emit_v(e);
+    doom_emit_to_v(LN_TASK, e);
     ln_thing = old;
 }
 
 void P_PlayerInSpecialSector (player_t* player) {
     AVal e = doom_evt("line.ev.sector");
     doom_evt_int(e, "player", player - players);
-    doom_emit_v(e);
+    doom_emit_to_v(LN_TASK, e);
 }
 
 void P_SpawnSpecials (void) {
-    doom_emit("line.ev.spawn");
+    doom_emit_to(LN_TASK, "line.ev.spawn");
 }
 
 int EV_DoDonut (line_t* line) {
     AVal e = doom_evt("line.ev.donut");
     doom_evt_int(e, "line", line_index(line));
     doom_evt_int(e, "tag", line->tag);
-    return doom_call(e);
+    return doom_call_to(LN_TASK, e);
 }
 
 // A floor of the donut: a struct of C with its thinker, which floors.atm
@@ -426,6 +429,8 @@ func donut (t, l) {
 }
 
 spawn {
+    val me = task
+    `LN_TASK = $me;`
     loop {
         val e = await :line.ev
         match if type(e) == :tag => e => tag(e) {      ;; a tag alone, or a table

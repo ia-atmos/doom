@@ -147,3 +147,29 @@ emits at each tic (`:hu.tic`, `:hu.check`, `:m.tic`, `:am.tic`), of
 about 1,750 each, for work that in C is a few tests of variables. One
 emit per tic to a task that holds the three would take three of them
 away; it was not done, to keep the parts apart as the face is.
+
+## After slice 1 of the rewrite: the specials in Atmos
+
+On 2026-12-17, compiler `37b2f68` (integers of 32 bits), by
+`tst/count.sh`. Millions of instructions; the start taken out. "Before"
+is `e320524`, the program before the slice; "now" is after the directed
+emits of the switches and the lines (the commit of this section).
+
+| Demo | C | Before | First (all broadcast) | Now | Now / C |
+|------|---|--------|-----------------------|-----|---------|
+| demo1, no rendering | 208.0 | 333.4 | 977.8 | 749.3 | 3.6 |
+| demo2, no rendering | 144.9 | 240.5 | 661.6 | 501.6 | 3.5 |
+| demo3, no rendering | 105.2 | 158.2 | 476.6 | 373.2 | 3.5 |
+| demo1, rendering | 5868.6 | 6028.3 | 6673.1 | 6444.7 | 1.10 |
+| demo2, rendering | 4375.0 | 4500.9 | 4922.5 | 4762.4 | 1.09 |
+| demo3, rendering | 2539.6 | 2617.1 | 2936.1 | 2832.7 | 1.12 |
+
+What the slice costs, on demo1 with no rendering (callgrind, inclusive,
+before the directed emits): `doom_emit_to` 313 M, of it `th_tic` 249 M:
+one directed emit per thinker of a special per tic, about 1,750
+instructions each, for work that in C is a call; `doom_emit` and
+`doom_call` 309 M: the events of C that went to the whole program
+(`:specials.tic` at each tic, the uses and the crossings of lines), now
+emitted to the task of their module, which holds no pool. The lights
+are most of what is left (`T_Glow` 140 M, `T_StrobeFlash` 59 M): their
+emit, and their reads and writes of the sector through natives.

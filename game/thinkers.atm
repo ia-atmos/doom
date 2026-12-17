@@ -39,6 +39,8 @@ void  th_del (int slot);
 void  th_tic (void* th);
 void  th_emit (int slot, const char* tag);
 int   doom_call (AVal evt);
+void  doom_emit_to_v (AVal to, AVal evt);
+int   doom_call_to (AVal to, AVal evt);
 int   line_index (line_t* l);
 int   tag_sector (int tag, int start);
 extern int doom_ret;
@@ -198,6 +200,23 @@ int tag_sector (int tag, int start) {
         if (sectors[i].tag == tag) return i;
     }
     return -1;
+}
+
+// The same, to one task only (and what it holds): for the events that
+// come often, to a module whose task holds no pool, so that the rest of
+// the program is not traversed.
+void doom_emit_to_v (AVal to, AVal evt) {
+    doom_start();
+    if (DOOM_ST == A_OK) {
+        DOOM_ST = atm_emit_to(to, evt);
+    }
+    a_dec(evt);
+}
+
+int doom_call_to (AVal to, AVal evt) {
+    doom_ret = 0;
+    doom_emit_to_v(to, evt);
+    return doom_ret;
 }
 
 // The list of C is emptied: the slots go, and every thing in Atmos ends.
