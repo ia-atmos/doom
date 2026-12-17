@@ -200,7 +200,9 @@ a literal, and the tag is made once: about 2,100 per tic.
 
 A program of 300 tasks, each in a loop of `await`, with 1,000 rounds
 of a directed `emit @t :tic` to each (300,000 emits), counts per emit:
-3,470 with `await <:tic || :end>`, 1,520 with `await :tic`, 2,860 with
-one `emit @ts :tic` to the pool in place of the 300; a function called
-in place of the emit, 190. The rest of the cost of a thing is the
+3,470 with `await <:tic || :end>`, 1,520 with `await :tic`; one
+`emit @ts :tic` to the pool in place of the 300, 2,860 per task with
+`||` and 867 with `await :tic` (atmos-lang, lang `a04edc0f`); a function
+called in place of the emit, 190. The `||` builds its pattern of three
+nodes at each wake (about 1,400 of the 3,470). The rest of the cost of a thing is the
 directed emit from C, under that number, and its natives.
