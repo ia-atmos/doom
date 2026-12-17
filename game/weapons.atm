@@ -94,8 +94,29 @@ static void wp_call (const char* tag, player_t* p, int pos) {
     doom_emit_to_v(WP_TASK, e);
 }
 
-void P_SetupPsprites (player_t* p) { wp_call("wp.setup", p, 0); }
-void P_DropWeapon (player_t* p)    { wp_call("wp.drop", p, 0); }
+// The task of the weapon of each player (Gun), which C keeps with no
+// reference, and its events: the tic of its sprite, and a new start.
+static AVal GUN_TASK[MAXPLAYERS];
+static int GUN_ON[MAXPLAYERS];
+
+static void gun_start (int p, const char* at) {
+    if (!GUN_ON[p]) return;
+    AVal e = doom_evt("gun.start");
+    a_tab_set(A_TAB_OF(e), a_tagz("at"), a_tagz(at));
+    doom_emit_to_v(GUN_TASK[p], e);
+}
+
+// P_SetupPsprites: no sprites, and the ready weapon comes up.
+void P_SetupPsprites (player_t* pl) {
+    for (int i = 0; i < NUMPSPRITES; i++) pl->psprites[i].state = NULL;
+    pl->pendingweapon = pl->readyweapon;
+    gun_start(pl - players, "bring");
+}
+
+// P_DropWeapon: the weapon goes down (a death).
+void P_DropWeapon (player_t* pl) {
+    gun_start(pl - players, "drop");
+}
 
 // The actions of the table, as C calls them (A_CloseShotgun2 calls
 // A_ReFire): to the program, by their number below.
@@ -159,6 +180,13 @@ static int wp_action (int st) {
 }
 
 #define PL(p) (&players[p])
+
+// The rows of a weapon (weaponinfo), and of the sprite of its weapon.
+static int wp_up (int p)    { return weaponinfo[players[p].readyweapon].upstate; }
+static int wp_down (int p)  { return weaponinfo[players[p].readyweapon].downstate; }
+static int wp_ready (int p) { return weaponinfo[players[p].readyweapon].readystate; }
+static int wp_atk (int p)   { return weaponinfo[players[p].readyweapon].atkstate; }
+static int wp_row (int p)   { pspdef_t* s = &players[p].psprites[ps_weapon]; return s->state ? s->state - states : 0; }
 
 // P_CheckAmmo, when the ready weapon is out: the best weapon with
 // ammunition is the pending one.
@@ -462,22 +490,439 @@ set ACTIONS = [
     @(`:number.integer WA_BFGSOUND`) = \(p, k) { `S_StartSound(MO($p:int), sfx_bfg);` },
 ]
 
-;; P_SetupPsprites: a player that is born raises its weapon.
-func setup (p) {
-    `for (int i = 0; i < NUMPSPRITES; i++) PS($p:int, i)->state = NULL;`
-    `PL($p:int)->pendingweapon = PL($p:int)->readyweapon;`
-    bring_up(p)
+;; THE WEAPON OF A PLAYER, AS TASKS
+;;
+;; The sprite of the weapon (not its flash) goes by tasks: `Gun`, one per
+;; player, brings a weapon up, keeps it ready, fires it, and takes it
+;; down; each weapon is a task of its attack, its rows one after the
+;; other, which says what comes next (:fire again, :ready, :drop). A row
+;; is shown (`show`: its frame and its time, for the renderer and the
+;; save), its action is done, and its time is awaited (`Wait`), at a
+;; label: where a save finds the task (the row of the sprite says it).
+;; The rows of the table give the frames and the times only.
+
+func row_wp (p)  { `:number.integer wp_row($p:int)` }
+
+;; A row of the sprite of the weapon: its frame and its time (P_SetPsprite
+;; with no action and no next row).
+func show (p, st) {
+    `PS($p:int, ps_weapon)->state = &states[$st:int]; PS($p:int, ps_weapon)->tics = states[$st:int].tics;`
+    `if (states[$st:int].misc1) { PS($p:int, ps_weapon)->sx = states[$st:int].misc1 << FRACBITS; PS($p:int, ps_weapon)->sy = states[$st:int].misc2 << FRACBITS; }`
 }
 
-;; P_MovePsprites: each sprite counts its time down, and goes to its
-;; next row at 0 (-1: for ever); the flash goes where the weapon is.
-func move_psprites (p) {
-    loop k in `:number.integer NUMPSPRITES` {
-        if `:boolean PS($p:int, $k:int)->state && PS($p:int, $k:int)->tics != -1` {
-            `PS($p:int, $k:int)->tics--;`
-            if `:boolean !PS($p:int, $k:int)->tics` {
-                set_psprite(p, k, `:number.integer PS($p:int, $k:int)->state->nextstate`)
+;; The time of the row of the weapon: its tics, at the tics of the sprite
+;; (-1: for ever; 0: none).
+task Wait (p) {
+    loop {
+        until `:boolean PS($p:int, ps_weapon)->tics == 0`
+        await :gtic
+        `if (PS($p:int, ps_weapon)->tics != -1) PS($p:int, ps_weapon)->tics--;`
+    }
+}
+
+;; P_CheckAmmo, as a question: if there is no ammunition for a shot of
+;; the ready weapon, the best one with some becomes the pending one.
+func has_ammo (p) {
+    val ammo = `:number.integer WI($p:int).ammo`
+    val count = ifs {
+        `:boolean PL($p:int)->readyweapon == wp_bfg` => `:number.integer deh_bfg_cells_per_shot`
+        `:boolean PL($p:int)->readyweapon == wp_supershotgun` => 2
+        else => 1
+    }
+    if (ammo == `:number.integer am_noammo`) || (`:number.integer PL($p:int)->ammo[$ammo:int]` >= count) {
+        return(true)
+    }
+    `wp_pick($p:int);`
+    false
+}
+
+;; A_ReFire, at the last row of an attack: :fire again, :drop (no
+;; ammunition), or nil (the row goes on, then the weapon is ready).
+func refire (p) {
+    if `:boolean (PL($p:int)->cmd.buttons & BT_ATTACK) && PL($p:int)->pendingweapon == wp_nochange && PL($p:int)->health` {
+        `PL($p:int)->refire++;`
+        :fire
+    } else {
+        `PL($p:int)->refire = 0;`
+        if has_ammo(p) => nil => :drop
+    }
+}
+
+;; The alert of a shot (P_FireWeapon), after the first row of an attack.
+func noise (p) { `P_NoiseAlert(MO($p:int), MO($p:int));` }
+
+;; The actions that do not move the sprite of the weapon, as in C.
+func act (p, a) { ACTIONS@(a)(p, PS_WEAPON) }
+val A = [
+    punch = `:number.integer WA_PUNCH`, saw = `:number.integer WA_SAW`,
+    pistol = `:number.integer WA_PISTOL`, shotgun = `:number.integer WA_SHOTGUN`,
+    shotgun2 = `:number.integer WA_SHOTGUN2`, cgun = `:number.integer WA_CGUN`,
+    missile = `:number.integer WA_MISSILE`, plasma = `:number.integer WA_PLASMA`,
+    bfg = `:number.integer WA_BFG`, flash = `:number.integer WA_FLASH`,
+    bfgsound = `:number.integer WA_BFGSOUND`,
+]
+
+task Fist (p, at) {
+    goto at
+    show(p, `:number.integer S_PUNCH1`) ; noise(p)
+    ::a::
+    await Wait(p)
+    show(p, `:number.integer S_PUNCH2`) ; act(p, A.punch)
+    ::b::
+    await Wait(p)
+    show(p, `:number.integer S_PUNCH3`)
+    ::c::
+    await Wait(p)
+    show(p, `:number.integer S_PUNCH4`)
+    ::d::
+    await Wait(p)
+    show(p, `:number.integer S_PUNCH5`)
+    do { val r = refire(p) ; if r { return(r) } }
+    ::e::
+    await Wait(p)
+    :ready
+}
+
+task Pistol (p, at) {
+    goto at
+    show(p, `:number.integer S_PISTOL1`) ; noise(p)
+    ::a::
+    await Wait(p)
+    show(p, `:number.integer S_PISTOL2`) ; act(p, A.pistol)
+    ::b::
+    await Wait(p)
+    show(p, `:number.integer S_PISTOL3`)
+    ::c::
+    await Wait(p)
+    show(p, `:number.integer S_PISTOL4`)
+    do { val r = refire(p) ; if r { return(r) } }
+    ::d::
+    await Wait(p)
+    :ready
+}
+
+task Shotgun (p, at) {
+    goto at
+    show(p, `:number.integer S_SGUN1`) ; noise(p)
+    ::a::
+    await Wait(p)
+    show(p, `:number.integer S_SGUN2`) ; act(p, A.shotgun)
+    ::b::
+    await Wait(p)
+    show(p, `:number.integer S_SGUN3`)
+    ::c::
+    await Wait(p)
+    show(p, `:number.integer S_SGUN4`)
+    ::d::
+    await Wait(p)
+    show(p, `:number.integer S_SGUN5`)
+    ::e::
+    await Wait(p)
+    show(p, `:number.integer S_SGUN6`)
+    ::f::
+    await Wait(p)
+    show(p, `:number.integer S_SGUN7`)
+    ::g::
+    await Wait(p)
+    show(p, `:number.integer S_SGUN8`)
+    ::h::
+    await Wait(p)
+    show(p, `:number.integer S_SGUN9`)
+    do { val r = refire(p) ; if r { return(r) } }
+    ::i::
+    await Wait(p)
+    :ready
+}
+
+task SuperShotgun (p, at) {
+    goto at
+    show(p, `:number.integer S_DSGUN1`) ; noise(p)
+    ::a::
+    await Wait(p)
+    show(p, `:number.integer S_DSGUN2`) ; act(p, A.shotgun2)
+    ::b::
+    await Wait(p)
+    show(p, `:number.integer S_DSGUN3`)
+    ::c::
+    await Wait(p)
+    show(p, `:number.integer S_DSGUN4`)
+    if !has_ammo(p) {                               ;; A_CheckReload
+        return(:drop)
+    }
+    ::d::
+    await Wait(p)
+    show(p, `:number.integer S_DSGUN5`) ; `S_StartSound(MO($p:int), sfx_dbopn);`
+    ::e::
+    await Wait(p)
+    show(p, `:number.integer S_DSGUN6`)
+    ::f::
+    await Wait(p)
+    show(p, `:number.integer S_DSGUN7`) ; `S_StartSound(MO($p:int), sfx_dbload);`
+    ::g::
+    await Wait(p)
+    show(p, `:number.integer S_DSGUN8`)
+    ::h::
+    await Wait(p)
+    show(p, `:number.integer S_DSGUN9`) ; `S_StartSound(MO($p:int), sfx_dbcls);`
+    do { val r = refire(p) ; if r { return(r) } }   ;; A_CloseShotgun2
+    ::i::
+    await Wait(p)
+    show(p, `:number.integer S_DSGUN10`)
+    do { val r = refire(p) ; if r { return(r) } }
+    ::j::
+    await Wait(p)
+    :ready
+}
+
+task Chaingun (p, at) {
+    goto at
+    show(p, `:number.integer S_CHAIN1`) ; act(p, A.cgun) ; noise(p)
+    ::a::
+    await Wait(p)
+    show(p, `:number.integer S_CHAIN2`) ; act(p, A.cgun)
+    ::b::
+    await Wait(p)
+    show(p, `:number.integer S_CHAIN3`)
+    do { val r = refire(p) ; if r { return(r) } }
+    ::c::
+    await Wait(p)
+    :ready
+}
+
+task Missile (p, at) {
+    goto at
+    show(p, `:number.integer S_MISSILE1`) ; act(p, A.flash) ; noise(p)
+    ::a::
+    await Wait(p)
+    show(p, `:number.integer S_MISSILE2`) ; act(p, A.missile)
+    ::b::
+    await Wait(p)
+    show(p, `:number.integer S_MISSILE3`)
+    do { val r = refire(p) ; if r { return(r) } }
+    ::c::
+    await Wait(p)
+    :ready
+}
+
+task Plasma (p, at) {
+    goto at
+    show(p, `:number.integer S_PLASMA1`) ; act(p, A.plasma) ; noise(p)
+    ::a::
+    await Wait(p)
+    show(p, `:number.integer S_PLASMA2`)
+    do { val r = refire(p) ; if r { return(r) } }
+    ::b::
+    await Wait(p)
+    :ready
+}
+
+task BFG (p, at) {
+    goto at
+    show(p, `:number.integer S_BFG1`) ; act(p, A.bfgsound) ; noise(p)
+    ::a::
+    await Wait(p)
+    show(p, `:number.integer S_BFG2`) ; act(p, A.flash)
+    ::b::
+    await Wait(p)
+    show(p, `:number.integer S_BFG3`) ; act(p, A.bfg)
+    ::c::
+    await Wait(p)
+    show(p, `:number.integer S_BFG4`)
+    do { val r = refire(p) ; if r { return(r) } }
+    ::d::
+    await Wait(p)
+    :ready
+}
+
+task Saw (p, at) {
+    goto at
+    show(p, `:number.integer S_SAW1`) ; act(p, A.saw) ; noise(p)
+    ::a::
+    await Wait(p)
+    show(p, `:number.integer S_SAW2`) ; act(p, A.saw)
+    ::b::
+    await Wait(p)
+    show(p, `:number.integer S_SAW3`)
+    do { val r = refire(p) ; if r { return(r) } }
+    ::c::
+    await Wait(p)
+    :ready
+}
+
+;; The attack of each weapon (weapontype_t), and the label of each of its
+;; rows, where a save finds the task.
+val ATTACKS = [Fist, Pistol, Shotgun, Chaingun, Missile, Plasma, BFG, Saw, SuperShotgun]
+val ROWS = [
+    @(`:number.integer S_PUNCH1`) = :a, @(`:number.integer S_PUNCH2`) = :b, @(`:number.integer S_PUNCH3`) = :c,
+    @(`:number.integer S_PUNCH4`) = :d, @(`:number.integer S_PUNCH5`) = :e,
+    @(`:number.integer S_PISTOL1`) = :a, @(`:number.integer S_PISTOL2`) = :b,
+    @(`:number.integer S_PISTOL3`) = :c, @(`:number.integer S_PISTOL4`) = :d,
+    @(`:number.integer S_SGUN1`) = :a, @(`:number.integer S_SGUN2`) = :b, @(`:number.integer S_SGUN3`) = :c,
+    @(`:number.integer S_SGUN4`) = :d, @(`:number.integer S_SGUN5`) = :e, @(`:number.integer S_SGUN6`) = :f,
+    @(`:number.integer S_SGUN7`) = :g, @(`:number.integer S_SGUN8`) = :h, @(`:number.integer S_SGUN9`) = :i,
+    @(`:number.integer S_DSGUN1`) = :a, @(`:number.integer S_DSGUN2`) = :b, @(`:number.integer S_DSGUN3`) = :c,
+    @(`:number.integer S_DSGUN4`) = :d, @(`:number.integer S_DSGUN5`) = :e, @(`:number.integer S_DSGUN6`) = :f,
+    @(`:number.integer S_DSGUN7`) = :g, @(`:number.integer S_DSGUN8`) = :h, @(`:number.integer S_DSGUN9`) = :i,
+    @(`:number.integer S_DSGUN10`) = :j,
+    @(`:number.integer S_CHAIN1`) = :a, @(`:number.integer S_CHAIN2`) = :b, @(`:number.integer S_CHAIN3`) = :c,
+    @(`:number.integer S_MISSILE1`) = :a, @(`:number.integer S_MISSILE2`) = :b, @(`:number.integer S_MISSILE3`) = :c,
+    @(`:number.integer S_PLASMA1`) = :a, @(`:number.integer S_PLASMA2`) = :b,
+    @(`:number.integer S_BFG1`) = :a, @(`:number.integer S_BFG2`) = :b, @(`:number.integer S_BFG3`) = :c,
+    @(`:number.integer S_BFG4`) = :d,
+    @(`:number.integer S_SAW1`) = :a, @(`:number.integer S_SAW2`) = :b, @(`:number.integer S_SAW3`) = :c,
+]
+
+;; A_WeaponReady, at each row of the ready weapon: :drop (another weapon
+;; is pending, or the player is dead), :fire, or nil (it bobs).
+func ready (p) {
+    if `:boolean MO($p:int)->state == &states[S_PLAY_ATK1] || MO($p:int)->state == &states[S_PLAY_ATK2]` {
+        `P_SetMobjState(MO($p:int), S_PLAY);`
+    }
+    if `:boolean PL($p:int)->readyweapon == wp_chainsaw && PS($p:int, ps_weapon)->state == &states[S_SAW]` {
+        `S_StartSound(MO($p:int), sfx_sawidl);`
+    }
+    if `:boolean PL($p:int)->pendingweapon != wp_nochange || !PL($p:int)->health` {
+        return(:drop)
+    }
+    if `:boolean PL($p:int)->cmd.buttons & BT_ATTACK` {
+        if `:boolean !PL($p:int)->attackdown || (PL($p:int)->readyweapon != wp_missile && PL($p:int)->readyweapon != wp_bfg)` {
+            `PL($p:int)->attackdown = true;`
+            return(:fire)
+        }
+    } else {
+        `PL($p:int)->attackdown = false;`
+    }
+    `{ int a = (128*leveltime) & FINEMASK; PS($p:int, ps_weapon)->sx = FRACUNIT + FixedMul(PL($p:int)->bob, finecosine[a]); a &= FINEANGLES/2-1; PS($p:int, ps_weapon)->sy = WEAPONTOP + FixedMul(PL($p:int)->bob, finesine[a]); }`
+    nil
+}
+
+;; The weapon of a player, from `at` (a path), and in its attack from
+;; `aat`; `row`: the row where it is ready (the chainsaw has two).
+task Body (p, at, aat, row) {
+    var a = aat
+    var r = row
+    var next = nil
+    goto at
+
+    ::bring::                       ;; P_BringUpWeapon
+    `if (PL($p:int)->pendingweapon == wp_nochange) PL($p:int)->pendingweapon = PL($p:int)->readyweapon;`
+    `if (PL($p:int)->pendingweapon == wp_chainsaw) S_StartSound(MO($p:int), sfx_sawup);`
+    `PL($p:int)->pendingweapon = wp_nochange; PS($p:int, ps_weapon)->sy = WEAPONBOTTOM;`
+
+    ::up::                          ;; A_Raise, at each row
+    loop {
+        show(p, `:number.integer wp_up($p:int)`)
+        `PS($p:int, ps_weapon)->sy -= RAISESPEED;`
+        if `:boolean PS($p:int, ps_weapon)->sy <= WEAPONTOP` {
+            `PS($p:int, ps_weapon)->sy = WEAPONTOP;`
+            set r = `:number.integer wp_ready($p:int)`
+            goto :ready
+        }
+        ::upw::
+        await Wait(p)
+    }
+
+    ::ready::
+    loop {
+        show(p, r)
+        match ready(p) {
+            :drop => goto :drop
+            :fire => goto :fire
+            else  => nil
+        }
+        ::readyw::
+        await Wait(p)
+        set r = `:number.integer states[$r:int].nextstate`   ;; the chainsaw: its two rows
+    }
+
+    ::fire::                        ;; P_FireWeapon
+    if !has_ammo(p) {
+        goto :drop
+    }
+    `P_SetMobjState(MO($p:int), S_PLAY_ATK1);`
+    ::attack::
+    do {
+        val w = `:number.integer PL($p:int)->readyweapon`
+        set next = await ATTACKS@w(p, a)
+        set a = nil
+    }
+    match next {
+        :fire => goto :fire
+        :drop => goto :drop
+        else  => {
+            set r = `:number.integer wp_ready($p:int)`
+            goto :ready
+        }
+    }
+
+    ::drop::                        ;; A_Lower, at each row
+    loop {
+        show(p, `:number.integer wp_down($p:int)`)
+        `PS($p:int, ps_weapon)->sy += LOWERSPEED;`
+        if `:boolean PS($p:int, ps_weapon)->sy >= WEAPONBOTTOM` {
+            if `:boolean PL($p:int)->playerstate == PST_DEAD` {
+                `PS($p:int, ps_weapon)->sy = WEAPONBOTTOM;`
+            } else {
+                if `:boolean !PL($p:int)->health` {
+                    `PS($p:int, ps_weapon)->state = NULL;`
+                    return(nil)                 ;; no weapon
+                }
+                `PL($p:int)->readyweapon = PL($p:int)->pendingweapon;`
+                goto :bring
             }
+        }
+        ::dropw::
+        await Wait(p)
+    }
+}
+
+;; The weapon of a player: its Body, from each start (C: a player is
+;; born, or dies; a save is loaded), until the next.
+task Gun (p) {
+    val me = task
+    `GUN_TASK[$p:int] = $me; GUN_ON[$p:int] = 1;`
+    defer { `GUN_ON[$p:int] = 0;` }
+    var ev = await :gun.start
+    loop {
+        par :any {
+            await Body(p, ev.at, ev.aat, ev.row)
+            set ev = await :gun.start
+        } with {
+            set ev = await :gun.start
+        }
+    }
+}
+
+pin guns = tasks()
+loop p in `:number.integer MAXPLAYERS` {
+    spawn @guns Gun(p)
+}
+
+;; After a load (save.atm): each weapon goes on where its row says.
+func restore (p) {
+    val st = row_wp(p)
+    if st == 0 {
+        return(nil)
+    }
+    val e = ifs {
+        st == `:number.integer wp_up($p:int)`   => :gun.start [at = :up [:upw]]
+        st == `:number.integer wp_down($p:int)` => :gun.start [at = :drop [:dropw]]
+        ROWS@st != nil => :gun.start [at = :attack, aat = ROWS@st]
+        else => :gun.start [at = :ready [:readyw], row = st]
+    }
+    `if (GUN_ON[$p:int]) { a_inc($e); doom_emit_to_v(GUN_TASK[$p:int], $e); }`
+}
+
+;; P_MovePsprites: the weapon gets its tic (its task counts its time),
+;; the flash goes through its rows; the flash goes where the weapon is.
+func move_psprites (p) {
+    if `:boolean PS($p:int, ps_weapon)->state` {
+        `if (GUN_ON[$p:int]) doom_emit_to(GUN_TASK[$p:int], "gtic");`
+    }
+    if `:boolean PS($p:int, ps_flash)->state && PS($p:int, ps_flash)->tics != -1` {
+        `PS($p:int, ps_flash)->tics--;`
+        if `:boolean !PS($p:int, ps_flash)->tics` {
+            set_psprite(p, PS_FLASH, `:number.integer PS($p:int, ps_flash)->state->nextstate`)
         }
     }
     `PS($p:int, ps_flash)->sx = PS($p:int, ps_weapon)->sx; PS($p:int, ps_flash)->sy = PS($p:int, ps_weapon)->sy;`
@@ -490,12 +935,14 @@ spawn {
     loop {
         val e = await :wp
         match tag(e) {
-            :wp.setup => setup(e.player)
-            :wp.drop  => {
-                val p = e.player
-                set_psprite(p, PS_WEAPON, `:number.integer WI($p:int).downstate`)
+            :wp.act     => ACTIONS@(e.action)(e.player, e.pos)
+            :wp.restore => {
+                loop p in `:number.integer MAXPLAYERS` {
+                    if `:boolean playeringame[$p:int]` {
+                        restore(p)
+                    }
+                }
             }
-            :wp.act   => ACTIONS@(e.action)(e.player, e.pos)
         }
     }
 }

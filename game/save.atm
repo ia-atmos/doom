@@ -659,6 +659,7 @@ func load (s) {
     }
     `sv_links($s);`
     emit @:global :switch.ev.restore [buttons=s.buttons]
+    emit @:global :wp.restore          ;; the weapons go on where their rows say
 }
 
 ;; The reload of the test platform: the save, as text, and back.

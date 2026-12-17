@@ -129,11 +129,15 @@ structs field by field; they go as each part moves to Atmos.
 
 ## I3. The player and its weapons (slice 3)
 
-`p_user.c` (219), `p_pspr.c` (536): the movement of the player, the
-view bob, the use and the fire; each weapon as a sequence (raise,
-ready, fire, the refire, lower), in the place of its rows of
-`states[]`; the two sprites of the weapon (gun and flash) as two tasks.
-The rows of the weapons leave the table.
+Done 2026-12-17: `game/player.atm` (`p_user.c`: a task per player);
+`game/weapons.atm` (`p_pspr.c` but `A_BFGSpray`): the sprite of the
+weapon by tasks, `Gun` per player (up, ready, fire, down) and one task
+per weapon for its attack (`Fist`, `Pistol`, `Shotgun`, `Chaingun`,
+`Missile`, `Plasma`, `BFG`, `Saw`, `SuperShotgun`), a label at each row,
+where a load resumes it from the row of the sprite. The rows of the
+table give the frames and the times; the next rows and the actions of
+the weapons are the code now (the author: "faz as 9 armas como tasks"),
+so DeHackEd no longer changes those. The flash goes by the rows.
 
 ## I4. The objects and the monsters (slice 4)
 
