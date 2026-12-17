@@ -21,7 +21,7 @@
 ;; renamed; P_InitSwitchList and its table stay. P_UpdateSpecials of
 ;; p_spec.c is this module's (lines.atm includes p_spec.c).
 
-import iter, vector
+import iter, vector, data
 import "../thinkers.atm"
 
 ```:prelude.c
@@ -306,6 +306,13 @@ spawn {
                 ;; clears buttonlist (a button is not saved)
                 loop i in MAXBUTTONS {
                     set BUTTONS@i = nil
+                }
+            }
+            :switch.ev.restore => {                ;; the buttons of a save
+                loop i in MAXBUTTONS {
+                    val b = e.buttons@i
+                    set BUTTONS@i = if b == nil => nil => data.copy(b)
+                    mirror(i)
                 }
             }
             :switch.ev.change => change(e.line, e.again != 0)

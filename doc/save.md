@@ -58,7 +58,24 @@ closed: the reload calls `AM_Ticker` too (in C it does nothing with the
 map closed), or the automap of the program, open until its next tic,
 would take a key that C gives to the game.
 
-## On the rewrite
+## The save of the rewrite (2026-12-17)
+
+`game/save.atm` writes the state of the level as data (`:Save [...]`,
+plan `261216-doom-impl.md`, slice 2) and reads it back; the reload of
+the test platform uses it in the program (text through `data.dump` and
+`data.load`), with no level loaded again, so the input and the automap
+stay as they are.
+
+`tst/reload.sh all` with no `REF`, a reload every 35 frames and every 7:
+all 46 runs (23 tests, the demos aside) have the trace of the run with
+none, at every column: the first save of this game that keeps it.
+
+What the test sees, by changing the reader: the index of `P_Random`
+(+1) and the targets of the things (lost) fail `level` and `death`. The
+order of the things in a block of the map, reversed, fails nothing: no
+run reaches a block where it matters.
+
+## On the rewrite (before)
 
 The save of the rewrite (`:Save [...]`, plan `261216-doom-logic.md`)
 holds all of these, so `tst/reload.sh` passes on it: that is the check

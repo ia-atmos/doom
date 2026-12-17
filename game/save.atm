@@ -285,8 +285,241 @@ static AVal sv_world (void) {
     return s;
 }
 
+// THE READER
+
+static AVal sv_f (AVal t, const char* k) {          // a field (borrowed)
+    return a_tab_get(A_TAB_OF(t), a_tagz(k));
+}
+static long sv_g (AVal t, const char* k) {
+    AVal v = sv_f(t, k);
+    return (v.type == A_NIL) ? 0 : (v.type == A_BOOL ? v.u.b : a_dbl(v));
+}
+static AVal sv_x (AVal t, long i) {                 // a place (borrowed)
+    return a_tab_get(A_TAB_OF(t), a_int(i));
+}
+static long sv_xi (AVal t, long i) {
+    AVal v = sv_x(t, i);
+    return (v.type == A_NIL) ? 0 : a_dbl(v);
+}
+static int sv_n (AVal t) {                          // the places 0.. of a vector
+    int n = 0;
+    while (sv_x(t, n).type != A_NIL) n++;
+    return n;
+}
+static mobj_t* sv_thing (long i) {
+    return (i < 0 || i >= SV_N) ? NULL : (mobj_t*) SV_TH[i];
+}
+
+// The dynamic state of the level goes: the thinkers (and so the tasks
+// of the specials, at :thinkers.reset), the links of the things, the
+// arrays of C of the specials.
+static void sv_clear (int n) {
+    thinker_t* th = thinkercap.next;
+    while (th != &thinkercap) {
+        thinker_t* next = th->next;
+        Z_Free(th);
+        th = next;
+    }
+    P_InitThinkers();
+    for (int i = 0; i < numsectors; i++) {
+        sectors[i].thinglist = NULL;
+        sectors[i].specialdata = NULL;
+    }
+    memset(blocklinks, 0, bmapwidth * bmapheight * sizeof(*blocklinks));
+    for (int i = 0; i < MAXPLATS; i++) activeplats[i] = NULL;
+    for (int i = 0; i < MAXCEILINGS; i++) activeceilings[i] = NULL;
+    memset(buttonlist, 0, MAXBUTTONS * sizeof(button_t));
+    SV_N = n;
+    SV_TH = realloc(SV_TH, (n + 1) * sizeof(*SV_TH));
+    memset(SV_TH, 0, (n + 1) * sizeof(*SV_TH));
+}
+
+// The sections of C, but the thinkers.
+static void sv_apply (AVal s) {
+    AVal t = sv_f(s, "time");
+    leveltime = sv_g(t, "leveltime");
+    levelstarttic = sv_g(t, "levelstarttic");
+    t = sv_f(s, "random");
+    rndindex = sv_g(t, "rnd");
+    prndindex = sv_g(t, "prnd");
+    t = sv_f(s, "level");
+    totalkills = sv_g(t, "totalkills");
+    totalitems = sv_g(t, "totalitems");
+    totalsecret = sv_g(t, "totalsecret");
+    levelTimer = sv_g(t, "timer");
+    levelTimeCount = sv_g(t, "timecount");
+    bodyqueslot = sv_g(t, "bodyqueslot");
+    iquehead = sv_g(t, "iquehead");
+    iquetail = sv_g(t, "iquetail");
+    AVal iq = sv_f(t, "ique");
+    for (int k = 0, n = sv_n(iq); k < n; k++) {
+        AVal q = sv_x(iq, k);
+        int i = sv_g(q, "place");
+        itemrespawnque[i].x = sv_g(q, "x");
+        itemrespawnque[i].y = sv_g(q, "y");
+        itemrespawnque[i].angle = sv_g(q, "angle");
+        itemrespawnque[i].type = sv_g(q, "type");
+        itemrespawnque[i].options = sv_g(q, "options");
+        itemrespawntime[i] = sv_g(q, "time");
+    }
+    AVal secs = sv_f(s, "sectors");
+    for (int i = 0; i < numsectors; i++) {
+        AVal x = sv_x(secs, i);
+        sector_t* sec = &sectors[i];
+        sec->floorheight = sv_g(x, "floorheight");
+        sec->ceilingheight = sv_g(x, "ceilingheight");
+        sec->floorpic = sv_g(x, "floorpic");
+        sec->ceilingpic = sv_g(x, "ceilingpic");
+        sec->lightlevel = sv_g(x, "lightlevel");
+        sec->special = sv_g(x, "special");
+        sec->tag = sv_g(x, "tag");
+        sec->soundtraversed = sv_g(x, "soundtraversed");
+    }
+    AVal sds = sv_f(s, "sides");
+    for (int i = 0; i < numsides; i++) {
+        AVal x = sv_x(sds, i);
+        sides[i].textureoffset = sv_g(x, "textureoffset");
+        sides[i].rowoffset = sv_g(x, "rowoffset");
+        sides[i].toptexture = sv_g(x, "toptexture");
+        sides[i].midtexture = sv_g(x, "midtexture");
+        sides[i].bottomtexture = sv_g(x, "bottomtexture");
+    }
+    AVal lns = sv_f(s, "lines");
+    for (int i = 0; i < numlines; i++) {
+        AVal x = sv_x(lns, i);
+        lines[i].special = sv_g(x, "special");
+        lines[i].flags = sv_g(x, "flags");
+        lines[i].tag = sv_g(x, "tag");
+    }
+    AVal scr = sv_f(s, "scrollers");
+    numlinespecials = sv_n(scr);
+    for (int i = 0; i < numlinespecials; i++) linespeciallist[i] = &lines[sv_xi(scr, i)];
+}
+
+// A thing, at the place i of the list.
+static void sv_mobj_new (int i, AVal m) {
+    mobj_t* mo = Z_Malloc(sizeof(*mo), PU_LEVEL, NULL);
+    memset(mo, 0, sizeof(*mo));
+    mo->type = sv_g(m, "type");
+    mo->info = &mobjinfo[mo->type];
+    mo->x = sv_g(m, "x"); mo->y = sv_g(m, "y"); mo->z = sv_g(m, "z");
+    mo->angle = (angle_t) (int) sv_g(m, "angle");
+    mo->sprite = sv_g(m, "sprite"); mo->frame = sv_g(m, "frame");
+    mo->floorz = sv_g(m, "floorz"); mo->ceilingz = sv_g(m, "ceilingz");
+    mo->radius = sv_g(m, "radius"); mo->height = sv_g(m, "height");
+    mo->momx = sv_g(m, "momx"); mo->momy = sv_g(m, "momy"); mo->momz = sv_g(m, "momz");
+    mo->validcount = sv_g(m, "validcount");
+    mo->tics = sv_g(m, "tics");
+    mo->state = &states[sv_g(m, "state")];
+    mo->flags = sv_g(m, "flags");
+    mo->health = sv_g(m, "health");
+    mo->movedir = sv_g(m, "movedir"); mo->movecount = sv_g(m, "movecount");
+    mo->reactiontime = sv_g(m, "reactiontime");
+    mo->threshold = sv_g(m, "threshold");
+    mo->lastlook = sv_g(m, "lastlook");
+    AVal sp = sv_f(m, "spawnpoint");
+    mo->spawnpoint.x = sv_g(sp, "x"); mo->spawnpoint.y = sv_g(sp, "y");
+    mo->spawnpoint.angle = sv_g(sp, "angle"); mo->spawnpoint.type = sv_g(sp, "type");
+    mo->spawnpoint.options = sv_g(sp, "options");
+    mo->thinker.function.acp1 = (actionf_p1) P_MobjThinker;
+    P_AddThinker(&mo->thinker);
+    SV_TH[i] = &mo->thinker;
+}
+
+// The references and the links of the things, the players, the buttons.
+static void sv_links (AVal s) {
+    AVal ths = sv_f(s, "thinkers");
+    for (int i = 0; i < SV_N; i++) {
+        AVal m = sv_x(ths, i);
+        if (SV_TH[i] == NULL || SV_TH[i]->function.acp1 != (actionf_p1) P_MobjThinker) continue;
+        mobj_t* mo = (mobj_t*) SV_TH[i];
+        mo->target = sv_thing(sv_g(m, "target"));
+        mo->tracer = sv_thing(sv_g(m, "tracer"));
+        int p = sv_g(m, "player");
+        mo->player = (p < 0) ? NULL : &players[p];
+        mo->subsector = R_PointInSubsector(mo->x, mo->y);
+    }
+    AVal secs = sv_f(s, "sectors");
+    for (int i = 0; i < numsectors; i++) {
+        AVal x = sv_x(secs, i);
+        sectors[i].soundtarget = sv_thing(sv_g(x, "soundtarget"));
+        AVal l = sv_f(x, "things");
+        mobj_t* prev = NULL;
+        for (int k = 0, n = sv_n(l); k < n; k++) {
+            mobj_t* mo = sv_thing(sv_xi(l, k));
+            mo->sprev = prev;
+            mo->snext = NULL;
+            if (prev) prev->snext = mo; else sectors[i].thinglist = mo;
+            prev = mo;
+        }
+    }
+    AVal blks = sv_f(s, "blocks");
+    for (int c = 0; c < bmapwidth * bmapheight; c++) {
+        AVal l = sv_x(blks, c);
+        if (l.type == A_NIL) continue;
+        mobj_t* prev = NULL;
+        for (int k = 0, n = sv_n(l); k < n; k++) {
+            mobj_t* mo = sv_thing(sv_xi(l, k));
+            mo->bprev = prev;
+            mo->bnext = NULL;
+            if (prev) prev->bnext = mo; else blocklinks[c] = mo;
+            prev = mo;
+        }
+    }
+    AVal bq = sv_f(sv_f(s, "level"), "bodyque");
+    for (int i = 0; i < 32; i++) bodyque[i] = sv_thing(sv_xi(bq, i));
+
+    AVal pls = sv_f(s, "players");
+    for (int i = 0; i < MAXPLAYERS; i++) {
+        AVal x = sv_x(pls, i);
+        if (x.type == A_NIL) continue;
+        player_t* p = &players[i];
+        p->mo = sv_thing(sv_g(x, "mo"));
+        p->playerstate = sv_g(x, "playerstate");
+        p->viewz = sv_g(x, "viewz"); p->viewheight = sv_g(x, "viewheight");
+        p->deltaviewheight = sv_g(x, "deltaviewheight"); p->bob = sv_g(x, "bob");
+        p->health = sv_g(x, "health");
+        p->armorpoints = sv_g(x, "armorpoints"); p->armortype = sv_g(x, "armortype");
+        AVal v = sv_f(x, "powers");
+        for (int k = 0; k < NUMPOWERS; k++) p->powers[k] = sv_xi(v, k);
+        v = sv_f(x, "cards");
+        for (int k = 0; k < NUMCARDS; k++) p->cards[k] = sv_xi(v, k);
+        p->backpack = sv_g(x, "backpack");
+        v = sv_f(x, "frags");
+        for (int k = 0; k < MAXPLAYERS; k++) p->frags[k] = sv_xi(v, k);
+        p->readyweapon = sv_g(x, "readyweapon"); p->pendingweapon = sv_g(x, "pendingweapon");
+        v = sv_f(x, "weaponowned");
+        for (int k = 0; k < NUMWEAPONS; k++) p->weaponowned[k] = sv_xi(v, k);
+        v = sv_f(x, "ammo");
+        for (int k = 0; k < NUMAMMO; k++) p->ammo[k] = sv_xi(v, k);
+        v = sv_f(x, "maxammo");
+        for (int k = 0; k < NUMAMMO; k++) p->maxammo[k] = sv_xi(v, k);
+        p->attackdown = sv_g(x, "attackdown"); p->usedown = sv_g(x, "usedown");
+        p->cheats = sv_g(x, "cheats"); p->refire = sv_g(x, "refire");
+        p->killcount = sv_g(x, "killcount"); p->itemcount = sv_g(x, "itemcount");
+        p->secretcount = sv_g(x, "secretcount");
+        p->damagecount = sv_g(x, "damagecount"); p->bonuscount = sv_g(x, "bonuscount");
+        p->attacker = sv_thing(sv_g(x, "attacker"));
+        p->extralight = sv_g(x, "extralight");
+        p->fixedcolormap = sv_g(x, "fixedcolormap"); p->colormap = sv_g(x, "colormap");
+        v = sv_f(x, "psprites");
+        for (int k = 0; k < NUMPSPRITES; k++) {
+            AVal q = sv_x(v, k);
+            int st = sv_g(q, "state");
+            p->psprites[k].state = (st < 0) ? NULL : &states[st];
+            p->psprites[k].tics = sv_g(q, "tics");
+            p->psprites[k].sx = sv_g(q, "sx"); p->psprites[k].sy = sv_g(q, "sy");
+        }
+        p->didsecret = sv_g(x, "didsecret");
+    }
+}
+
 // The test platform writes the save at a frame (`<frame> dump <file>`):
 // a weak function there, this one in the program.
+void TST_Reload_Data (void) {
+    doom_emit("save.reload");
+}
+
 void TST_Dump (const char* file) {
     AVal e = doom_evt("save.write");
     a_tab_set(A_TAB_OF(e), a_tagz("file"), a_bytesz(file));
@@ -330,6 +563,36 @@ func save () {
     s
 }
 
+;; The module of each kind of special, by the tag of its record.
+val RESTORE = &[
+    Fire = :light.restore, Flash = :light.restore, Strobe = :light.restore,
+    Glow = :light.restore, Door = :door.ev.restore, Plat = :plat.ev.restore,
+    Ceiling = :ceil.ev.restore, Floor = :floor.ev.restore,
+]
+
+;; The level as the table `s` says: its dynamic state goes, then each
+;; section, the thinkers in their order (the things by C, the specials by
+;; their modules, at their labels), then the references and the links.
+func load (s) {
+    val n = #s.thinkers
+    `sv_clear($n:int);`
+    `sv_apply($s);`
+    loop i in n {
+        val t = s.thinkers@i
+        if tag(t) == :Mobj {
+            `sv_mobj_new($i:int, $t);`
+        } else {
+            val e = [rec=t]
+            tag(e, RESTORE@(tag(t)))
+            emit @:global (e)
+        }
+    }
+    `sv_links($s);`
+    emit @:global :switch.ev.restore [buttons=s.buttons]
+}
+
+;; The reload of the test platform: the save, as text, and back.
+
 spawn {
     loop {
         val e = await :save.write
@@ -338,4 +601,11 @@ spawn {
     }
 }
 
-[ save = save ]
+spawn {
+    loop {
+        await :save.reload
+        load(data.load(data.dump(save())))
+    }
+}
+
+[ save = save, load = load ]

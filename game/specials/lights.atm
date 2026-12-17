@@ -58,6 +58,25 @@ static void light_load (const char* tag, thinker_t* th, sector_t* sec,
     doom_emit_v(e);
 }
 
+void T_FireFlicker (fireflicker_t* f);
+
+// A light of a save (save.atm): its struct, in the list; its slot.
+static int light_restore (int kind, int s) {
+    thinker_t* th;
+    switch (kind) {
+      case 0: { fireflicker_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0); f->sector = &sectors[s];
+                th = &f->thinker; th->function.acp1 = (actionf_p1) T_FireFlicker; break; }
+      case 1: { lightflash_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0); f->sector = &sectors[s];
+                th = &f->thinker; th->function.acp1 = (actionf_p1) T_LightFlash; break; }
+      case 2: { strobe_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0); f->sector = &sectors[s];
+                th = &f->thinker; th->function.acp1 = (actionf_p1) T_StrobeFlash; break; }
+      default: { glow_t* g = Z_Malloc(sizeof(*g), PU_LEVSPEC, 0); g->sector = &sectors[s];
+                th = &g->thinker; th->function.acp1 = (actionf_p1) T_Glow; break; }
+    }
+    P_AddThinker(th);
+    return th_add(th);
+}
+
 static int light_across (int s, int i) {
     sector_t* o = getNextSector(sectors[s].lines[i], &sectors[s]);
     return (o == NULL) ? -1 : (o - sectors);
@@ -261,6 +280,13 @@ task Glow (r) {
 
 ;; A new light, or one loaded by p_saveg.c (`e.load`): its record.
 func record (e) {
+    if tag(e) == :light.restore {           ;; a light of a save
+        val r = data.copy(e.rec)
+        val k = match tag(r) { :Fire => 0 ; :Flash => 1 ; :Strobe => 2 ; else => 3 }
+        val sec = r.sector
+        set r.slot = `:number.integer light_restore($k:int, $sec:int)`
+        return(r)
+    }
     val s = e.sector
     match tag(e) {
         :light.fire => :Fire [

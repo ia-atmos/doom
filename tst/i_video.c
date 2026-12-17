@@ -559,6 +559,11 @@ static void TST_Shot (const char *file)
     fclose(f);
 }
 
+// The save of the program as data (game/save.atm), if this is the
+// program (the engine all in C has none).
+void TST_Dump (const char* file) __attribute__((weak));
+void TST_Reload_Data (void) __attribute__((weak));
+
 // The reload: the steps of G_DoSaveGame and G_DoLoadGame, with no
 // message, no file of a slot, and no screen wipe.
 
@@ -570,6 +575,14 @@ static void TST_Reload (void)
 
     if (gamestate != GS_LEVEL)
     {
+        return;
+    }
+
+    // the program saves as data (game/save.atm): its own reload, which
+    // keeps the input and the automap as they are (it loads no level)
+    if (TST_Reload_Data != NULL)
+    {
+        TST_Reload_Data();
         return;
     }
 
@@ -616,9 +629,6 @@ static void TST_Reload (void)
     AM_Ticker();
 }
 
-// The save of the program as data (game/save.atm), if this is the
-// program (the engine all in C has none).
-void TST_Dump (const char* file) __attribute__((weak));
 
 // A call of the script, as a line with that special would make it.
 static void TST_Call (tst_cmd_t* cmd)

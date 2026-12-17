@@ -405,6 +405,14 @@ spawn {
                             }
                         }
 
+                        ;; a floor of a save (save.atm)
+                        :floor.ev.restore => {
+                            val r = data.copy(e.rec)
+                            val s = r.sector
+                            set r.slot = `:number.integer floor_new($s:int)`
+                            vector.insert(news, r)
+                        }
+
                         ;; a struct of C (the donut, or p_saveg.c)
                         :floor.ev.load => {
                             vector.insert(news, :Floor [

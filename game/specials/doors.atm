@@ -497,6 +497,14 @@ spawn {
                             vector.insert(news, r)
                         }
 
+                        ;; a door of a save (save.atm), at its label
+                        :door.ev.restore => {
+                            val r = data.copy(e.rec)
+                            val s = r.sector
+                            set r.slot = `:number.integer door_new($s:int)`
+                            vector.insert(news, r)
+                        }
+
                         ;; a struct of C that p_saveg.c loaded
                         :door.ev.load => {
                             vector.insert(news, :Door [
