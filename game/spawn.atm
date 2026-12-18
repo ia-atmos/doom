@@ -1,0 +1,343 @@
+;; THE BIRTH OF THE THINGS
+;;
+;; How a thing is born (p_mobj.c): a new struct with what its kind says
+;; (its size, its flags, its health, its first row), on the floor or the
+;; ceiling, in its block and its sector, a thinker in the list
+;; (P_SpawnMobj); the things of the map at the start of a level, as the
+;; skill and the kind of game say (P_SpawnMapThing), the players
+;; (P_SpawnPlayer), the puffs and the blood of the shots, the missiles
+;; of the monsters and of the players.
+;;
+;; The thing is a struct of C still: the struct being born is NEW in C
+;; until its thinker gives it its slot; the map thing being spawned is
+;; MT. The functions keep their names in C (p_setup.c, g_game.c,
+;; p_enemy.c, ... call them), and call these by doom_fn. In the variant,
+;; p_mobj.c is var/zombie.atm's, and these are not used.
+
+import bit
+val fx = import "../fx.atm"
+import "thinkers.atm"
+val map = import "map.atm"
+val collide = import "collide.atm"
+
+```:prelude.c
+#include "p_local.h"
+#include "doomstat.h"
+#include "s_sound.h"
+#include "m_random.h"
+#include "r_main.h"
+#include "st_stuff.h"
+#include "hu_stuff.h"
+#include "z_zone.h"
+#include "i_system.h"
+#include "g_game.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
+
+// The struct being born, and the map thing being spawned.
+static mobj_t* NEW;
+static mapthing_t* MT;
+
+static AVal SP_MOBJ, SP_MAPTHING, SP_PLAYER, SP_PUFF, SP_BLOOD, SP_MISSILE, SP_PMISSILE;
+
+#ifndef DOOM_VARIANT
+
+mobj_t* P_SpawnMobj (fixed_t x, fixed_t y, fixed_t z, mobjtype_t type) {
+    return th_ptr(doom_fn(SP_MOBJ, 4, x, y, z, type));
+}
+
+void P_SpawnMapThing (mapthing_t* mt) {
+    mapthing_t* prev = MT;
+    MT = mt;
+    doom_fn(SP_MAPTHING, 0);
+    MT = prev;
+}
+
+void P_SpawnPlayer (mapthing_t* mt) {
+    mapthing_t* prev = MT;
+    MT = mt;
+    doom_fn(SP_PLAYER, 0);
+    MT = prev;
+}
+
+void P_SpawnPuff (fixed_t x, fixed_t y, fixed_t z) {
+    doom_fn(SP_PUFF, 3, x, y, z);
+}
+
+void P_SpawnBlood (fixed_t x, fixed_t y, fixed_t z, int damage) {
+    doom_fn(SP_BLOOD, 4, x, y, z, damage);
+}
+
+mobj_t* P_SpawnMissile (mobj_t* source, mobj_t* dest, mobjtype_t type) {
+    return th_ptr(doom_fn(SP_MISSILE, 3, th_find(source), th_find(dest), type));
+}
+
+void P_SpawnPlayerMissile (mobj_t* source, mobjtype_t type) {
+    doom_fn(SP_PMISSILE, 2, th_find(source), type);
+}
+
+// A shooter of NULL is this dummy (P_LineAttack of an action with no
+// target).
+mobj_t* P_SubstNullMobj (mobj_t* mo) {
+    if (mo == NULL) {
+        static mobj_t dummy;
+        dummy.x = 0;
+        dummy.y = 0;
+        dummy.z = 0;
+        dummy.flags = 0;
+        mo = &dummy;
+    }
+    return mo;
+}
+#endif
+```
+
+val FRACBITS = 16
+val FRACUNIT = fx.unit
+val ONFLOORZ   = `:number.integer ONFLOORZ`
+val ONCEILINGZ = `:number.integer ONCEILINGZ`
+
+func random () { `:number.integer P_Random()` }
+
+;; P_SpawnMobj: a thing of the kind `kind` at (x, y, z), z on the floor
+;; (ONFLOORZ) or under the ceiling (ONCEILINGZ): its slot.
+func spawn_mobj (x, y, z, kind) {
+    `NEW = Z_Malloc(sizeof(*NEW), PU_LEVEL, NULL); memset(NEW, 0, sizeof(*NEW));`
+    `NEW->type = $kind:int; NEW->info = &mobjinfo[$kind:int];`
+    `NEW->x = $x:int; NEW->y = $y:int;`
+    `NEW->radius = NEW->info->radius; NEW->height = NEW->info->height;`
+    `NEW->flags = NEW->info->flags; NEW->health = NEW->info->spawnhealth;`
+    if `:boolean gameskill != sk_nightmare` {
+        `NEW->reactiontime = NEW->info->reactiontime;`
+    }
+    val look = random() % `:number.integer MAXPLAYERS`
+    `NEW->lastlook = $look:int;`
+    ;; its first row, with no action
+    `NEW->state = &states[NEW->info->spawnstate]; NEW->tics = NEW->state->tics;`
+    `NEW->sprite = NEW->state->sprite; NEW->frame = NEW->state->frame;`
+    ;; in its block and its sector, between their heights
+    `P_SetThingPosition(NEW);`
+    `NEW->floorz = NEW->subsector->sector->floorheight; NEW->ceilingz = NEW->subsector->sector->ceilingheight;`
+    ifs {
+        z == ONFLOORZ   => { `NEW->z = NEW->floorz;` }
+        z == ONCEILINGZ => { `NEW->z = NEW->ceilingz - NEW->info->height;` }
+        else            => { `NEW->z = $z:int;` }
+    }
+    `NEW->thinker.function.acp1 = (actionf_p1) P_MobjThinker;`
+    `P_AddThinker(&NEW->thinker);`         ;; its slot, and its task
+    `:number.integer th_find(NEW)`
+}
+
+;; The z of a thing of the kind `i` born on the map: on the ceiling, or
+;; on the floor.
+func map_z (i) {
+    if `:boolean mobjinfo[$i:int].flags & MF_SPAWNCEILING` => ONCEILINGZ => ONFLOORZ
+}
+
+;; The angle of a thing of the map, in eighths.
+func map_angle (s) {
+    `MO($s:int)->angle = ANG45 * (MT->angle / 45);`
+}
+
+;; P_SpawnMapThing: a thing of the map at the start of a level: a start
+;; of deathmatch, of a player (who is born there, but in deathmatch), or
+;; a thing that the skill, the kind of game and -nomonsters allow.
+func spawn_map_thing () {
+    val t = `:number.integer MT->type`
+    ifs {
+        t == 11 => {
+            `if (deathmatch_p < &deathmatchstarts[10]) { memcpy(deathmatch_p, MT, sizeof(*MT)); deathmatch_p++; }`
+        }
+        t <= 0 => {}
+        t <= 4 => {
+            `playerstarts[$t:int - 1] = *MT; playerstartsingame[$t:int - 1] = true;`
+            if `:boolean !deathmatch` {
+                spawn_player()
+            }
+        }
+        `:boolean !netgame && (MT->options & 16)` => {}           ;; of multiplayer only
+        else => {
+            val skill = ifs {
+                `:boolean gameskill == sk_baby` => 1
+                `:boolean gameskill == sk_nightmare` => 4
+                else => `:number.integer (int) (1U << ((gameskill - 1) & 0x1F))`
+            }
+            if `:boolean MT->options & $skill:int` {
+                var i = 0
+                loop {
+                    until (i == `:number.integer NUMMOBJTYPES`) || `:boolean mobjinfo[$i:int].doomednum == $t:int`
+                    set i = i + 1
+                }
+                if i == `:number.integer NUMMOBJTYPES` {
+                    `I_Error("P_SpawnMapThing: Unknown type %i at (%i, %i)", MT->type, MT->x, MT->y);`
+                }
+                ifs {
+                    `:boolean deathmatch && (mobjinfo[$i:int].flags & MF_NOTDMATCH)` => {}
+                    `:boolean nomonsters && ($i:int == MT_SKULL || (mobjinfo[$i:int].flags & MF_COUNTKILL))` => {}
+                    else => {
+                        val s = spawn_mobj(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, map_z(i), i)
+                        `MO($s:int)->spawnpoint = *MT;`
+                        if `:boolean MO($s:int)->tics > 0` {
+                            ;; the things of the map do not all move at once
+                            val r = random()
+                            `MO($s:int)->tics = 1 + ($r:int % MO($s:int)->tics);`
+                        }
+                        `if (MO($s:int)->flags & MF_COUNTKILL) totalkills++;`
+                        `if (MO($s:int)->flags & MF_COUNTITEM) totalitems++;`
+                        map_angle(s)
+                        `if (MT->options & MTF_AMBUSH) MO($s:int)->flags |= MF_AMBUSH;`
+                    }
+                }
+            }
+        }
+    }
+}
+
+;; P_SpawnPlayer: the player of the start MT is born there (again, if it
+;; is reborn), with its weapons up, and its status bar and messages
+;; started if it is the one of this machine.
+func spawn_player () {
+    val t = `:number.integer MT->type`
+    if (t != 0) && `:boolean playeringame[$t:int - 1]` {
+        val p = t - 1
+        `if (players[$p:int].playerstate == PST_REBORN) G_PlayerReborn($p:int);`
+        val s = spawn_mobj(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, ONFLOORZ, `:number.integer MT_PLAYER`)
+        ;; the colors of the other players
+        if t > 1 {
+            `MO($s:int)->flags |= ($t:int - 1) << MF_TRANSSHIFT;`
+        }
+        map_angle(s)
+        `MO($s:int)->player = &players[$p:int]; MO($s:int)->health = players[$p:int].health;`
+        `players[$p:int].mo = MO($s:int); players[$p:int].playerstate = PST_LIVE;`
+        `players[$p:int].refire = 0; players[$p:int].message = NULL;`
+        `players[$p:int].damagecount = 0; players[$p:int].bonuscount = 0;`
+        `players[$p:int].extralight = 0; players[$p:int].fixedcolormap = 0;`
+        `players[$p:int].viewheight = VIEWHEIGHT;`
+        `P_SetupPsprites(&players[$p:int]);`
+        `if (deathmatch) { for (int k = 0; k < NUMCARDS; k++) players[$p:int].cards[k] = true; }`
+        if `:boolean $p:int == consoleplayer` {
+            `ST_Start(); HU_Start();`
+        }
+    }
+}
+
+;; The z of a puff or of blood: a bit up or down, by chance.
+func splash_z (z) {
+    z + `:number.integer P_SubRandom() << 10`
+}
+
+;; The time of a new puff or blood, a few tics less, by chance.
+func shorter (s) {
+    `MO($s:int)->tics -= P_Random() & 3;`
+    `if (MO($s:int)->tics < 1) MO($s:int)->tics = 1;`
+}
+
+;; P_SpawnPuff: the puff of a shot that hit a wall (smaller in melee).
+func spawn_puff (x, y, z) {
+    val s = spawn_mobj(x, y, splash_z(z), `:number.integer MT_PUFF`)
+    `MO($s:int)->momz = FRACUNIT;`
+    shorter(s)
+    if `:boolean attackrange == MELEERANGE` {
+        `P_SetMobjState(MO($s:int), S_PUFF3);`
+    }
+}
+
+;; P_SpawnBlood: the blood of a shot that hit a thing (less for less
+;; damage).
+func spawn_blood (x, y, z, damage) {
+    val s = spawn_mobj(x, y, splash_z(z), `:number.integer MT_BLOOD`)
+    `MO($s:int)->momz = FRACUNIT*2;`
+    shorter(s)
+    ifs {
+        (damage <= 12) && (damage >= 9) => { `P_SetMobjState(MO($s:int), S_BLOOD2);` }
+        damage < 9 => { `P_SetMobjState(MO($s:int), S_BLOOD3);` }
+        else => {}
+    }
+}
+
+;; P_CheckMissileSpawn: a new missile goes a step at once (half its
+;; momentum), and explodes if it is blocked there already.
+func check_missile_spawn (s) {
+    shorter(s)
+    `MO($s:int)->x += MO($s:int)->momx >> 1;`
+    `MO($s:int)->y += MO($s:int)->momy >> 1;`
+    `MO($s:int)->z += MO($s:int)->momz >> 1;`
+    if !collide.try_move(s, `:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`) {
+        `P_ExplodeMissile(MO($s:int));`
+    }
+}
+
+;; Sets out the missile `s` at the angle `an` (with its speed), and with
+;; the sound of its kind.
+func launch (s, an) {
+    val a = fx.ushr(an, `:number.integer ANGLETOFINESHIFT`)
+    `MO($s:int)->angle = $an:int;`
+    `MO($s:int)->momx = FixedMul(MO($s:int)->info->speed, finecosine[$a:int]);`
+    `MO($s:int)->momy = FixedMul(MO($s:int)->info->speed, finesine[$a:int]);`
+}
+
+;; P_SpawnMissile: the missile `kind` of the monster `src` at `dest`
+;; (with an error at a target in shadow), at its height: its slot.
+func spawn_missile (src, dest, kind) {
+    val s = spawn_mobj(`:number.integer MO($src:int)->x`, `:number.integer MO($src:int)->y`,
+                       `:number.integer MO($src:int)->z + 4*8*FRACUNIT`, kind)
+    `if (MO($s:int)->info->seesound) S_StartSound(MO($s:int), MO($s:int)->info->seesound);`
+    `MO($s:int)->target = MO($src:int);`
+    var an = `:number.integer R_PointToAngle2(MO($src:int)->x, MO($src:int)->y, MO($dest:int)->x, MO($dest:int)->y)`
+    if `:boolean MO($dest:int)->flags & MF_SHADOW` {
+        val r = `:number.integer P_SubRandom()`
+        set an = `:number.integer (int32_t) ((uint32_t) $an:int + ((uint32_t) $r:int << 20))`
+    }
+    launch(s, an)
+    var dist = map.aprox_distance(`:number.integer MO($dest:int)->x - MO($src:int)->x`,
+                                  `:number.integer MO($dest:int)->y - MO($src:int)->y`)
+    set dist = dist // `:number.integer MO($s:int)->info->speed`
+    if dist < 1 {
+        set dist = 1
+    }
+    `MO($s:int)->momz = (MO($dest:int)->z - MO($src:int)->z) / $dist:int;`
+    check_missile_spawn(s)
+    s
+}
+
+;; P_SpawnPlayerMissile: the missile `kind` of the player `src`, aimed at
+;; a target ahead, else a bit to a side, else the other, else straight.
+func spawn_player_missile (src, kind) {
+    val range = 16 * 64 * FRACUNIT
+    val angle = `:number.integer MO($src:int)->angle`
+    var an = angle
+    var slope = collide.aim_line_attack(src, an, range)
+    if `:boolean !linetarget` {
+        set an = an + bit.shl(1, 26)
+        set slope = collide.aim_line_attack(src, an, range)
+        if `:boolean !linetarget` {
+            set an = an - bit.shl(2, 26)
+            set slope = collide.aim_line_attack(src, an, range)
+        }
+        if `:boolean !linetarget` {
+            set an = angle
+            set slope = 0
+        }
+    }
+    val s = spawn_mobj(`:number.integer MO($src:int)->x`, `:number.integer MO($src:int)->y`,
+                       `:number.integer MO($src:int)->z + 4*8*FRACUNIT`, kind)
+    `if (MO($s:int)->info->seesound) S_StartSound(MO($s:int), MO($s:int)->info->seesound);`
+    `MO($s:int)->target = MO($src:int);`
+    launch(s, an)
+    `MO($s:int)->momz = FixedMul(MO($s:int)->info->speed, $slope:int);`
+    check_missile_spawn(s)
+}
+
+`SP_MOBJ     = $spawn_mobj;           a_inc(SP_MOBJ);`
+`SP_MAPTHING = $spawn_map_thing;      a_inc(SP_MAPTHING);`
+`SP_PLAYER   = $spawn_player;         a_inc(SP_PLAYER);`
+`SP_PUFF     = $spawn_puff;           a_inc(SP_PUFF);`
+`SP_BLOOD    = $spawn_blood;          a_inc(SP_BLOOD);`
+`SP_MISSILE  = $spawn_missile;        a_inc(SP_MISSILE);`
+`SP_PMISSILE = $spawn_player_missile; a_inc(SP_PMISSILE);`
+
+[
+    spawn_mobj    = spawn_mobj,
+    spawn_puff    = spawn_puff,
+    spawn_blood   = spawn_blood,
+    spawn_missile = spawn_missile,
+]

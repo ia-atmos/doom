@@ -34,19 +34,13 @@ val kinds = import "monsters/kinds.atm"
 static AVal TG_SET, TG_EXPLODE, TG_REMOVE, TG_RESPAWN;
 
 #ifndef DOOM_VARIANT
-#define P_MobjThinker      P_MobjThinker_C
-#define P_SetMobjState     P_SetMobjState_C
-#define P_ExplodeMissile   P_ExplodeMissile_C
-#define P_RemoveMobj       P_RemoveMobj_C
-#define P_NightmareRespawn P_NightmareRespawn_C
-#define P_RespawnSpecials  P_RespawnSpecials_C
-#include "p_mobj.c"
-#undef P_MobjThinker
-#undef P_SetMobjState
-#undef P_ExplodeMissile
-#undef P_RemoveMobj
-#undef P_NightmareRespawn
-#undef P_RespawnSpecials
+// p_mobj.c left the build: its functions are the program's (rows.atm,
+// motion.atm, spawn.atm, this module); its queue of the items of
+// deathmatch 2 stays here (p_setup.c empties it).
+#define ITEMQUESIZE 128
+mapthing_t itemrespawnque[ITEMQUESIZE];
+int itemrespawntime[ITEMQUESIZE];
+int iquehead, iquetail;
 
 static int tg_slot (mobj_t* mo) {
     int s = th_find(mo);
@@ -118,11 +112,13 @@ static void tg_on (AVal t) {}
 static void tg_off (void) {}
 #endif
 
-// The queue of the items to come back (p_mobj.c).
+#ifdef DOOM_VARIANT
+// The queue of the items to come back (p_mobj.c of var/zombie.atm).
 #define ITEMQUESIZE 128
 extern mapthing_t itemrespawnque[ITEMQUESIZE];
 extern int itemrespawntime[ITEMQUESIZE];
 extern int iquehead, iquetail;
+#endif
 ```
 
 ;; THE ROWS AND THE END OF A THING
