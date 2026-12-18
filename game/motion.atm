@@ -1,0 +1,224 @@
+;; THE MOTION OF THE THINGS
+;;
+;; What the momentum of a thing does at each tic (p_mobj.c): in x and y
+;; (P_XYMovement), in steps of at most half the greatest speed, each a
+;; move that may be blocked: a player slides along the wall, a missile
+;; explodes (or vanishes into the sky), the others stop; then the
+;; friction on the ground. In z (P_ZMovement): the fall and the gravity,
+;; the floaters that rise or sink to their target, the floor and the
+;; ceiling that stop a thing (and explode a missile, and bounce a lost
+;; soul).
+;;
+;; The thing is a struct of C still: its slot, and its fields by
+;; natives. p_mobj.c keeps its own (game/things.atm includes it), which
+;; nothing calls.
+
+import bit
+val fx = import "../fx.atm"
+import "thinkers.atm"
+val map = import "map.atm"
+val collide = import "collide.atm"
+
+```:prelude.c
+#include "p_local.h"
+#include "doomstat.h"
+#include "s_sound.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
+```
+
+val FRACUNIT  = fx.unit
+val MAXMOVE   = 30 * FRACUNIT
+val STOPSPEED = 0x1000
+val FRICTION  = 0xe800
+val GRAVITY   = FRACUNIT
+val FLOATSPEED = 4 * FRACUNIT
+
+val MF_SKULLFLY  = `:number.integer MF_SKULLFLY`
+val MF_MISSILE   = `:number.integer MF_MISSILE`
+val MF_CORPSE    = `:number.integer MF_CORPSE`
+val MF_FLOAT     = `:number.integer MF_FLOAT`
+val MF_INFLOAT   = `:number.integer MF_INFLOAT`
+val MF_NOCLIP    = `:number.integer MF_NOCLIP`
+val MF_NOGRAVITY = `:number.integer MF_NOGRAVITY`
+
+func has (fl, f) { bit.and(fl, f) != 0 }
+func flags (s) { `:number.integer MO($s:int)->flags` }
+func clamp (v, m) { ifs { v > m => m ; v < -m => -m ; else => v } }
+
+;; P_XYMovement: the move of the thing `s` by its momentum in x and y.
+func xy_movement (s) {
+    val momx = `:number.integer MO($s:int)->momx`
+    val momy = `:number.integer MO($s:int)->momy`
+    if (momx == 0) && (momy == 0) {
+        ;; a lost soul at rest: its flight is over
+        if has(flags(s), MF_SKULLFLY) {
+            `MO($s:int)->flags &= ~MF_SKULLFLY;`
+            `MO($s:int)->momx = MO($s:int)->momy = MO($s:int)->momz = 0;`
+            `P_SetMobjState(MO($s:int), MO($s:int)->info->spawnstate);`
+        }
+        return(nil)
+    }
+    val player = `:boolean MO($s:int)->player != NULL`
+    val mx = clamp(momx, MAXMOVE)
+    val my = clamp(momy, MAXMOVE)
+    `MO($s:int)->momx = $mx:int; MO($s:int)->momy = $my:int;`
+
+    ;; in steps of at most half the greatest speed
+    var xmove = mx
+    var ymove = my
+    loop {
+        var tx = 0
+        var ty = 0
+        if (xmove > (MAXMOVE // 2)) || (ymove > (MAXMOVE // 2)) {
+            set tx = `:number.integer MO($s:int)->x` + (xmove // 2)
+            set ty = `:number.integer MO($s:int)->y` + (ymove // 2)
+            set xmove = bit.shr(xmove, 1)
+            set ymove = bit.shr(ymove, 1)
+        } else {
+            set tx = `:number.integer MO($s:int)->x` + xmove
+            set ty = `:number.integer MO($s:int)->y` + ymove
+            set xmove = 0
+            set ymove = 0
+        }
+        if !collide.try_move(s, tx, ty) {
+            ifs {
+                player => collide.slide_move(s)
+                has(flags(s), MF_MISSILE) => {
+                    ;; into the sky, it vanishes
+                    if `:boolean ceilingline && ceilingline->backsector && ceilingline->backsector->ceilingpic == skyflatnum` {
+                        `P_RemoveMobj(MO($s:int));`
+                        return(nil)
+                    }
+                    `P_ExplodeMissile(MO($s:int));`
+                }
+                else => {
+                    `MO($s:int)->momx = MO($s:int)->momy = 0;`
+                }
+            }
+        }
+        until (xmove == 0) && (ymove == 0)
+    }
+
+    ;; the friction
+    ifs {
+        player && `:boolean MO($s:int)->player->cheats & CF_NOMOMENTUM` => {
+            `MO($s:int)->momx = MO($s:int)->momy = 0;`
+        }
+        has(flags(s), MF_MISSILE + MF_SKULLFLY) => {}                   ;; never for these
+        `:boolean MO($s:int)->z > MO($s:int)->floorz` => {}             ;; in the air
+        has(flags(s), MF_CORPSE) && sliding(s)
+            && `:boolean MO($s:int)->floorz != MO($s:int)->subsector->sector->floorheight` => {}
+        stopping(s, player) => {
+            ;; the player stops running
+            if player && `:boolean (unsigned) ((MO($s:int)->player->mo->state - states) - S_PLAY_RUN1) < 4` {
+                `P_SetMobjState(MO($s:int)->player->mo, S_PLAY);`
+            }
+            `MO($s:int)->momx = 0; MO($s:int)->momy = 0;`
+        }
+        else => {
+            val fx2 = fx.mul(`:number.integer MO($s:int)->momx`, FRICTION)
+            val fy2 = fx.mul(`:number.integer MO($s:int)->momy`, FRICTION)
+            `MO($s:int)->momx = $fx2:int; MO($s:int)->momy = $fy2:int;`
+        }
+    }
+}
+
+;; A corpse that slides fast (off a step, it keeps sliding).
+func sliding (s) {
+    val q = FRACUNIT // 4
+    val momx = `:number.integer MO($s:int)->momx`
+    val momy = `:number.integer MO($s:int)->momy`
+    (momx > q) || (momx < -q) || (momy > q) || (momy < -q)
+}
+
+;; Whether the thing `s` is slow enough to stop (a player, if it does
+;; not walk).
+func stopping (s, player) {
+    val momx = `:number.integer MO($s:int)->momx`
+    val momy = `:number.integer MO($s:int)->momy`
+    (momx > -STOPSPEED) && (momx < STOPSPEED) && (momy > -STOPSPEED) && (momy < STOPSPEED)
+        && (!player || `:boolean MO($s:int)->player->cmd.forwardmove == 0 && MO($s:int)->player->cmd.sidemove == 0`)
+}
+
+;; P_ZMovement: the move of the thing `s` in z.
+func z_movement (s) {
+    ;; a player below the floor: its view goes down, and comes back
+    if `:boolean MO($s:int)->player && MO($s:int)->z < MO($s:int)->floorz` {
+        `MO($s:int)->player->viewheight -= MO($s:int)->floorz - MO($s:int)->z;`
+        `MO($s:int)->player->deltaviewheight = (VIEWHEIGHT - MO($s:int)->player->viewheight) >> 3;`
+    }
+    `MO($s:int)->z += MO($s:int)->momz;`
+
+    ;; a floater goes to the height of its target
+    if has(flags(s), MF_FLOAT) && `:boolean MO($s:int)->target`
+        && !has(flags(s), MF_SKULLFLY + MF_INFLOAT) {
+        val dist = map.aprox_distance(`:number.integer MO($s:int)->x - MO($s:int)->target->x`,
+                                      `:number.integer MO($s:int)->y - MO($s:int)->target->y`)
+        val delta = `:number.integer (MO($s:int)->target->z + (MO($s:int)->height >> 1)) - MO($s:int)->z`
+        ifs {
+            (delta < 0) && (dist < -(delta * 3)) => { `MO($s:int)->z -= FLOATSPEED;` }
+            (delta > 0) && (dist < (delta * 3))  => { `MO($s:int)->z += FLOATSPEED;` }
+            else => {}
+        }
+    }
+
+    ;; the floor, or the gravity
+    if `:boolean MO($s:int)->z <= MO($s:int)->floorz` {
+        ;; a lost soul bounces (in Ultimate, before the floor stops it)
+        val correct = `:boolean gameversion >= exe_ultimate`
+        if correct && has(flags(s), MF_SKULLFLY) {
+            `MO($s:int)->momz = -MO($s:int)->momz;`
+        }
+        if `:boolean MO($s:int)->momz < 0` {
+            if `:boolean MO($s:int)->player && MO($s:int)->momz < -GRAVITY*8` {
+                ;; a hard landing
+                `MO($s:int)->player->deltaviewheight = MO($s:int)->momz >> 3;`
+                `S_StartSound(MO($s:int), sfx_oof);`
+            }
+            `MO($s:int)->momz = 0;`
+        }
+        `MO($s:int)->z = MO($s:int)->floorz;`
+        if !correct && has(flags(s), MF_SKULLFLY) {
+            `MO($s:int)->momz = -MO($s:int)->momz;`
+        }
+        if has(flags(s), MF_MISSILE) && !has(flags(s), MF_NOCLIP) {
+            `P_ExplodeMissile(MO($s:int));`
+            return(nil)
+        }
+    } else {
+        if !has(flags(s), MF_NOGRAVITY) {
+            `if (MO($s:int)->momz == 0) MO($s:int)->momz = -GRAVITY*2; else MO($s:int)->momz -= GRAVITY;`
+        }
+    }
+
+    ;; the ceiling
+    if `:boolean MO($s:int)->z + MO($s:int)->height > MO($s:int)->ceilingz` {
+        `if (MO($s:int)->momz > 0) MO($s:int)->momz = 0;`
+        `MO($s:int)->z = MO($s:int)->ceilingz - MO($s:int)->height;`
+        if has(flags(s), MF_SKULLFLY) {
+            `MO($s:int)->momz = -MO($s:int)->momz;`        ;; the skull slammed
+        }
+        if has(flags(s), MF_MISSILE) && !has(flags(s), MF_NOCLIP) {
+            `P_ExplodeMissile(MO($s:int));`
+        }
+    }
+}
+
+;; The moves of the thing `s` at a tic: true if it went (removed).
+func step (s) {
+    val gen = `:number.integer th_gen($s:int)`
+    val gone = \{ `:boolean th_ptr($s:int) == NULL || th_gen($s:int) != $gen:int` }
+    if `:boolean MO($s:int)->momx || MO($s:int)->momy || (MO($s:int)->flags & MF_SKULLFLY)` {
+        xy_movement(s)
+    }
+    ifs {
+        gone() => true
+        `:boolean MO($s:int)->z != MO($s:int)->floorz || MO($s:int)->momz` => {
+            z_movement(s)
+            gone()
+        }
+        else => false
+    }
+}
+
+[ step = step ]
