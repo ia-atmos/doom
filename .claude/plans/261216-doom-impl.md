@@ -147,7 +147,7 @@ so DeHackEd no longer changes those. The flash goes by the rows.
 | I4.2 | The object: spawn, removal, its row and its tics; the generic thing as a task that plays its rows (barrels, items, decorations, missiles, puffs) | `p_mobj.c` (666) |
 | I4.3 | Movement and collision in the map: the blockmap walks, `P_TryMove`, slides, lines of attack and aim, the radius attack, sector changes. Done 2026-12-17 (`game/map.atm`, `game/collide.atm`); the links of things to blocks and sectors stay in C until I5 | `p_map.c`, `p_maputl.c` (1516) |
 | I4.4 | Sight. Done 2026-12-18 (`game/sight.atm`) | `p_sight.c` (234) |
-| I4.5 | The monsters, one kind at a time, each a task with its phases (stand, chase, attack, pain, death, raise), the zombieman of the variant first; the actions (`A_*`) as functions | `p_enemy.c` (1354) |
+| I4.5 | The monsters, one kind at a time, each a task with its phases (stand, chase, attack, pain, death, raise), the zombieman of the variant first; the actions (`A_*`) as functions. 2026-12-18: the look and the walk (`game/monsters/ai.atm`), the frame of a monster task (`game/monsters/body.atm`, `Monster` in `game/things.atm`), the zombieman (`game/monsters/zombie.atm`) | `p_enemy.c` (1354) |
 | I4.6 | The list of thinkers of C goes: one ordered pool, one event per tic | `p_tick.c` (65) |
 
 This is the largest slice and where the cost shows (2.7 to 3.3 times in

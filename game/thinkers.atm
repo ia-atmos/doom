@@ -16,6 +16,7 @@
 ;;      th_tic(th)      the tic of a thinker: to its task
 ;;      th_del_tic(s)   th_del, then a tic that wakes its task to end
 ;;      th_emit(slot,e) another event to the task of a slot
+;;      th_emit_v(s,e)  an event with fields (doom_evt) to it
 ;;      doom_fn(f,n,..) a function of the program, called with n
 ;;                      integers: its result as an integer (a boolean
 ;;                      as 0 or 1, nil as 0)
@@ -43,6 +44,7 @@ void  th_del (int slot);
 void  th_tic (void* th);
 void  th_del_tic (int slot);
 void  th_emit (int slot, const char* tag);
+void  th_emit_v (int slot, AVal evt);
 int   doom_call (AVal evt);
 int   doom_fn (AVal f, int n, ...);
 void  doom_emit_to_v (AVal to, AVal evt);
@@ -208,6 +210,12 @@ void th_tic (void* th) {
 // An event to the task of a slot only.
 void th_emit (int s, const char* tag) {
     doom_emit_to(TH_S[s].task, tag);
+}
+
+// An event with fields (doom_evt) to the task of a slot, which it
+// releases.
+void th_emit_v (int s, AVal e) {
+    doom_emit_to_v(TH_S[s].task, e);
 }
 
 // An event with fields, made in C: doom_evt("x"), then doom_evt_int,

@@ -1,0 +1,115 @@
+;; THE ZOMBIEMAN
+;;
+;; The first monster that the program plays (body.atm): its phases in
+;; sequence, each from any of its rows. It stands and looks (2 rows),
+;; chases (8 rows, each a step of A_Chase, which decides to fire), aims
+;; and fires (3), feels pain (2), dies (5) or dies in pieces (9), and an
+;; arch-vile raises it (4); after an attack, a pain or a raise it chases
+;; again. The table gives the rows of the screen; what comes after what
+;; is here.
+
+import "../thinkers.atm"
+val ai = import "ai.atm"
+val body = import "body.atm"
+
+```:prelude.c
+#include "p_local.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
+```
+
+val STND  = `:number.integer S_POSS_STND`
+val RUN1  = `:number.integer S_POSS_RUN1`
+val ATK1  = `:number.integer S_POSS_ATK1`
+val PAIN  = `:number.integer S_POSS_PAIN`
+val DIE1  = `:number.integer S_POSS_DIE1`
+val XDIE1 = `:number.integer S_POSS_XDIE1`
+val RAISE1 = `:number.integer S_POSS_RAISE1`
+
+;; The actions of C that it uses still.
+func shoot (s)   { `A_PosAttack(MO($s:int));` }
+func pain (s)    { `A_Pain(MO($s:int));` }
+func scream (s)  { `A_Scream(MO($s:int));` }
+func xscream (s) { `A_XScream(MO($s:int));` }
+func fall (s)    { `A_Fall(MO($s:int));` }
+
+;; The row of a jump, else the chase.
+func then_chase (j) {
+    if j == nil => RUN1 => j
+}
+
+;; Stands and looks, until it sees: the row of the chase.
+task Stand (s, at, onrow) {
+    var i = at
+    var cur = onrow
+    loop {
+        val j = await body.Rows(s, STND, [ai.look, ai.look], i, cur)
+        if j != nil {
+            return(j)
+        }
+        set i = 0
+        set cur = false
+    }
+}
+
+;; Chases, until it decides to fire (or loses its target): that row.
+task Chase (s, at, onrow) {
+    val acts = [ai.chase, ai.chase, ai.chase, ai.chase,
+                ai.chase, ai.chase, ai.chase, ai.chase]
+    var i = at
+    var cur = onrow
+    loop {
+        val j = await body.Rows(s, RUN1, acts, i, cur)
+        if j != nil {
+            return(j)
+        }
+        set i = 0
+        set cur = false
+    }
+}
+
+;; Aims, fires, and chases again.
+task Attack (s, at, onrow) {
+    then_chase(await body.Rows(s, ATK1, [ai.face_target, shoot, false], at, onrow))
+}
+
+;; Feels the pain, and chases again.
+task Pain (s, at, onrow) {
+    then_chase(await body.Rows(s, PAIN, [false, pain], at, onrow))
+}
+
+;; Dies: its last row stays.
+task Death (s, at, onrow) {
+    await body.Rows(s, DIE1, [false, scream, fall, false, false], at, onrow)
+}
+
+;; Dies in pieces: its last row stays.
+task XDeath (s, at, onrow) {
+    await body.Rows(s, XDIE1, [false, xscream, fall, false, false, false, false, false, false], at, onrow)
+}
+
+;; Rises from the dead, and chases.
+task Raise (s, at, onrow) {
+    then_chase(await body.Rows(s, RAISE1, [false, false, false, false], at, onrow))
+}
+
+;; Its life from the row `st` (on already, if `on`): each phase, then
+;; the row where the next starts.
+task Life (s, st0, on0) {
+    var st = st0
+    var onrow = on0
+    loop {
+        set st = ifs {
+            body.within(st, STND, 2)   => await Stand(s, st - STND, onrow)
+            body.within(st, RUN1, 8)   => await Chase(s, st - RUN1, onrow)
+            body.within(st, ATK1, 3)   => await Attack(s, st - ATK1, onrow)
+            body.within(st, PAIN, 2)   => await Pain(s, st - PAIN, onrow)
+            body.within(st, DIE1, 5)   => await Death(s, st - DIE1, onrow)
+            body.within(st, XDIE1, 9)  => await XDeath(s, st - XDIE1, onrow)
+            body.within(st, RAISE1, 4) => await Raise(s, st - RAISE1, onrow)
+            else => await body.Table(s, st, onrow)
+        }
+        set onrow = false
+    }
+}
+
+[ Life = Life ]

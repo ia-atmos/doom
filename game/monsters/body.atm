@@ -1,0 +1,161 @@
+;; THE BODY OF A MONSTER
+;;
+;; A monster of a kind that the program plays (game/monsters/zombie.atm,
+;; ...) is not stepped through the table of states: its task has its
+;; phases in sequence (stand, chase, attack, pain, death, raise), and
+;; each phase enters its rows, calls their actions, and awaits their
+;; time. What the table gives it still is the row of the screen (the
+;; frame and its tics, which the renderer and the engine read).
+;;
+;; The thing of a monster (Monster, game/things.atm) keeps its tic: it moves, and
+;; counts the time of the row; at 0 it emits `:row` to the phase. Code of
+;; C that sets the row of a monster (P_SetMobjState: pain, death, the
+;; raise of an arch-vile, a crushed corpse) jumps its task there
+;; (`:mo.jump`), unless it is the monster's own action that runs: that
+;; row is kept, and the phase takes it when the action returns (as the
+;; table took it at once).
+;;
+;; A phase starts at any of its rows (a jump, a saved game), entered or
+;; already on (a birth, a load: its row is on, its action done).
+
+import "../thinkers.atm"
+
+```:prelude.h
+int  bd_on (int slot);
+void bd_set_on (int slot, int onrow);
+void bd_row (int slot, int st);
+int  bd_run_begin (int slot);
+int  bd_run_end (void);
+int  bd_running (void);
+void bd_pend (int st);
+```
+
+```:prelude.c
+#include "p_local.h"
+
+boolean P_SetMobjState_C (mobj_t* mo, statenum_t st);
+
+// The slots whose rows the program plays.
+static unsigned char* BD_ON = NULL;
+static int BD_N = 0;
+
+int bd_on (int s) {
+    return s >= 0 && s < BD_N && BD_ON[s];
+}
+
+void bd_set_on (int s, int onrow) {
+    if (s >= BD_N) {
+        int n = (s + 1) * 2;
+        BD_ON = realloc(BD_ON, n);
+        memset(BD_ON + BD_N, 0, n - BD_N);
+        BD_N = n;
+    }
+    BD_ON[s] = onrow;
+}
+
+// A row of the slot, entered: what the renderer and the engine read.
+void bd_row (int s, int st) {
+    mobj_t* mo = th_ptr(s);
+    mo->state = &states[st];
+    mo->tics = states[st].tics;
+    mo->sprite = states[st].sprite;
+    mo->frame = states[st].frame;
+}
+
+// The actions that run (an action may hurt another monster, which then
+// runs its own): the slot of each, and the row that it asked for.
+static struct { int slot, row; } BD_RUN[64];
+static int BD_NRUN = 0;
+
+int bd_run_begin (int s) {
+    BD_RUN[BD_NRUN].slot = s;
+    BD_RUN[BD_NRUN].row = -1;
+    BD_NRUN++;
+    return 0;
+}
+
+int bd_run_end (void) {
+    return BD_RUN[--BD_NRUN].row;
+}
+
+int bd_running (void) {
+    return (BD_NRUN == 0) ? -1 : BD_RUN[BD_NRUN-1].slot;
+}
+
+void bd_pend (int st) {
+    BD_RUN[BD_NRUN-1].row = st;
+}
+```
+
+;; Enters the row `st` of the monster `s`.
+func enter (s, st) {
+    `bd_row($s:int, $st:int);`
+}
+
+;; Calls the action `f` of the monster `s`: the row that it asked for,
+;; or nil.
+func act (s, f) {
+    `bd_run_begin($s:int);`
+    f(s)
+    val st = `:number.integer bd_run_end()`
+    if st == -1 => nil => st
+}
+
+;; Plays the rows `first + i`, from `at`, with their actions (`acts@i`,
+;; or false), each until its time is over; the first is on already if
+;; `on`. The row of a jump that an action asked for, or nil at the end.
+task Rows (s, first, acts, at, onrow) {
+    var i = at
+    var cur = onrow
+    var jump = nil
+    loop {
+        until (i == #acts) || (jump != nil)
+        if !cur {
+            enter(s, first + i)
+            if acts@i {
+                set jump = act(s, acts@i)
+            }
+        }
+        set cur = false
+        if jump == nil {
+            await :row
+            set i = i + 1
+        }
+    }
+    jump
+}
+
+;; Plays the rows of the table from `st`, as C (for a row that is not of
+;; the kind: the gibs of a crushed corpse): the row of a jump, or nil.
+task Table (s, st, onrow) {
+    var jump = nil
+    if !onrow {
+        set jump = set_c(s, st)
+    }
+    loop {
+        until jump != nil
+        await :row
+        set jump = set_c(s, `:number.integer ((mobj_t*) th_ptr($s:int))->state->nextstate`)
+    }
+    jump
+}
+
+func set_c (s, st) {
+    `bd_run_begin($s:int);`
+    `P_SetMobjState_C(th_ptr($s:int), $st:int);`
+    val j = `:number.integer bd_run_end()`
+    if j == -1 => nil => j
+}
+
+;; Whether the row `st` is one of the `n` rows from `first`.
+func within (st, first, n) {
+    (st >= first) && (st < (first + n))
+}
+
+[
+    enter   = enter,
+    act     = act,
+    Rows    = Rows,
+    Table   = Table,
+    within  = within,
+]
