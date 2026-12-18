@@ -5,7 +5,8 @@
 ;; the walk after the target in one of 8 directions, the choice of a new
 ;; direction, and the tests of range for a melee or a missile; and the
 ;; actions of the table of states that use them: A_Look (stand and look),
-;; A_Chase (walk, and decide to attack), A_FaceTarget.
+;; A_Chase (walk, and decide to attack), A_FaceTarget; and the actions
+;; of all: A_Pain, A_Scream, A_XScream, A_Fall.
 ;;
 ;; The things are structs of C still: a thing is its slot, a sector its
 ;; index. The table of states calls the actions by their names in C,
@@ -37,6 +38,11 @@ val sight = import "../sight.atm"
 #define A_Look              A_Look_C
 #define A_Chase             A_Chase_C
 #define A_FaceTarget        A_FaceTarget_C
+#define A_PosAttack         A_PosAttack_C
+#define A_Pain              A_Pain_C
+#define A_Scream            A_Scream_C
+#define A_XScream           A_XScream_C
+#define A_Fall              A_Fall_C
 #include "p_enemy.c"
 #undef P_NoiseAlert
 #undef P_RecursiveSound
@@ -49,10 +55,16 @@ val sight = import "../sight.atm"
 #undef A_Look
 #undef A_Chase
 #undef A_FaceTarget
+#undef A_PosAttack
+#undef A_Pain
+#undef A_Scream
+#undef A_XScream
+#undef A_Fall
 
 #define MO(s) ((mobj_t*) th_ptr(s))
 
 static AVal EN_NOISE, EN_LOOK, EN_CHASE, EN_FACE;
+static AVal EN_PAIN, EN_SCREAM, EN_XSCREAM, EN_FALL;
 
 void P_NoiseAlert (mobj_t* target, mobj_t* emitter) {
     doom_fn(EN_NOISE, 2, th_find(target), th_find(emitter));
@@ -69,6 +81,11 @@ void A_Chase (mobj_t* actor) {
 void A_FaceTarget (mobj_t* actor) {
     doom_fn(EN_FACE, 1, th_find(actor));
 }
+
+void A_Pain (mobj_t* actor)    { doom_fn(EN_PAIN, 1, th_find(actor)); }
+void A_Scream (mobj_t* actor)  { doom_fn(EN_SCREAM, 1, th_find(actor)); }
+void A_XScream (mobj_t* actor) { doom_fn(EN_XSCREAM, 1, th_find(actor)); }
+void A_Fall (mobj_t* actor)    { doom_fn(EN_FALL, 1, th_find(actor)); }
 
 // The thing that a noise wakes the monsters for (soundtarget).
 static mobj_t* en_noise_of;
@@ -497,6 +514,47 @@ func face_target (s) {
     }
 }
 
+;; A_Pain: its cry of pain.
+func pain (s) {
+    `if (MO($s:int)->info->painsound) S_StartSound(MO($s:int), MO($s:int)->info->painsound);`
+}
+
+;; A_Scream: its cry of death (one of a few, by chance, for the zombies
+;; and the imps); the bosses are heard everywhere.
+func scream (s) {
+    val death = `:number.integer MO($s:int)->info->deathsound`
+    if death != 0 {
+        val sound = ifs {
+            (death >= `:number.integer sfx_podth1`) && (death <= `:number.integer sfx_podth3`) => {
+                `:number.integer sfx_podth1` + (random() % 3)
+            }
+            (death >= `:number.integer sfx_bgdth1`) && (death <= `:number.integer sfx_bgdth2`) => {
+                `:number.integer sfx_bgdth1` + (random() % 2)
+            }
+            else => death
+        }
+        if `:boolean MO($s:int)->type == MT_SPIDER || MO($s:int)->type == MT_CYBORG` {
+            `S_StartSound(NULL, $sound:int);`
+        } else {
+            `S_StartSound(MO($s:int), $sound:int);`
+        }
+    }
+}
+
+;; A_XScream: the sound of a death in pieces.
+func xscream (s) {
+    `S_StartSound(MO($s:int), sfx_slop);`
+}
+
+;; A_Fall: the corpse can be walked over.
+func fall (s) {
+    set_flags(s, bit.and(flags(s), bit.not(`:number.integer MF_SOLID`)))
+}
+
+`EN_PAIN    = $pain;    a_inc(EN_PAIN);`
+`EN_SCREAM  = $scream;  a_inc(EN_SCREAM);`
+`EN_XSCREAM = $xscream; a_inc(EN_XSCREAM);`
+`EN_FALL    = $fall;    a_inc(EN_FALL);`
 `EN_NOISE = $noise_alert;  a_inc(EN_NOISE);`
 `EN_LOOK  = $look;         a_inc(EN_LOOK);`
 `EN_CHASE = $chase;        a_inc(EN_CHASE);`
@@ -513,5 +571,9 @@ func face_target (s) {
     look                = look,
     chase               = chase,
     face_target         = face_target,
+    pain                = pain,
+    scream              = scream,
+    xscream             = xscream,
+    fall                = fall,
     target              = target,
 ]

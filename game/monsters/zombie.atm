@@ -9,12 +9,22 @@
 ;; is here.
 
 import "../thinkers.atm"
+val collide = import "../collide.atm"
 val ai = import "ai.atm"
 val body = import "body.atm"
 
 ```:prelude.c
 #include "p_local.h"
+#include "s_sound.h"
+#include "m_random.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
+
+static AVal ZB_SHOOT;
+
+// The table of states still names it (the variant, a row of the table).
+void A_PosAttack (mobj_t* actor) {
+    doom_fn(ZB_SHOOT, 1, th_find(actor));
+}
 ```
 
 val STND  = `:number.integer S_POSS_STND`
@@ -24,13 +34,21 @@ val PAIN  = `:number.integer S_POSS_PAIN`
 val DIE1  = `:number.integer S_POSS_DIE1`
 val XDIE1 = `:number.integer S_POSS_XDIE1`
 val RAISE1 = `:number.integer S_POSS_RAISE1`
+val MISSILERANGE = `:number.integer MISSILERANGE`
 
-;; The actions of C that it uses still.
-func shoot (s)   { `A_PosAttack(MO($s:int));` }
-func pain (s)    { `A_Pain(MO($s:int));` }
-func scream (s)  { `A_Scream(MO($s:int));` }
-func xscream (s) { `A_XScream(MO($s:int));` }
-func fall (s)    { `A_Fall(MO($s:int));` }
+;; A_PosAttack: it aims, and fires its pistol, with an error.
+func shoot (s) {
+    if ai.target(s) != nil {
+        ai.face_target(s)
+        val angle = `:number.integer MO($s:int)->angle`
+        val slope = collide.aim_line_attack(s, angle, MISSILERANGE)
+        `S_StartSound(MO($s:int), sfx_pistol);`
+        val r = `:number.integer P_SubRandom()`
+        val a2 = `:number.integer (int32_t) ((uint32_t) $angle:int + ((uint32_t) $r:int << 20))`  ;; angles wrap, as C
+        val damage = ((`:number.integer P_Random()` % 5) + 1) * 3
+        collide.line_attack(s, a2, MISSILERANGE, slope, damage)
+    }
+}
 
 ;; The row of a jump, else the chase.
 func then_chase (j) {
@@ -74,17 +92,17 @@ task Attack (s, at, onrow) {
 
 ;; Feels the pain, and chases again.
 task Pain (s, at, onrow) {
-    then_chase(await body.Rows(s, PAIN, [false, pain], at, onrow))
+    then_chase(await body.Rows(s, PAIN, [false, ai.pain], at, onrow))
 }
 
 ;; Dies: its last row stays.
 task Death (s, at, onrow) {
-    await body.Rows(s, DIE1, [false, scream, fall, false, false], at, onrow)
+    await body.Rows(s, DIE1, [false, ai.scream, ai.fall, false, false], at, onrow)
 }
 
 ;; Dies in pieces: its last row stays.
 task XDeath (s, at, onrow) {
-    await body.Rows(s, XDIE1, [false, xscream, fall, false, false, false, false, false, false], at, onrow)
+    await body.Rows(s, XDIE1, [false, ai.xscream, ai.fall, false, false, false, false, false, false], at, onrow)
 }
 
 ;; Rises from the dead, and chases.
@@ -111,5 +129,7 @@ task Life (s, st0, on0) {
         set onrow = false
     }
 }
+
+`ZB_SHOOT = $shoot; a_inc(ZB_SHOOT);`
 
 [ Life = Life ]
