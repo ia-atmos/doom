@@ -265,3 +265,23 @@ After, `Phase` plays its rows itself, with no task `Rows` at each round
 (a phase that loops lives in one task): demo1 with no rendering,
 15,564 M (from 15,968). The spawn of a task was less of the cost than
 its share in the profile said: that included the first run of its body.
+
+## The end of slice 4
+
+On 2026-12-18, after `d492872` (the motion, the rows, the removal and
+the birth of the things in Atmos; p_mobj.c out of the build; the
+monsters as the skeleton of their phases), by `tst/count.sh`, millions
+of instructions.
+
+| Demo | C | Step 3 | Now | Now / C |
+|------|---|--------|-----|---------|
+| demo1, no rendering | 208.0 | 15564 | 18280.2 | 87.9 |
+| demo2, no rendering | 144.9 | 10602.8 | 13039.1 | 90.0 |
+| demo3, no rendering | 105.2 | 7543.8 | 8755.1 | 83.2 |
+| demo1, rendering | 5868.6 | 21675.4 | 23992.2 | 4.09 |
+| demo2, rendering | 4375.0 | 14875.3 | 17315.1 | 3.96 |
+| demo3, rendering | 2539.6 | 10014.6 | 11230.1 | 4.42 |
+
+(Step 3 of demo1 is after the phases in one task, `c402640`.) What the
+last steps add is code of C that runs for every thing at every tic (the
+motion, the rows) now in Atmos: its calls and its natives.
