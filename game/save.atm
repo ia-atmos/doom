@@ -8,7 +8,7 @@
 ;;
 ;; `thinkers` is the list of C in its order (the order of the tics, and
 ;; so of P_Random): a thing (`:Mobj [...]`) or a special, as the record
-;; of its module with the place of its task (`state`, from data.path).
+;; of its module with the place of its task (`state`, from data.at).
 ;; A reference to a thing (a target, a tracer, an attacker, the sound
 ;; target of a sector, the order of the things of a sector or of a block
 ;; of the map) is its index in `thinkers`, or -1.

@@ -227,11 +227,11 @@ task Door (d) {
                 ifs {
                     (d.kind == :normal) || (d.kind == :blazeRaise) => {
                         set d.topcountdown = d.topwait
-                        goto :waiting
+                        goto ::waiting::
                     }
                     (d.kind == :close30ThenOpen) || (d.kind == :blazeOpen) || (d.kind == :open) => {
                         `door_end($slot:int);`
-                        goto :ended
+                        goto ::ended::
                     }
                     else => nil
                 }
@@ -239,7 +239,7 @@ task Door (d) {
         }
     } with {
         await :use.player           ;; a monster never closes a door
-        goto :closing
+        goto ::closing::
     }
 
     ::waiting::                     ;; at the top (direction 0)
@@ -251,15 +251,15 @@ task Door (d) {
                 match d.kind {
                     :blazeRaise => {
                         sound(d.sector, SFX.bdcls)
-                        goto :closing
+                        goto ::closing::
                     }
                     :normal => {
                         sound(d.sector, SFX.cls)
-                        goto :closing
+                        goto ::closing::
                     }
                     :close30ThenOpen => {
                         sound(d.sector, SFX.opn)
-                        goto :opening
+                        goto ::opening::
                     }
                     else => nil
                 }
@@ -267,7 +267,7 @@ task Door (d) {
         }
     } with {
         await :use.player
-        goto :closing
+        goto ::closing::
     }
 
     ::closing::                     ;; down to the floor (direction -1)
@@ -282,22 +282,22 @@ task Door (d) {
                     (k == :blazeRaise) || (k == :blazeClose) => {
                         `door_end($slot:int);`
                         sound(sec, SFX.bdcls)
-                        goto :ended
+                        goto ::ended::
                     }
                     (k == :normal) || (k == :close) => {
                         `door_end($slot:int);`
-                        goto :ended
+                        goto ::ended::
                     }
                     k == :close30ThenOpen => {
                         set d.topcountdown = TICRATE * 30
-                        goto :waiting
+                        goto ::waiting::
                     }
                     else => nil
                 }
                 :crushed => {
                     if (k != :blazeClose) && (k != :close) {    ;; else: do not go back up
                         sound(sec, SFX.opn)
-                        goto :opening
+                        goto ::opening::
                     }
                 }
                 else => nil
@@ -305,7 +305,7 @@ task Door (d) {
         }
     } with {
         await :use                  ;; by a player or a monster
-        goto :opening
+        goto ::opening::
     }
 
     ::delay::                       ;; the long wait (direction 2)
@@ -316,12 +316,12 @@ task Door (d) {
             if (d.topcountdown == 0) && (d.kind == :raiseIn5Mins) {
                 set d.kind = :normal
                 sound(d.sector, SFX.opn)
-                goto :opening
+                goto ::opening::
             }
         }
     } with {
         await :use.player
-        goto :closing
+        goto ::closing::
     }
 
     ::ended::
@@ -379,11 +379,11 @@ spawn {
                                         `doom_ret = 1;`
                                         val low = lowest(s) - (4 * `:number.integer FRACUNIT`)
                                         val r = ifs {
-                                            k == :blazeClose => door(s, k, :closing, low, SPEED * 4)
-                                            k == :close => door(s, k, :closing, low, SPEED)
-                                            k == :close30ThenOpen => door(s, k, :closing, ceiling(s), SPEED)
-                                            (k == :blazeRaise) || (k == :blazeOpen) => door(s, k, :opening, low, SPEED * 4)
-                                            else => door(s, k, :opening, low, SPEED)
+                                            k == :blazeClose => door(s, k, ::closing::, low, SPEED * 4)
+                                            k == :close => door(s, k, ::closing::, low, SPEED)
+                                            k == :close30ThenOpen => door(s, k, ::closing::, ceiling(s), SPEED)
+                                            (k == :blazeRaise) || (k == :blazeOpen) => door(s, k, ::opening::, low, SPEED * 4)
+                                            else => door(s, k, ::opening::, low, SPEED)
                                         }
                                         ifs {
                                             k == :blazeClose => sound(s, SFX.bdcls)
@@ -434,7 +434,7 @@ spawn {
                                             unspecial(l)
                                         }
                                         val speed = if (sp == 117) || (sp == 118) => SPEED * 4 => SPEED
-                                        val r = door(s, k, :opening, lowest(s) - (4 * `:number.integer FRACUNIT`), speed)
+                                        val r = door(s, k, ::opening::, lowest(s) - (4 * `:number.integer FRACUNIT`), speed)
                                         vector.insert(news, r)
                                     }
                                 }
@@ -444,7 +444,7 @@ spawn {
                         ;; the doors that a level starts with
                         :door.ev.close30 => {
                             val s = e.sector
-                            val r = door(s, :normal, :waiting, 0, SPEED)
+                            val r = door(s, :normal, ::waiting::, 0, SPEED)
                             `sectors[$s:int].special = 0;`
                             set r.topwait = 0
                             set r.topcountdown = 30 * TICRATE
@@ -452,7 +452,7 @@ spawn {
                         }
                         :door.ev.raise5 => {
                             val s = e.sector
-                            val r = door(s, :raiseIn5Mins, :delay, lowest(s) - (4 * `:number.integer FRACUNIT`), SPEED)
+                            val r = door(s, :raiseIn5Mins, ::delay::, lowest(s) - (4 * `:number.integer FRACUNIT`), SPEED)
                             `sectors[$s:int].special = 0;`
                             set r.topcountdown = 5 * 60 * TICRATE
                             vector.insert(news, r)
@@ -475,8 +475,8 @@ spawn {
                 loop {
                     val e = await :save.collect
                     loop slot, r in iter.kv(recs) {
-                        val p = data.path(doors@slot)
-                        if (p != nil) && (p != :done) {
+                        val p = data.at(doors@slot)
+                        if (p != nil) && (p != ::done::) {
                             val c = data.copy(r)
                             set c.state = p
                             set e.out@slot = c

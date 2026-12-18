@@ -7,7 +7,7 @@
 ;;              floordestheight, speed]
 ;;
 ;; A floor never turns back: its task has one label, `moving`, which
-;; data.path gives while it moves (and :done once it ended). The donut
+;; data.at gives while it moves (and ::done:: once it ended). The donut
 ;; (lines.atm) makes structs of C with the thinker T_MoveFloor: each
 ;; becomes a record at its first tic.
 ;;
@@ -424,8 +424,8 @@ spawn {
                 loop {
                     val e = await :save.collect
                     loop slot, r in iter.kv(recs) {
-                        val p = data.path(flrs@slot)
-                        if (p != nil) && (p != :done) {
+                        val p = data.at(flrs@slot)
+                        if (p != nil) && (p != ::done::) {
                             val c = data.copy(r)
                             set c.state = p
                             set e.out@slot = c

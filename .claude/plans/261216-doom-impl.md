@@ -26,7 +26,7 @@ Settled with the author (2026-12-16, after `proto/door.atm`):
 
 1. **A thing is a record and a task.** The record is a table of Atmos
    with all that a save needs: its data and its counters. Where the
-   task is goes in `state` only when saving, as `data.path(t)`.
+   task is goes in `state` only when saving, as `data.at(t)`.
 2. **One task per kind, entered by `goto`**:
 
    ```
@@ -73,7 +73,7 @@ call into the module.
 | # | Step | C that leaves | Notes |
 |---|---|---|---|
 | I1.1 | Lights: fire, flash, strobe, glow; a line turns the lights of its tag on or off | `p_lights.c` (201) | Done 2026-12-16: `game/specials/lights.atm`, four tasks with their records; `game/thinkers.atm` ties a thinker of C to its task (a slot, by a hash of the pointer), emits `:thinkers.reset` and `:save.sync`, with `p_tick.c` and `p_saveg.c` included renamed (no edit of the engine). The suites identical; a change of a constant fails all 21, a change of the load fails `save` |
-| I1.2 | Doors, all kinds, the locked ones, the door of a line | `p_doors.c` (570) | Done 2026-12-17: `game/specials/doors.atm`, one task per door with the labels `opening`, `waiting`, `closing`, `delay`; a use is an event to the task, which jumps (`goto`); the direction of C at a save is the label of `data.path`. `tst/reload.sh` with `REF=c` (the same reloads on C) checks what goes into the save of C and back |
+| I1.2 | Doors, all kinds, the locked ones, the door of a line | `p_doors.c` (570) | Done 2026-12-17: `game/specials/doors.atm`, one task per door with the labels `opening`, `waiting`, `closing`, `delay`; a use is an event to the task, which jumps (`goto`); the direction of C at a save is the label of `data.at`. `tst/reload.sh` with `REF=c` (the same reloads on C) checks what goes into the save of C and back |
 | I1.3 | Lifts | `p_plats.c` (223) | Done 2026-12-17: `game/specials/plats.atm`, labels `up`, `down`, `waiting`; "in stasis" is a thinker of C with no function, so the task gets no tic (no status in Atmos); a door line on a lift writes its count or its wait, as the struct read as a door does in C (the direction of a door is the count of a lift, on 64 bits) |
 | I1.4 | Ceilings and crushers | `p_ceilng.c` (226) | Done 2026-12-17: `game/specials/ceilings.atm`, labels `up`, `down`; stasis as for the lifts; a door line on a ceiling writes its speed (the direction of a door, on 64 bits). No map of the shareware WAD has a ceiling special: the test platform gets `<frame> call <f> <line> [<n>]`, and the tests `ceil` and `plat` call the specials on the two tagged sectors of E1M1, recorded on C |
 | I1.5 | Floors, stairs, the donut | `p_floor.c` (440) | Done 2026-12-17: `game/specials/floors.atm`; a floor never turns back, so its task has one label (`moving`); `p_floor.c` is included with three functions renamed, for `T_MovePlane`; the donut (in `p_spec.c`) and the loads become records at their first tic. The functions of C get the tag, not the line (the end of a boss calls them with a line on the stack; the doors too). Test `floor`: every type and both stairs |

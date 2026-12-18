@@ -102,7 +102,7 @@ static int GUN_ON[MAXPLAYERS];
 static void gun_start (int p, const char* at) {
     if (!GUN_ON[p]) return;
     AVal e = doom_evt("gun.start");
-    a_tab_set(A_TAB_OF(e), a_tagz("at"), a_tagz(at));
+    a_tab_set(A_TAB_OF(e), a_tagz("at"), a_gtagz(at));
     doom_emit_to_v(GUN_TASK[p], e);
 }
 
@@ -753,23 +753,23 @@ task Saw (p, at) {
 ;; rows, where a save finds the task.
 val ATTACKS = [Fist, Pistol, Shotgun, Chaingun, Missile, Plasma, BFG, Saw, SuperShotgun]
 val ROWS = [
-    @(`:number.integer S_PUNCH1`) = :a, @(`:number.integer S_PUNCH2`) = :b, @(`:number.integer S_PUNCH3`) = :c,
-    @(`:number.integer S_PUNCH4`) = :d, @(`:number.integer S_PUNCH5`) = :e,
-    @(`:number.integer S_PISTOL1`) = :a, @(`:number.integer S_PISTOL2`) = :b,
-    @(`:number.integer S_PISTOL3`) = :c, @(`:number.integer S_PISTOL4`) = :d,
-    @(`:number.integer S_SGUN1`) = :a, @(`:number.integer S_SGUN2`) = :b, @(`:number.integer S_SGUN3`) = :c,
-    @(`:number.integer S_SGUN4`) = :d, @(`:number.integer S_SGUN5`) = :e, @(`:number.integer S_SGUN6`) = :f,
-    @(`:number.integer S_SGUN7`) = :g, @(`:number.integer S_SGUN8`) = :h, @(`:number.integer S_SGUN9`) = :i,
-    @(`:number.integer S_DSGUN1`) = :a, @(`:number.integer S_DSGUN2`) = :b, @(`:number.integer S_DSGUN3`) = :c,
-    @(`:number.integer S_DSGUN4`) = :d, @(`:number.integer S_DSGUN5`) = :e, @(`:number.integer S_DSGUN6`) = :f,
-    @(`:number.integer S_DSGUN7`) = :g, @(`:number.integer S_DSGUN8`) = :h, @(`:number.integer S_DSGUN9`) = :i,
-    @(`:number.integer S_DSGUN10`) = :j,
-    @(`:number.integer S_CHAIN1`) = :a, @(`:number.integer S_CHAIN2`) = :b, @(`:number.integer S_CHAIN3`) = :c,
-    @(`:number.integer S_MISSILE1`) = :a, @(`:number.integer S_MISSILE2`) = :b, @(`:number.integer S_MISSILE3`) = :c,
-    @(`:number.integer S_PLASMA1`) = :a, @(`:number.integer S_PLASMA2`) = :b,
-    @(`:number.integer S_BFG1`) = :a, @(`:number.integer S_BFG2`) = :b, @(`:number.integer S_BFG3`) = :c,
-    @(`:number.integer S_BFG4`) = :d,
-    @(`:number.integer S_SAW1`) = :a, @(`:number.integer S_SAW2`) = :b, @(`:number.integer S_SAW3`) = :c,
+    @(`:number.integer S_PUNCH1`) = ::a::, @(`:number.integer S_PUNCH2`) = ::b::, @(`:number.integer S_PUNCH3`) = ::c::,
+    @(`:number.integer S_PUNCH4`) = ::d::, @(`:number.integer S_PUNCH5`) = ::e::,
+    @(`:number.integer S_PISTOL1`) = ::a::, @(`:number.integer S_PISTOL2`) = ::b::,
+    @(`:number.integer S_PISTOL3`) = ::c::, @(`:number.integer S_PISTOL4`) = ::d::,
+    @(`:number.integer S_SGUN1`) = ::a::, @(`:number.integer S_SGUN2`) = ::b::, @(`:number.integer S_SGUN3`) = ::c::,
+    @(`:number.integer S_SGUN4`) = ::d::, @(`:number.integer S_SGUN5`) = ::e::, @(`:number.integer S_SGUN6`) = ::f::,
+    @(`:number.integer S_SGUN7`) = ::g::, @(`:number.integer S_SGUN8`) = ::h::, @(`:number.integer S_SGUN9`) = ::i::,
+    @(`:number.integer S_DSGUN1`) = ::a::, @(`:number.integer S_DSGUN2`) = ::b::, @(`:number.integer S_DSGUN3`) = ::c::,
+    @(`:number.integer S_DSGUN4`) = ::d::, @(`:number.integer S_DSGUN5`) = ::e::, @(`:number.integer S_DSGUN6`) = ::f::,
+    @(`:number.integer S_DSGUN7`) = ::g::, @(`:number.integer S_DSGUN8`) = ::h::, @(`:number.integer S_DSGUN9`) = ::i::,
+    @(`:number.integer S_DSGUN10`) = ::j::,
+    @(`:number.integer S_CHAIN1`) = ::a::, @(`:number.integer S_CHAIN2`) = ::b::, @(`:number.integer S_CHAIN3`) = ::c::,
+    @(`:number.integer S_MISSILE1`) = ::a::, @(`:number.integer S_MISSILE2`) = ::b::, @(`:number.integer S_MISSILE3`) = ::c::,
+    @(`:number.integer S_PLASMA1`) = ::a::, @(`:number.integer S_PLASMA2`) = ::b::,
+    @(`:number.integer S_BFG1`) = ::a::, @(`:number.integer S_BFG2`) = ::b::, @(`:number.integer S_BFG3`) = ::c::,
+    @(`:number.integer S_BFG4`) = ::d::,
+    @(`:number.integer S_SAW1`) = ::a::, @(`:number.integer S_SAW2`) = ::b::, @(`:number.integer S_SAW3`) = ::c::,
 ]
 
 ;; A_WeaponReady, at each row of the ready weapon: :drop (another weapon
@@ -816,7 +816,7 @@ task Body (p, at, aat, row) {
         if `:boolean PS($p:int, ps_weapon)->sy <= WEAPONTOP` {
             `PS($p:int, ps_weapon)->sy = WEAPONTOP;`
             set r = `:number.integer wp_ready($p:int)`
-            goto :ready
+            goto ::ready::
         }
         ::upw::
         await Wait(p)
@@ -826,8 +826,8 @@ task Body (p, at, aat, row) {
     loop {
         show(p, r)
         match ready(p) {
-            :drop => goto :drop
-            :fire => goto :fire
+            :drop => goto ::drop::
+            :fire => goto ::fire::
             else  => nil
         }
         ::readyw::
@@ -837,7 +837,7 @@ task Body (p, at, aat, row) {
 
     ::fire::                        ;; P_FireWeapon
     if !has_ammo(p) {
-        goto :drop
+        goto ::drop::
     }
     `P_SetMobjState(MO($p:int), S_PLAY_ATK1);`
     ::attack::
@@ -847,11 +847,11 @@ task Body (p, at, aat, row) {
         set a = nil
     }
     match next {
-        :fire => goto :fire
-        :drop => goto :drop
+        :fire => goto ::fire::
+        :drop => goto ::drop::
         else  => {
             set r = `:number.integer wp_ready($p:int)`
-            goto :ready
+            goto ::ready::
         }
     }
 
@@ -868,7 +868,7 @@ task Body (p, at, aat, row) {
                     return(nil)                 ;; no weapon
                 }
                 `PL($p:int)->readyweapon = PL($p:int)->pendingweapon;`
-                goto :bring
+                goto ::bring::
             }
         }
         ::dropw::
@@ -905,10 +905,10 @@ func restore (p) {
         return(nil)
     }
     val e = ifs {
-        st == `:number.integer wp_up($p:int)`   => :gun.start [at = :up [:upw]]
-        st == `:number.integer wp_down($p:int)` => :gun.start [at = :drop [:dropw]]
-        ROWS@st != nil => :gun.start [at = :attack, aat = ROWS@st]
-        else => :gun.start [at = :ready [:readyw], row = st]
+        st == `:number.integer wp_up($p:int)`   => :gun.start [at = [::up::, [::upw::]]]
+        st == `:number.integer wp_down($p:int)` => :gun.start [at = [::drop::, [::dropw::]]]
+        ROWS@st != nil => :gun.start [at = ::attack::, aat = ROWS@st]
+        else => :gun.start [at = [::ready::, [::readyw::]], row = st]
     }
     `if (GUN_ON[$p:int]) { a_inc($e); doom_emit_to_v(GUN_TASK[$p:int], $e); }`
 }

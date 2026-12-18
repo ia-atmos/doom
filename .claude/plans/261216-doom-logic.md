@@ -94,7 +94,7 @@ By the author:
   floors, switches, teleports, the lines) ("1", 2026-12-16).
 - **Where a thing is** (from the prototype `proto/door.atm`, shown to
   the author 2026-12-16): the record has a field `state`, written only
-  by the save, as `data.path(t)` (lang 37b2f68); the load spawns the
+  by the save, as `data.at(t)` (lang 37b2f68); the load spawns the
   task, whose first statement is `goto d.state`. No `set d.at` by hand.
   The counters (`wait`) stay in the record, as data of the save.
 - **The layout**: the new logic goes to `game/` (`game/specials/`,

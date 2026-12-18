@@ -64,7 +64,7 @@ val stop = (mode ?? ("save")) && to.number(arg2)
 val door = save.sectors@4.door
 pin t = spawn Door(door)
 loop {
-    until data.path(t) == :done       ;; ended: P_RemoveThinker
+    until data.at(t) == ::done::       ;; ended: P_RemoveThinker
     set save.tic = save.tic + 1
     val old = door.ceiling
     emit :tic
@@ -72,7 +72,7 @@ loop {
         print(save.tic, door.ceiling)
     }
     if save.tic == stop {
-        set door.state = data.path(t)
+        set door.state = data.at(t)
         val f = io.open(arg3, "w")
         io.write(f, data.dump(save), "\n")
         io.close(f)

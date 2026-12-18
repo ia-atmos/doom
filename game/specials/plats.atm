@@ -128,7 +128,7 @@ void P_ActivateInStasis (int tag) {
 ;; the order of plat_e.
 val KINDS  = &[:perpetualRaise, :downWaitUpStay, :raiseAndChange,
                :raiseToNearestAndChange, :blazeDWUS]
-val STATUS = &[:up, :down, :waiting, :in_stasis]
+val STATUS = &[::up::, ::down::, ::waiting::, ::in_stasis::]
 func index (t, v) {
     loop i, x in t {
         if x == v {
@@ -188,7 +188,7 @@ task Plat (r) {
             (res == :crushed) && !r.crush => {
                 set r.count = r.wait
                 sound(r.sector, SFX.start)
-                goto :down
+                goto ::down::
             }
             res == :pastdest => {
                 set r.count = r.wait
@@ -197,9 +197,9 @@ task Plat (r) {
                 val old = `:boolean gameversion > exe_doom_1_2`
                 if (k == :blazeDWUS) || (k == :downWaitUpStay) || (k == :raiseAndChange) || ((k == :raiseToNearestAndChange) && old) {
                     `plat_end($slot:int);`
-                    goto :ended
+                    goto ::ended::
                 }
-                goto :waiting
+                goto ::waiting::
             }
             else => nil
         }
@@ -211,7 +211,7 @@ task Plat (r) {
         if plane(r, r.low, false, -1) == :pastdest {
             set r.count = r.wait
             sound(r.sector, SFX.stop)
-            goto :waiting
+            goto ::waiting::
         }
     }
 
@@ -223,9 +223,9 @@ task Plat (r) {
             val up = floor(r.sector) == r.low
             sound(r.sector, SFX.start)
             if up {
-                goto :up
+                goto ::up::
             } else {
-                goto :down
+                goto ::down::
             }
         }
     }
@@ -239,11 +239,11 @@ task Plat (r) {
 func stop (recs, plats, t, halt) {
     val n = if halt => 1 => 0
     loop slot, r in iter.kv(recs) {
-        val p = data.path(plats@slot)
-        val live = (p != nil) && (p != :done)
+        val p = data.at(plats@slot)
+        val live = (p != nil) && (p != ::done::)
         if live && (r.tag == t) && (`:boolean plat_stopped($slot:int)` != halt) {
             if halt {
-                set r.oldstatus = tag(data.path(plats@slot))
+                set r.oldstatus = do { val q = data.at(plats@slot) ; if q ?? :tag => q => q@0 }
             }
             `plat_stop($slot:int, $n:int);`
         }
@@ -277,7 +277,7 @@ spawn {
                                     val slot = `:number.integer plat_new($s:int)`
                                     val r = :Plat [
                                         slot = slot, sector = s, kind = k,
-                                        crush = false, oldstatus = :up, count = 0,
+                                        crush = false, oldstatus = ::up::, count = 0,
                                         tag = `:number.integer lines[$l:int].tag`,
                                         low = 0, high = 0, wait = 0,
                                     ]
@@ -286,7 +286,7 @@ spawn {
                                             set r.speed = SPEED // 2
                                             `sectors[$s:int].floorpic = sides[lines[$l:int].sidenum[0]].sector->floorpic;`
                                             set r.high = next_high(s)
-                                            set r.state = :up
+                                            set r.state = ::up::
                                             `sectors[$s:int].special = 0;`
                                             sound(s, SFX.move)
                                         }
@@ -294,7 +294,7 @@ spawn {
                                             set r.speed = SPEED // 2
                                             `sectors[$s:int].floorpic = sides[lines[$l:int].sidenum[0]].sector->floorpic;`
                                             set r.high = floor(s) + (e.amount * FRACUNIT)
-                                            set r.state = :up
+                                            set r.state = ::up::
                                             sound(s, SFX.move)
                                         }
                                         (k == :downWaitUpStay) || (k == :blazeDWUS) => {
@@ -302,7 +302,7 @@ spawn {
                                             set r.low = math.min(lowest(s), floor(s))
                                             set r.high = floor(s)
                                             set r.wait = WAIT
-                                            set r.state = :down
+                                            set r.state = ::down::
                                             sound(s, SFX.start)
                                         }
                                         k == :perpetualRaise => {
@@ -362,8 +362,8 @@ spawn {
                 loop {
                     val e = await :save.collect
                     loop slot, r in iter.kv(recs) {
-                        val p = data.path(plats@slot)
-                        if (p != nil) && (p != :done) {
+                        val p = data.at(plats@slot)
+                        if (p != nil) && (p != ::done::) {
                             val c = data.copy(r)
                             set c.state = p
                             set e.out@slot = c

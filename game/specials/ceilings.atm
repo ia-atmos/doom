@@ -4,11 +4,11 @@
 ;; task with a record, at the label of where it goes (up, down):
 ;;
 ;;      :Ceiling [slot, sector, kind, bottomheight, topheight, speed,
-;;                crush, tag, olddirection]
+;;                crush, tag]
 ;;
 ;; A crusher in stasis (stopped by a line) is one whose thinker of C has
-;; no function: its task gets no tic and stays at its label.
-;; `olddirection` is only what C keeps for its save.
+;; no function: its task gets no tic and stays at its label, which says
+;; where it went (C kept it in olddirection).
 ;;
 ;; The array activeceilings of C stays: p_spec.c empties it when a level starts, and
 ;; the lines that stop and start crushers look in it. As in C, a
@@ -134,7 +134,6 @@ void P_ActivateInStasisCeiling (line_t* line) {
 ;; The types of ceilings, in the order of ceiling_e.
 val KINDS = &[:lowerToFloor, :raiseToHighest, :lowerAndCrush, :crushAndRaise,
               :fastCrushAndRaise, :silentCrushAndRaise]
-val DIRS  = &[up=1, down=(-1)]
 func index (t, v) {
     loop i, x in t {
         if x == v {
@@ -195,13 +194,13 @@ task Ceiling (r) {
             ifs {
                 k == :raiseToHighest => {
                     `ceil_end($slot:int);`
-                    goto :ended
+                    goto ::ended::
                 }
                 (k == :silentCrushAndRaise) || (k == :fastCrushAndRaise) || (k == :crushAndRaise) => {
                     if k == :silentCrushAndRaise {
                         sound(r.sector, SFX.stop)
                     }
-                    goto :down
+                    goto ::down::
                 }
                 else => nil
             }
@@ -223,11 +222,11 @@ task Ceiling (r) {
                     if k != :fastCrushAndRaise {
                         set r.speed = SPEED
                     }
-                    goto :up
+                    goto ::up::
                 }
                 (k == :lowerAndCrush) || (k == :lowerToFloor) => {
                     `ceil_end($slot:int);`
-                    goto :ended
+                    goto ::ended::
                 }
                 else => nil
             }
@@ -251,13 +250,10 @@ func stop (recs, ceils, t, halt) {
     var n = 0
     val h = if halt => 1 => 0
     loop slot, r in iter.kv(recs) {
-        val p = data.path(ceils@slot)
-        if (p != nil) && (p != :done) && (r.tag == t) && `:boolean ceil_listed($slot:int)`
+        val p = data.at(ceils@slot)
+        if (p != nil) && (p != ::done::) && (r.tag == t) && `:boolean ceil_listed($slot:int)`
             && (`:boolean ceil_stopped($slot:int)` != halt)
         {
-            if halt {
-                set r.olddirection = DIRS@(tag(p))
-            }
             `ceil_stop($slot:int, $h:int);`
             set n = n + 1
         }
@@ -291,7 +287,7 @@ spawn {
                                     val slot = `:number.integer ceil_new($s:int)`
                                     val r = :Ceiling [
                                         slot = slot, sector = s, kind = k, crush = false,
-                                        bottomheight = 0, topheight = 0, olddirection = 0,
+                                        bottomheight = 0, topheight = 0,
                                         tag = `:number.integer sectors[$s:int].tag`,
                                     ]
                                     ifs {
@@ -299,12 +295,12 @@ spawn {
                                             set r.crush = true
                                             set r.topheight = ceiling(s)
                                             set r.bottomheight = floor(s) + (8 * FRACUNIT)
-                                            set r.state = :down
+                                            set r.state = ::down::
                                             set r.speed = SPEED * 2
                                         }
                                         k == :raiseToHighest => {
                                             set r.topheight = highest(s)
-                                            set r.state = :up
+                                            set r.state = ::up::
                                             set r.speed = SPEED
                                         }
                                         else => {
@@ -316,7 +312,7 @@ spawn {
                                             if k != :lowerToFloor {
                                                 set r.bottomheight = r.bottomheight + (8 * FRACUNIT)
                                             }
-                                            set r.state = :down
+                                            set r.state = ::down::
                                             set r.speed = SPEED
                                         }
                                     }
@@ -370,8 +366,8 @@ spawn {
                 loop {
                     val e = await :save.collect
                     loop slot, r in iter.kv(recs) {
-                        val p = data.path(ceils@slot)
-                        if (p != nil) && (p != :done) {
+                        val p = data.at(ceils@slot)
+                        if (p != nil) && (p != ::done::) {
                             val c = data.copy(r)
                             set c.state = p
                             set e.out@slot = c
