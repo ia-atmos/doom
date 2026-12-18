@@ -1,0 +1,86 @@
+;; THE ROWS OF A THING
+;;
+;; A thing shows a row of the table of states (its sprite, its frame, its
+;; time); the table steps a thing through its rows (P_SetMobjState of
+;; p_mobj.c): each row entered, its action called, and on to the next
+;; at once while a row has no time; the row S_NULL removes the thing.
+;; And the removal itself (P_RemoveMobj): an item of deathmatch 2 waits
+;; to come back (the queue of C, which a level empties), the thing leaves
+;; its block and its sector, its sound stops, its thinker goes.
+;;
+;; A monster of a kind that the program plays (monsters/body.atm) enters
+;; its rows here, and runs from the table only a row out of its phases.
+
+import "thinkers.atm"
+
+```:prelude.c
+#include "p_local.h"
+#include "doomstat.h"
+#include "s_sound.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
+
+// The queue of the items to come back, of p_mobj.c (p_setup.c empties it).
+#define ITEMQUESIZE 128
+extern mapthing_t itemrespawnque[ITEMQUESIZE];
+extern int itemrespawntime[ITEMQUESIZE];
+extern int iquehead, iquetail;
+```
+
+val S_NULL = `:number.integer S_NULL`
+
+;; Enters the row `st` of the thing `s`: what the renderer and the
+;; engine read.
+func enter (s, st) {
+    `MO($s:int)->state = &states[$st:int];`
+    `MO($s:int)->tics = states[$st:int].tics;`
+    `MO($s:int)->sprite = states[$st:int].sprite;`
+    `MO($s:int)->frame = states[$st:int].frame;`
+}
+
+;; P_SetMobjState, by the table: the thing `s` from the row `st`, each row
+;; with its action, on while a row has no time; false if it went (the
+;; row S_NULL, or an action removed it).
+func table (s, st0) {
+    val gen = `:number.integer th_gen($s:int)`
+    var st = st0
+    var n = 0
+    var alive = true
+    loop {
+        if st == S_NULL {
+            `MO($s:int)->state = (state_t*) S_NULL;`
+            remove(s)
+            set alive = false
+        } else {
+            enter(s, st)
+            `if (states[$st:int].action.acp1) states[$st:int].action.acp1(MO($s:int));`
+            set alive = `:boolean th_ptr($s:int) != NULL && th_gen($s:int) == $gen:int`
+            set st = `:number.integer states[$st:int].nextstate`
+            set n = n + 1
+            if n > 1000000 {
+                `I_Error("P_SetMobjState: Infinite state cycle detected!");`
+            }
+        }
+        until !alive || `:boolean MO($s:int)->tics`
+    }
+    alive
+}
+
+;; P_RemoveMobj: the thing `s` goes; an item that was not dropped (but
+;; the invisibility and the soul sphere) waits to come back.
+func remove (s) {
+    if `:boolean (MO($s:int)->flags & MF_SPECIAL) && !(MO($s:int)->flags & MF_DROPPED) && MO($s:int)->type != MT_INV && MO($s:int)->type != MT_INS` {
+        `itemrespawnque[iquehead] = MO($s:int)->spawnpoint;`
+        `itemrespawntime[iquehead] = leveltime;`
+        `iquehead = (iquehead + 1) & (ITEMQUESIZE - 1);`
+        `if (iquehead == iquetail) iquetail = (iquetail + 1) & (ITEMQUESIZE - 1);`
+    }
+    `P_UnsetThingPosition(MO($s:int));`
+    `S_StopSound(MO($s:int));`
+    `P_RemoveThinker((thinker_t*) MO($s:int));`
+}
+
+[
+    enter  = enter,
+    table  = table,
+    remove = remove,
+]

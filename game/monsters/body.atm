@@ -19,11 +19,11 @@
 ;; already on (a birth, a load: its row is on, its action done).
 
 import "../thinkers.atm"
+val rows = import "../rows.atm"
 
 ```:prelude.h
 int  bd_on (int slot);
 void bd_set_on (int slot, int onrow);
-void bd_row (int slot, int st);
 int  bd_run_begin (int slot);
 int  bd_run_end (void);
 int  bd_running (void);
@@ -32,8 +32,6 @@ void bd_pend (int st);
 
 ```:prelude.c
 #include "p_local.h"
-
-boolean P_SetMobjState_C (mobj_t* mo, statenum_t st);
 
 // The slots whose rows the program plays.
 static unsigned char* BD_ON = NULL;
@@ -51,15 +49,6 @@ void bd_set_on (int s, int onrow) {
         BD_N = n;
     }
     BD_ON[s] = onrow;
-}
-
-// A row of the slot, entered: what the renderer and the engine read.
-void bd_row (int s, int st) {
-    mobj_t* mo = th_ptr(s);
-    mo->state = &states[st];
-    mo->tics = states[st].tics;
-    mo->sprite = states[st].sprite;
-    mo->frame = states[st].frame;
 }
 
 // The actions that run (an action may hurt another monster, which then
@@ -89,7 +78,7 @@ void bd_pend (int st) {
 
 ;; Enters the row `st` of the monster `s`.
 func enter (s, st) {
-    `bd_row($s:int, $st:int);`
+    rows.enter(s, st)
 }
 
 ;; Calls the action `f` of the monster `s`: the row that it asked for,
@@ -118,7 +107,7 @@ task Table (s, st, onrow) {
 
 func set_c (s, st) {
     `bd_run_begin($s:int);`
-    `P_SetMobjState_C(th_ptr($s:int), $st:int);`
+    rows.table(s, st)
     val j = `:number.integer bd_run_end()`
     if j == -1 => nil => j
 }

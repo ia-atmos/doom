@@ -12,37 +12,70 @@
 ;; In the variant of the study (DOOM_VARIANT), var/zombie.atm has
 ;; p_mobj.c: this module does nothing there.
 
+import bit
 import "thinkers.atm"
+val map = import "map.atm"
+val collide = import "collide.atm"
+val rows = import "rows.atm"
 val motion = import "motion.atm"
 val body = import "monsters/body.atm"
 val kinds = import "monsters/kinds.atm"
 
 ```:prelude.c
+#include "p_local.h"
+#include "doomstat.h"
+#include "s_sound.h"
+#include "m_random.h"
+#include "r_main.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
+
+// The functions of the program that C calls by their names of p_mobj.c
+// (none in the variant, whose p_mobj.c is var/zombie.atm's).
+static AVal TG_SET, TG_EXPLODE, TG_REMOVE, TG_RESPAWN;
+
 #ifndef DOOM_VARIANT
-void P_MobjThinker_C (mobj_t* mo);
-boolean P_SetMobjState_C (mobj_t* mo, statenum_t st);
-#define P_MobjThinker P_MobjThinker_C
-#define P_SetMobjState P_SetMobjState_C
+#define P_MobjThinker      P_MobjThinker_C
+#define P_SetMobjState     P_SetMobjState_C
+#define P_ExplodeMissile   P_ExplodeMissile_C
+#define P_RemoveMobj       P_RemoveMobj_C
+#define P_NightmareRespawn P_NightmareRespawn_C
+#define P_RespawnSpecials  P_RespawnSpecials_C
 #include "p_mobj.c"
 #undef P_MobjThinker
 #undef P_SetMobjState
+#undef P_ExplodeMissile
+#undef P_RemoveMobj
+#undef P_NightmareRespawn
+#undef P_RespawnSpecials
 
-// A row that C sets (pain, death, ...): for a monster that the program
-// plays (monsters/body.atm), a jump of its task, or the row that its
-// own action asked for; for the others, the table.
-boolean P_SetMobjState (mobj_t* mo, statenum_t st) {
+static int tg_slot (mobj_t* mo) {
     int s = th_find(mo);
-    if (!bd_on(s)) {
-        return P_SetMobjState_C(mo, st);
-    }
-    if (bd_running() == s) {
-        bd_pend(st);
-    } else {
-        AVal e = doom_evt("mo.jump");
-        doom_evt_int(e, "state", st);
-        th_emit_v(s, e);
-    }
-    return true;
+    if (s < 0) I_Error("p_mobj: a thing with no slot");
+    return s;
+}
+
+boolean P_SetMobjState (mobj_t* mo, statenum_t st) {
+    return doom_fn(TG_SET, 2, tg_slot(mo), st);
+}
+
+void P_ExplodeMissile (mobj_t* mo) {
+    doom_fn(TG_EXPLODE, 1, tg_slot(mo));
+}
+
+void P_RemoveMobj (mobj_t* mo) {
+    doom_fn(TG_REMOVE, 1, tg_slot(mo));
+}
+
+void P_RespawnSpecials (void) {
+    doom_fn(TG_RESPAWN, 0);
+}
+
+// The task of the monster of slot s (monsters/body.atm) jumps to the row
+// st (pain, death, ...).
+static void tg_jump (int s, int st) {
+    AVal e = doom_evt("mo.jump");
+    doom_evt_int(e, "state", st);
+    th_emit_v(s, e);
 }
 
 // The task of this module, to which a new thing goes.
@@ -74,28 +107,109 @@ void thing_end (void* th) {
     }
 }
 
-// A thing with no time (-1) that may come back in nightmare.
-static void tg_respawn (int slot) {
-    mobj_t* mo = th_ptr(slot);
-    if (!(mo->flags & MF_COUNTKILL)) return;
-    if (!respawnmonsters) return;
-    mo->movecount++;
-    if (mo->movecount < 12*TICRATE) return;
-    if (leveltime & 31) return;
-    if (P_Random() > 4) return;
-    P_NightmareRespawn(mo);
-}
 static void tg_on (AVal t) { TG_TASK = t; TG_ON = 1; }
 static void tg_off (void) { TG_ON = 0; }
 #else
+static void tg_jump (int s, int st) {}
 // no task, but a slot: the map (map.atm) knows a thing by its slot
 void thing_new (void* th) { th_add(th); }
 void thing_end (void* th) { int s = th_find(th); if (s >= 0) th_del(s); }
-static void tg_respawn (int slot) {}
 static void tg_on (AVal t) {}
 static void tg_off (void) {}
 #endif
+
+// The queue of the items to come back (p_mobj.c).
+#define ITEMQUESIZE 128
+extern mapthing_t itemrespawnque[ITEMQUESIZE];
+extern int itemrespawntime[ITEMQUESIZE];
+extern int iquehead, iquetail;
 ```
+
+;; THE ROWS AND THE END OF A THING
+
+;; P_SetMobjState: the thing `s` to the row `st`: a monster that the
+;; program plays jumps there (or keeps the row, if its own action runs);
+;; the others step through the table. False if the thing went.
+func set_state (s, st) {
+    ifs {
+        !`:boolean bd_on($s:int)` => rows.table(s, st)
+        `:boolean bd_running() == $s:int` => {
+            `bd_pend($st:int);`
+            true
+        }
+        else => {
+            `tg_jump($s:int, $st:int);`
+            true
+        }
+    }
+}
+
+;; P_ExplodeMissile: the missile `s` stops, and dies (a few tics sooner,
+;; by chance), with its sound.
+func explode_missile (s) {
+    `MO($s:int)->momx = MO($s:int)->momy = MO($s:int)->momz = 0;`
+    set_state(s, `:number.integer mobjinfo[MO($s:int)->type].deathstate`)
+    `MO($s:int)->tics -= P_Random() & 3;`
+    `if (MO($s:int)->tics < 1) MO($s:int)->tics = 1;`
+    `MO($s:int)->flags &= ~MF_MISSILE;`
+    `if (MO($s:int)->info->deathsound) S_StartSound(MO($s:int), MO($s:int)->info->deathsound);`
+}
+
+;; In nightmare, a dead monster with no time comes back, after 12
+;; seconds and by chance, where it was born, if nothing is there: a fog
+;; at each place, and a new one of its kind.
+func nightmare (s) {
+    if `:boolean (MO($s:int)->flags & MF_COUNTKILL) && respawnmonsters` {
+        `MO($s:int)->movecount++;`
+        if `:boolean MO($s:int)->movecount >= 12*TICRATE && !(leveltime & 31)`
+            && (`:number.integer P_Random()` <= 4) {
+            nightmare_respawn(s)
+        }
+    }
+}
+
+;; P_NightmareRespawn
+func nightmare_respawn (s) {
+    val x = `:number.integer MO($s:int)->spawnpoint.x << FRACBITS`
+    val y = `:number.integer MO($s:int)->spawnpoint.y << FRACBITS`
+    if collide.check_position(s, x, y) {
+        `S_StartSound(P_SpawnMobj(MO($s:int)->x, MO($s:int)->y, MO($s:int)->subsector->sector->floorheight, MT_TFOG), sfx_telept);`
+        `S_StartSound(P_SpawnMobj($x:int, $y:int, R_PointInSubsector($x:int, $y:int)->sector->floorheight, MT_TFOG), sfx_telept);`
+        `{ mobj_t* o = MO($s:int); mobj_t* mo = P_SpawnMobj($x:int, $y:int, (o->info->flags & MF_SPAWNCEILING) ? ONCEILINGZ : ONFLOORZ, o->type);`
+        `  mo->spawnpoint = o->spawnpoint; mo->angle = ANG45 * (o->spawnpoint.angle / 45);`
+        `  if (o->spawnpoint.options & MTF_AMBUSH) mo->flags |= MF_AMBUSH;`
+        `  mo->reactiontime = 18; }`
+        rows.remove(s)
+    }
+}
+
+;; P_RespawnSpecials: in deathmatch 2, the oldest item taken comes back
+;; after 30 seconds, with a fog.
+func respawn_specials () {
+    if `:boolean deathmatch == 2 && iquehead != iquetail && leveltime - itemrespawntime[iquetail] >= 30*TICRATE` {
+        `{ mapthing_t* mt = &itemrespawnque[iquetail]; fixed_t x = mt->x << FRACBITS, y = mt->y << FRACBITS;`
+        `  S_StartSound(P_SpawnMobj(x, y, R_PointInSubsector(x, y)->sector->floorheight, MT_IFOG), sfx_itmbk); }`
+        val t = `:number.integer itemrespawnque[iquetail].type`
+        var i = 0
+        loop {
+            until (i == `:number.integer NUMMOBJTYPES`) || `:boolean mobjinfo[$i:int].doomednum == $t:int`
+            set i = i + 1
+        }
+        if i == `:number.integer NUMMOBJTYPES` {
+            `I_Error("P_RespawnSpecials: Failed to find mobj type with doomednum %d when respawning thing. This would cause a buffer overrun in vanilla Doom", $t:int);`
+        }
+        `{ mapthing_t* mt = &itemrespawnque[iquetail]; fixed_t x = mt->x << FRACBITS, y = mt->y << FRACBITS;`
+        `  mobj_t* mo = P_SpawnMobj(x, y, (mobjinfo[$i:int].flags & MF_SPAWNCEILING) ? ONCEILINGZ : ONFLOORZ, $i:int);`
+        `  mo->spawnpoint = *mt; mo->angle = ANG45 * (mt->angle / 45); }`
+        `iquetail = (iquetail + 1) & (ITEMQUESIZE - 1);`
+    }
+}
+
+`TG_SET     = $set_state;        a_inc(TG_SET);`
+`TG_EXPLODE = $explode_missile;  a_inc(TG_EXPLODE);`
+val remove = rows.remove
+`TG_REMOVE  = $remove;           a_inc(TG_REMOVE);`
+`TG_RESPAWN = $respawn_specials; a_inc(TG_RESPAWN);`
 
 ;; A monster that the program plays (monsters/body.atm): its tic (the
 ;; moves, the time of its row, the respawn in nightmare), and its life
@@ -116,7 +230,7 @@ task Monster (s, gen, kind) {
                     emit @me :row
                 }
             } else {
-                `tg_respawn($s:int);`
+                nightmare(s)
             }
             until gone()
         }
@@ -153,10 +267,10 @@ task Thing (slot) {
         if `:boolean ((mobj_t*) th_ptr($slot:int))->tics != -1` {
             `((mobj_t*) th_ptr($slot:int))->tics--;`
             if `:boolean !((mobj_t*) th_ptr($slot:int))->tics` {
-                until !`:boolean P_SetMobjState(th_ptr($slot:int), ((mobj_t*) th_ptr($slot:int))->state->nextstate)`
+                until !rows.table(slot, `:number.integer ((mobj_t*) th_ptr($slot:int))->state->nextstate`)
             }
         } else {
-            `tg_respawn($slot:int);`
+            nightmare(slot)
         }
         until `:boolean th_ptr($slot:int)==NULL || th_gen($slot:int)!=$gen:int`
     }

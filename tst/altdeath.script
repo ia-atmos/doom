@@ -1,0 +1,12 @@
+# Deathmatch 2 (-altdeath): the items that the player takes come back
+# 30 seconds later, with a fog (P_RemoveMobj queues them,
+# P_RespawnSpecials spawns them again).
+20   down up            # walks ahead, over what is there
+120  up up
+130  down right
+150  up right
+160  down up
+260  up up
+300  shot taken.ppm
+1500 shot back.ppm
+1500 quit
