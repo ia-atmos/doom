@@ -1,39 +1,60 @@
 ;; THE BODY OF A MONSTER
 ;;
-;; A monster of a kind that the program plays (game/monsters/zombie.atm,
-;; ...) is not stepped through the table of states: its task has its
-;; phases in sequence (stand, chase, attack, pain, death, raise), and
-;; each phase enters its rows, calls their actions, and awaits their
-;; time. What the table gives it still is the row of the screen (the
-;; frame and its tics, which the renderer and the engine read).
+;; A monster of a kind that the program plays (kinds.atm) is not stepped
+;; through the table of states: its life is the code below, where each
+;; phase is a stretch with its label, and what may interrupt a phase is a
+;; `watching` around it. The transitions (from, event, to):
 ;;
-;; The thing of a monster (Monster, game/things.atm) keeps its tic: it moves, and
-;; counts the time of the row; at 0 it emits `:row` to the phase. Code of
-;; C that sets the row of a monster (P_SetMobjState: pain, death, the
-;; raise of an arch-vile, a crushed corpse) jumps its task there
-;; (`:mo.jump`), unless it is the monster's own action that runs: that
-;; row is kept, and the phase takes it when the action returns (as the
-;; table took it at once).
+;;      stand                       sees a player (A_Look)      chase
+;;      stand (its first row)       :mo.wake (hurt, no pain)    chase
+;;      chase                       decides a melee (A_Chase)   melee
+;;      chase                       decides a missile           missile
+;;      chase                       loses its target            stand
+;;      melee, missile              its rows end                chase
+;;      stand, chase, melee,        :mo.pain (hurt, by chance)  pain
+;;        missile, pain
+;;      pain                        its rows end                chase
+;;      any of the above            :mo.die                     death, or
+;;                                                              xdeath
+;;      death, xdeath               their rows end              corpse (the
+;;                                                              last row stays)
+;;      death, xdeath, corpse       :mo.gibs (crushed)          gibs (stays)
+;;      corpse, gibs                :mo.raise (an arch-vile)    raise
+;;      raise                       its rows end                chase
 ;;
-;; A phase starts at any of its rows (a jump, a saved game), entered or
-;; already on (a birth, a load: its row is on, its action done).
+;; The rows of a phase are its animation: each entered, its action called,
+;; its time awaited (`:row`, from the thing of the monster: Monster,
+;; game/things.atm). The table gives the rows (the frame and the time,
+;; which the renderer and the engine read), not their order.
+;;
+;; The events come from C (P_SetMobjState in game/things.atm): the row
+;; that C sets says which (the pain, the death, ... of the kind). If the
+;; monster's own action runs (its shot hits a barrel that hurts it), the
+;; event waits for the action to return, and the monster emits it to
+;; itself.
+;;
+;; A birth or a load starts a monster at the phase of its row, which is
+;; on already (its action done): the first phase resumes there.
 
 import "../thinkers.atm"
 val rows = import "../rows.atm"
 
 ```:prelude.h
 int  bd_on (int slot);
-void bd_set_on (int slot, int onrow);
+void bd_set_on (int slot, int on);
+int  bd_take_resume (int slot);
 int  bd_run_begin (int slot);
-int  bd_run_end (void);
+const char* bd_run_end (void);
 int  bd_running (void);
-void bd_pend (int st);
+void bd_pend (const char* evt);
 ```
 
 ```:prelude.c
 #include "p_local.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
 
-// The slots whose rows the program plays.
+// The slots whose rows the program plays (1), and whose first phase
+// resumes at the row that is on (2: a birth, a load).
 static unsigned char* BD_ON = NULL;
 static int BD_N = 0;
 
@@ -41,118 +62,78 @@ int bd_on (int s) {
     return s >= 0 && s < BD_N && BD_ON[s];
 }
 
-void bd_set_on (int s, int onrow) {
+void bd_set_on (int s, int on) {
     if (s >= BD_N) {
         int n = (s + 1) * 2;
         BD_ON = realloc(BD_ON, n);
         memset(BD_ON + BD_N, 0, n - BD_N);
         BD_N = n;
     }
-    BD_ON[s] = onrow;
+    BD_ON[s] = on;
+}
+
+int bd_take_resume (int s) {
+    if (bd_on(s) && BD_ON[s] == 2) {
+        BD_ON[s] = 1;
+        return 1;
+    }
+    return 0;
 }
 
 // The actions that run (an action may hurt another monster, which then
-// runs its own): the slot of each, and the row that it asked for.
-static struct { int slot, row; } BD_RUN[64];
+// runs its own): the slot of each, and the event of C that waits for it.
+static struct { int slot; const char* evt; } BD_RUN[64];
 static int BD_NRUN = 0;
 
 int bd_run_begin (int s) {
     BD_RUN[BD_NRUN].slot = s;
-    BD_RUN[BD_NRUN].row = -1;
+    BD_RUN[BD_NRUN].evt = NULL;
     BD_NRUN++;
     return 0;
 }
 
-int bd_run_end (void) {
-    return BD_RUN[--BD_NRUN].row;
+const char* bd_run_end (void) {
+    return BD_RUN[--BD_NRUN].evt;
 }
 
 int bd_running (void) {
     return (BD_NRUN == 0) ? -1 : BD_RUN[BD_NRUN-1].slot;
 }
 
-void bd_pend (int st) {
-    BD_RUN[BD_NRUN-1].row = st;
+void bd_pend (const char* evt) {
+    BD_RUN[BD_NRUN-1].evt = evt;
 }
 ```
 
-;; Enters the row `st` of the monster `s`.
-func enter (s, st) {
-    rows.enter(s, st)
-}
-
-;; Calls the action `f` of the monster `s`: the row that it asked for,
-;; or nil.
+;; Calls the action `f` of the monster `s`: what it decided (a tag), or
+;; nil. An event of C that came while it ran is emitted to the monster.
 func act (s, f) {
     `bd_run_begin($s:int);`
-    f(s)
-    val st = `:number.integer bd_run_end()`
-    if st == -1 => nil => st
+    val r = f(s)
+    `{ const char* e = bd_run_end(); if (e) th_emit($s:int, e); }`
+    if (r != nil) && (r ?? :tag) => r => nil
 }
 
-;; Plays the rows of the table from `st`, as C (for a row that is not of
-;; the kind: the gibs of a crushed corpse): the row of a jump, or nil.
-task Table (s, st, onrow) {
-    var jump = nil
-    if !onrow {
-        set jump = set_c(s, st)
+;; Plays the rows of the phase `ph` ([first, acts]) of the monster `s`:
+;; each row entered, its action called, its time awaited; again from the
+;; first, if `again`. What an action decided ends it: that (a tag), or
+;; nil at the end of the rows. The last row of a death has no time: it
+;; stays. The first phase after a birth or a load resumes at its row.
+task Rows (s, ph, again) {
+    var i = 0
+    var cur = false
+    val st = `:number.integer ((mobj_t*) th_ptr($s:int))->state - states`
+    if `:boolean bd_take_resume($s:int)` && within(st, ph.first, #ph.acts) {
+        set i = st - ph.first
+        set cur = true
     }
-    loop {
-        until jump != nil
-        await :row
-        set jump = set_c(s, `:number.integer ((mobj_t*) th_ptr($s:int))->state->nextstate`)
-    }
-    jump
-}
-
-func set_c (s, st) {
-    `bd_run_begin($s:int);`
-    rows.table(s, st)
-    val j = `:number.integer bd_run_end()`
-    if j == -1 => nil => j
-}
-
-;; Whether the row `st` is one of the `n` rows from `first`.
-func within (st, first, n) {
-    (st >= first) && (st < (first + n))
-}
-
-;; THE KINDS
-;;
-;; A kind of monster is its phases: each the rows from `first`, with
-;; their actions (`acts`), and what comes after the last (`next`):
-;; :again (the phase again: stand, chase), :chase (the row where its
-;; chase starts: after an attack, a pain, a raise), :stay (its last row
-;; stays: a death), :remove (the thing goes), or the index of a row of
-;; the phase to go back to (the flight of a lost soul).
-
-;; The phase of the kind where the row `st` is, or nil.
-func phase_of (kind, st) {
-    var found = nil
-    loop i in #kind.phases {
-        val ph = kind.phases@i
-        if within(st, ph.first, #ph.acts) {
-            set found = ph
-        }
-        until found != nil
-    }
-    found
-}
-
-;; The phase `ph` of the monster `s` from its row `at` (on already, if
-;; `onrow`): each row entered, its action called, its time awaited; at
-;; the end of the last, what comes after. The row of a jump that an
-;; action asked for, or the row after the phase.
-task Phase (kind, ph, s, at, onrow) {
-    var i = at
-    var cur = onrow
     loop {
         if !cur {
-            enter(s, ph.first + i)
+            rows.enter(s, ph.first + i)
             if ph.acts@i {
-                val j = act(s, ph.acts@i)
-                if j != nil {
-                    return(j)
+                val r = act(s, ph.acts@i)
+                if r != nil {
+                    return(r)
                 }
             }
         }
@@ -160,51 +141,110 @@ task Phase (kind, ph, s, at, onrow) {
         await :row
         set i = i + 1
         if i == #ph.acts {
-            ifs {
-                ph.next == :again  => { set i = 0 }
-                ph.next == :chase  => { return(kind.chase) }
-                ph.next == :remove => {
-                    set_c(s, `:number.integer S_NULL`)
-                    await false
-                }
-                ph.next == :stay   => { await false }
-                else => { set i = ph.next }
+            if again {
+                set i = 0
+            } else {
+                return(nil)
             }
         }
     }
 }
 
-;; The life of the monster `s` of the kind `kind`, from the row `st`
-;; (on already, if `cur`): each phase, then the row where the next
-;; starts; a row of no phase of the kind, by the table.
-task Life (kind, s, st0, on0) {
-    var st = st0
-    var cur = on0
-    loop {
-        val ph = phase_of(kind, st)
-        set st = if ph == nil {
-            await Table(s, st, cur)
-        } else {
-            await Phase(kind, ph, s, st - ph.first, cur)
-        }
-        set cur = false
-    }
+;; Whether the row `st` is one of the `n` rows from `first`.
+func within (st, first, n) {
+    (st >= first) && (st < (first + n))
 }
 
-;; `n` times the action `f`.
-func times (f, n) {
-    val v = []
-    loop i in n {
-        set v@+ = f
+;; Whether the thing `s` died in pieces: its health below minus its
+;; health at birth, if its kind has such a death (P_KillMobj).
+func in_pieces (s) {
+    `:boolean MO($s:int)->health < -MO($s:int)->info->spawnhealth && MO($s:int)->info->xdeathstate`
+}
+
+;; THE LIFE
+
+;; The life of the monster `s` of the kind `k`, from the path `at` (nil:
+;; its birth).
+task Life (s, k, at) {
+    goto at
+    ::mortal::
+    watching :mo.die {
+        ::calm::
+        watching :mo.pain {
+            ::stand::
+            watching :mo.wake {
+                await Rows(s, k.stand, true)        ;; until it sees
+            }
+            goto [::fight::, [[::hurt::, [::chase::]]]]
+        }
+        ::fight::
+        loop {
+            ::hurt::
+            watching :mo.pain {                     ;; a pain again: the pain again
+                ::pain::
+                await Rows(s, k.pain, false)
+                ::chase::
+                loop {
+                    ::walk::
+                    match await Rows(s, k.chase, true) {
+                        :melee   => goto ::melee::
+                        :missile => goto ::missile::
+                        :lost    => goto ::calm::
+                    }
+                    ::melee::
+                    await Rows(s, k.melee, false)
+                    goto ::walk::
+                    ::missile::
+                    await Rows(s, k.missile, false)
+                }
+            }
+        }
     }
-    v
+    ::dead::
+    watching :mo.raise {
+        ::rot::
+        watching :mo.gibs {
+            ::death::
+            if in_pieces(s) {
+                ::xdying::
+                await Rows(s, k.xdeath, false)      ;; its last row stays
+            } else {
+                ::dying::
+                await Rows(s, k.death, false)
+            }
+        }
+        ::gibs::
+        await Rows(s, [first=`:number.integer S_GIBS`, acts=[false]], false)
+    }
+    ::raise::
+    await Rows(s, k.raise, false)
+    goto [::mortal::, [[::fight::, [[::hurt::, [::chase::]]]]]]
+}
+
+;; The path of the life where the row `st` is: where a load resumes it.
+func path_of (k, st) {
+    val fight = \(l) { [::mortal::, [[::fight::, [[::hurt::, [l]]]]]] }
+    val chase = \(l) { fight([::chase::, [l]]) }
+    val has = \(ph) { (ph != nil) && within(st, ph.first, #ph.acts) }
+    ifs {
+        has(k.stand)   => [::mortal::, [[::calm::, [::stand::]]]]
+        has(k.chase)   => chase(::walk::)
+        has(k.melee)   => chase(::melee::)
+        has(k.missile) => chase(::missile::)
+        has(k.pain)    => fight(::pain::)
+        has(k.xdeath)  => [::dead::, [[::rot::, [[::death::, [::xdying::]]]]]]
+        has(k.death)   => [::dead::, [[::rot::, [[::death::, [::dying::]]]]]]
+        has(k.raise)   => ::raise::
+        st == `:number.integer S_GIBS` => [::dead::, [::gibs::]]
+        else => {
+            `I_Error("monster: a row of no phase of its kind: %d", $st:int);`
+            nil
+        }
+    }
 }
 
 [
     Life    = Life,
-    times   = times,
-    enter   = enter,
-    act     = act,
-    Table   = Table,
+    path_of = path_of,
     within  = within,
 ]

@@ -429,16 +429,16 @@ func behind (s, p) {
 ;; A_Look: a monster that stands wakes up to a noise of a shootable thing
 ;; (heard, or seen if it is in ambush), or to a player that it sees; it
 ;; says so, and goes to chase.
-func look (s) {
+func sees (s) {
     `MO($s:int)->threshold = 0;`         ;; any shot wakes it
     val heard = `:boolean MO($s:int)->subsector->sector->soundtarget && (MO($s:int)->subsector->sector->soundtarget->flags & MF_SHOOTABLE)`
-    val sees = if heard {
+    val seen = if heard {
         `MO($s:int)->target = MO($s:int)->subsector->sector->soundtarget;`
         !has(flags(s), MF_AMBUSH) || sight.check_sight(s, target(s)) || look_for_players(s, false)
     } else {
         look_for_players(s, false)
     }
-    if sees {
+    if seen {
         val see = `:number.integer MO($s:int)->info->seesound`
         if see != 0 {
             val sound = ifs {
@@ -456,6 +456,15 @@ func look (s) {
                 `S_StartSound(MO($s:int), $sound:int);`
             }
         }
+        :sees
+    } else {
+        nil
+    }
+}
+
+;; A_Look of the table: a monster that sees goes to its chase.
+func look (s) {
+    if sees(s) {
         `P_SetMobjState(MO($s:int), MO($s:int)->info->seestate);`
     }
 }
@@ -463,7 +472,7 @@ func look (s) {
 ;; A_Chase: a step of the chase: the monster turns to its direction,
 ;; looks again if it lost its target, attacks if it can (melee, else
 ;; missile by chance), else walks; now and then it growls.
-func chase (s) {
+func hunt (s) {
     `if (MO($s:int)->reactiontime) MO($s:int)->reactiontime--;`
     if `:boolean MO($s:int)->threshold` {
         val t0 = target(s)
@@ -480,27 +489,26 @@ func chase (s) {
     val skill = `:boolean gameskill != sk_nightmare && !fastparm`
     ifs {
         (t == nil) || !has(flags(t), MF_SHOOTABLE) => {
-            if !look_for_players(s, true) {
-                `P_SetMobjState(MO($s:int), MO($s:int)->info->spawnstate);`
-            }
+            if look_for_players(s, true) => nil => :lost
         }
         has(flags(s), MF_JUSTATTACKED) => {
             set_flags(s, bit.and(flags(s), bit.not(MF_JUSTATTACKED)))
             if skill {
                 new_chase_dir(s)
             }
+            nil
         }
         `:boolean MO($s:int)->info->meleestate` && check_melee_range(s) => {
             `if (MO($s:int)->info->attacksound) S_StartSound(MO($s:int), MO($s:int)->info->attacksound);`
-            `P_SetMobjState(MO($s:int), MO($s:int)->info->meleestate);`
+            :melee
         }
         `:boolean MO($s:int)->info->missilestate`
             && !(`:boolean gameskill < sk_nightmare && !fastparm && MO($s:int)->movecount`)
             && check_missile_range(s) => {
-            `P_SetMobjState(MO($s:int), MO($s:int)->info->missilestate);`
             set_flags(s, bit.or(flags(s), MF_JUSTATTACKED))
+            :missile
         }
-        `:boolean netgame && !MO($s:int)->threshold` && !sight.check_sight(s, t) && look_for_players(s, true) => {}
+        `:boolean netgame && !MO($s:int)->threshold` && !sight.check_sight(s, t) && look_for_players(s, true) => nil
         else => {
             if `:boolean --MO($s:int)->movecount < 0` || !step(s) {
                 new_chase_dir(s)
@@ -508,7 +516,18 @@ func chase (s) {
             if `:boolean MO($s:int)->info->activesound` && (random() < 3) {
                 `S_StartSound(MO($s:int), MO($s:int)->info->activesound);`
             }
+            nil
         }
+    }
+}
+
+;; A_Chase of the table: what the chase decided, as the row of the kind.
+func chase (s) {
+    match hunt(s) {
+        :lost    => `P_SetMobjState(MO($s:int), MO($s:int)->info->spawnstate);`
+        :melee   => `P_SetMobjState(MO($s:int), MO($s:int)->info->meleestate);`
+        :missile => `P_SetMobjState(MO($s:int), MO($s:int)->info->missilestate);`
+        else     => nil
     }
 }
 
@@ -579,7 +598,9 @@ func fall (s) {
     new_chase_dir       = new_chase_dir,
     look_for_players    = look_for_players,
     look                = look,
+    sees                = sees,
     chase               = chase,
+    hunt                = hunt,
     face_target         = face_target,
     pain                = pain,
     scream              = scream,

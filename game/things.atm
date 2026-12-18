@@ -64,12 +64,27 @@ void P_RespawnSpecials (void) {
     doom_fn(TG_RESPAWN, 0);
 }
 
-// The task of the monster of slot s (monsters/body.atm) jumps to the row
-// st (pain, death, ...).
-static void tg_jump (int s, int st) {
-    AVal e = doom_evt("mo.jump");
-    doom_evt_int(e, "state", st);
-    th_emit_v(s, e);
+// The row st that C sets on the monster of slot s (monsters/body.atm),
+// as the event of its life: the pain, the death, the raise of its kind,
+// the gibs of a crushed corpse, and the chase of a monster hurt while it
+// stands (P_DamageMobj). If its own action runs, the event waits for it.
+static void tg_event (int s, int st) {
+    mobj_t* mo = th_ptr(s);
+    const char* e =
+        (st == mo->info->painstate)   ? "mo.pain"  :
+        (st == mo->info->deathstate)  ? "mo.die"   :
+        (st == mo->info->xdeathstate) ? "mo.die"   :
+        (st == mo->info->raisestate)  ? "mo.raise" :
+        (st == S_GIBS)                ? "mo.gibs"  :
+        (st == mo->info->seestate)    ? "mo.wake"  : NULL;
+    if (e == NULL) {
+        I_Error("P_SetMobjState: the row %d of a monster of the program", st);
+    }
+    if (bd_running() == s) {
+        bd_pend(e);
+    } else {
+        th_emit(s, e);
+    }
 }
 
 // The task of this module, to which a new thing goes.
@@ -104,7 +119,7 @@ void thing_end (void* th) {
 static void tg_on (AVal t) { TG_TASK = t; TG_ON = 1; }
 static void tg_off (void) { TG_ON = 0; }
 #else
-static void tg_jump (int s, int st) {}
+static void tg_event (int s, int st) {}
 // no task, but a slot: the map (map.atm) knows a thing by its slot
 void thing_new (void* th) { th_add(th); }
 void thing_end (void* th) { int s = th_find(th); if (s >= 0) th_del(s); }
@@ -123,20 +138,15 @@ extern int iquehead, iquetail;
 
 ;; THE ROWS AND THE END OF A THING
 
-;; P_SetMobjState: the thing `s` to the row `st`: a monster that the
-;; program plays jumps there (or keeps the row, if its own action runs);
-;; the others step through the table. False if the thing went.
+;; P_SetMobjState: the thing `s` to the row `st`: for a monster that the
+;; program plays, the event of its life that the row says; the others
+;; step through the table. False if the thing went.
 func set_state (s, st) {
-    ifs {
-        !`:boolean bd_on($s:int)` => rows.table(s, st)
-        `:boolean bd_running() == $s:int` => {
-            `bd_pend($st:int);`
-            true
-        }
-        else => {
-            `tg_jump($s:int, $st:int);`
-            true
-        }
+    if `:boolean bd_on($s:int)` {
+        `tg_event($s:int, $st:int);`
+        true
+    } else {
+        rows.table(s, st)
     }
 }
 
@@ -208,10 +218,10 @@ val remove = rows.remove
 `TG_RESPAWN = $respawn_specials; a_inc(TG_RESPAWN);`
 
 ;; A monster that the program plays (monsters/body.atm): its tic (the
-;; moves, the time of its row, the respawn in nightmare), and its life
-;; from its row, which a jump of C starts again.
+;; moves, the time of its row, the respawn in nightmare), and its life,
+;; from the phase of its row (its birth, or a load).
 task Monster (s, gen, kind) {
-    `bd_set_on($s:int, 1);`
+    `bd_set_on($s:int, 2);`             ;; its first phase resumes
     defer { `bd_set_on($s:int, 0);` }
     val me = pub
     val gone = \{ `:boolean th_ptr($s:int) == NULL || th_gen($s:int) != $gen:int` }
@@ -231,16 +241,8 @@ task Monster (s, gen, kind) {
             until gone()
         }
     } with {
-        var st = `:number.integer ((mobj_t*) th_ptr($s:int))->state - states`
-        var onrow = true
-        loop {
-            par :any {
-                await body.Life(kind, s, st, onrow)
-            } with {
-                set st = (await :mo.jump).state
-            }
-            set onrow = false
-        }
+        val st = `:number.integer ((mobj_t*) th_ptr($s:int))->state - states`
+        await body.Life(s, kind, body.path_of(kind, st))
     }
 }
 

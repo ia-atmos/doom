@@ -1,29 +1,38 @@
 ;; THE KINDS OF MONSTERS
 ;;
-;; Each kind that the program plays (body.atm), as its phases: where each
-;; starts in the table (the rows of the screen), the actions of its rows,
-;; and what comes after. The order of a kind is here, not in the
-;; `nextstate` of the table.
+;; Each kind that the program plays (body.atm): the rows of each of its
+;; phases (stand, chase, melee, missile, pain, death, xdeath, raise):
+;; where they start in the table (the frames of the screen), and the
+;; action of each row. A kind with no melee, no missile or no death in
+;; pieces has no such phase. The order of the phases is the life of
+;; body.atm, not the `nextstate` of the table.
 
 import "../thinkers.atm"
 val ai = import "ai.atm"
 val at = import "attacks.atm"
-val body = import "body.atm"
 
 ```:prelude.c
 #include "p_local.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
 ```
 
-val look   = ai.look
-val chase  = ai.chase
+val look   = ai.sees
+val chase  = ai.hunt
 val face   = ai.face_target
 val pain   = ai.pain
 val scream = ai.scream
 val xscr   = ai.xscream
 val fall   = ai.fall
-val times  = body.times
 val no     = false
+
+;; `n` times the action `f`.
+func times (f, n) {
+    val v = []
+    loop i in n {
+        set v@+ = f
+    }
+    v
+}
 
 ;; A_BossDeath, of C still: the end of a level when its bosses die.
 func boss_death (s) { `A_BossDeath(MO($s:int));` }
@@ -31,71 +40,58 @@ func boss_death (s) { `A_BossDeath(MO($s:int));` }
 ;; THE ZOMBIEMAN: it stands and looks, chases (8 rows), aims and fires
 ;; its pistol, feels pain, dies (or in pieces), is raised.
 val ZOMBIEMAN = [
-    chase  = `:number.integer S_POSS_RUN1`,
-    phases = [
-        [first=`:number.integer S_POSS_STND`,   acts=[look, look],                  next=:again],
-        [first=`:number.integer S_POSS_RUN1`,   acts=times(chase, 8),               next=:again],
-        [first=`:number.integer S_POSS_ATK1`,   acts=[face, at.pos_attack, no],     next=:chase],
-        [first=`:number.integer S_POSS_PAIN`,   acts=[no, pain],                    next=:chase],
-        [first=`:number.integer S_POSS_DIE1`,   acts=[no, scream, fall, no, no],    next=:stay],
-        [first=`:number.integer S_POSS_XDIE1`,  acts=[no, xscr, fall, no, no, no, no, no, no], next=:stay],
-        [first=`:number.integer S_POSS_RAISE1`, acts=times(no, 4),                  next=:chase],
-    ],
+    stand   = [first=`:number.integer S_POSS_STND`, acts=[look, look]],
+    chase   = [first=`:number.integer S_POSS_RUN1`, acts=times(chase, 8)],
+    missile = [first=`:number.integer S_POSS_ATK1`, acts=[face, at.pos_attack, no]],
+    pain    = [first=`:number.integer S_POSS_PAIN`, acts=[no, pain]],
+    death   = [first=`:number.integer S_POSS_DIE1`, acts=[no, scream, fall, no, no]],
+    xdeath  = [first=`:number.integer S_POSS_XDIE1`, acts=[no, xscr, fall, no, no, no, no, no, no]],
+    raise   = [first=`:number.integer S_POSS_RAISE1`, acts=times(no, 4)],
 ]
 
 ;; THE SHOTGUN GUY: the zombieman's, faster, with a shotgun.
 val SHOTGUY = [
-    chase  = `:number.integer S_SPOS_RUN1`,
-    phases = [
-        [first=`:number.integer S_SPOS_STND`,   acts=[look, look],                  next=:again],
-        [first=`:number.integer S_SPOS_RUN1`,   acts=times(chase, 8),               next=:again],
-        [first=`:number.integer S_SPOS_ATK1`,   acts=[face, at.spos_attack, no],    next=:chase],
-        [first=`:number.integer S_SPOS_PAIN`,   acts=[no, pain],                    next=:chase],
-        [first=`:number.integer S_SPOS_DIE1`,   acts=[no, scream, fall, no, no],    next=:stay],
-        [first=`:number.integer S_SPOS_XDIE1`,  acts=[no, xscr, fall, no, no, no, no, no, no], next=:stay],
-        [first=`:number.integer S_SPOS_RAISE1`, acts=times(no, 5),                  next=:chase],
-    ],
+    stand   = [first=`:number.integer S_SPOS_STND`, acts=[look, look]],
+    chase   = [first=`:number.integer S_SPOS_RUN1`, acts=times(chase, 8)],
+    missile = [first=`:number.integer S_SPOS_ATK1`, acts=[face, at.spos_attack, no]],
+    pain    = [first=`:number.integer S_SPOS_PAIN`, acts=[no, pain]],
+    death   = [first=`:number.integer S_SPOS_DIE1`, acts=[no, scream, fall, no, no]],
+    xdeath  = [first=`:number.integer S_SPOS_XDIE1`, acts=[no, xscr, fall, no, no, no, no, no, no]],
+    raise   = [first=`:number.integer S_SPOS_RAISE1`, acts=times(no, 5)],
 ]
 
 ;; THE IMP: it claws in reach, else throws a fireball.
 val IMP = [
-    chase  = `:number.integer S_TROO_RUN1`,
-    phases = [
-        [first=`:number.integer S_TROO_STND`,   acts=[look, look],                  next=:again],
-        [first=`:number.integer S_TROO_RUN1`,   acts=times(chase, 8),               next=:again],
-        [first=`:number.integer S_TROO_ATK1`,   acts=[face, face, at.troop_attack], next=:chase],
-        [first=`:number.integer S_TROO_PAIN`,   acts=[no, pain],                    next=:chase],
-        [first=`:number.integer S_TROO_DIE1`,   acts=[no, scream, no, fall, no],    next=:stay],
-        [first=`:number.integer S_TROO_XDIE1`,  acts=[no, xscr, no, fall, no, no, no, no], next=:stay],
-        [first=`:number.integer S_TROO_RAISE1`, acts=times(no, 5),                  next=:chase],
-    ],
+    stand   = [first=`:number.integer S_TROO_STND`, acts=[look, look]],
+    chase   = [first=`:number.integer S_TROO_RUN1`, acts=times(chase, 8)],
+    missile = [first=`:number.integer S_TROO_ATK1`, acts=[face, face, at.troop_attack]],
+    melee   = [first=`:number.integer S_TROO_ATK1`, acts=[face, face, at.troop_attack]],
+    pain    = [first=`:number.integer S_TROO_PAIN`, acts=[no, pain]],
+    death   = [first=`:number.integer S_TROO_DIE1`, acts=[no, scream, no, fall, no]],
+    xdeath  = [first=`:number.integer S_TROO_XDIE1`, acts=[no, xscr, no, fall, no, no, no, no]],
+    raise   = [first=`:number.integer S_TROO_RAISE1`, acts=times(no, 5)],
 ]
 
 ;; THE DEMON (and the spectre, its rows in shadow): it bites.
 val DEMON = [
-    chase  = `:number.integer S_SARG_RUN1`,
-    phases = [
-        [first=`:number.integer S_SARG_STND`,   acts=[look, look],                  next=:again],
-        [first=`:number.integer S_SARG_RUN1`,   acts=times(chase, 8),               next=:again],
-        [first=`:number.integer S_SARG_ATK1`,   acts=[face, face, at.sarg_attack],  next=:chase],
-        [first=`:number.integer S_SARG_PAIN`,   acts=[no, pain],                    next=:chase],
-        [first=`:number.integer S_SARG_DIE1`,   acts=[no, scream, no, fall, no, no], next=:stay],
-        [first=`:number.integer S_SARG_RAISE1`, acts=times(no, 6),                  next=:chase],
-    ],
+    stand   = [first=`:number.integer S_SARG_STND`, acts=[look, look]],
+    chase   = [first=`:number.integer S_SARG_RUN1`, acts=times(chase, 8)],
+    melee   = [first=`:number.integer S_SARG_ATK1`, acts=[face, face, at.sarg_attack]],
+    pain    = [first=`:number.integer S_SARG_PAIN`, acts=[no, pain]],
+    death   = [first=`:number.integer S_SARG_DIE1`, acts=[no, scream, no, fall, no, no]],
+    raise   = [first=`:number.integer S_SARG_RAISE1`, acts=times(no, 6)],
 ]
 
 ;; THE BARON OF HELL: it claws in reach, else throws a ball; its death
 ;; may end the level (A_BossDeath).
 val BARON = [
-    chase  = `:number.integer S_BOSS_RUN1`,
-    phases = [
-        [first=`:number.integer S_BOSS_STND`,   acts=[look, look],                  next=:again],
-        [first=`:number.integer S_BOSS_RUN1`,   acts=times(chase, 8),               next=:again],
-        [first=`:number.integer S_BOSS_ATK1`,   acts=[face, face, at.bruis_attack], next=:chase],
-        [first=`:number.integer S_BOSS_PAIN`,   acts=[no, pain],                    next=:chase],
-        [first=`:number.integer S_BOSS_DIE1`,   acts=[no, scream, no, fall, no, no, boss_death], next=:stay],
-        [first=`:number.integer S_BOSS_RAISE1`, acts=times(no, 7),                  next=:chase],
-    ],
+    stand   = [first=`:number.integer S_BOSS_STND`, acts=[look, look]],
+    chase   = [first=`:number.integer S_BOSS_RUN1`, acts=times(chase, 8)],
+    missile = [first=`:number.integer S_BOSS_ATK1`, acts=[face, face, at.bruis_attack]],
+    melee   = [first=`:number.integer S_BOSS_ATK1`, acts=[face, face, at.bruis_attack]],
+    pain    = [first=`:number.integer S_BOSS_PAIN`, acts=[no, pain]],
+    death   = [first=`:number.integer S_BOSS_DIE1`, acts=[no, scream, no, fall, no, no, boss_death]],
+    raise   = [first=`:number.integer S_BOSS_RAISE1`, acts=times(no, 7)],
 ]
 
 ;; The kind of the thing `s`, or nil (the table plays it).
