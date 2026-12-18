@@ -237,3 +237,26 @@ each thing or line is a few calls of small functions of Atmos (`has`,
 `touches`, `abs`, the closures of the iterators), at about 190
 instructions a call, against a few for the same test in C. The natives
 that read the structs (`MO(s)->x`) are cheap.
+
+## Slice 4, step 3: the sight and the monsters in Atmos
+
+On 2026-12-18, after `0e9197f` (the sight, the look and the walk, the
+kinds of the shareware as phases), by `tst/count.sh`, millions of
+instructions.
+
+| Demo | C | Map and collision | Now | Now / C |
+|------|---|-------------------|-----|---------|
+| demo1, no rendering | 208.0 | 6248.1 | 15968.0 | 76.8 |
+| demo2, no rendering | 144.9 | 4937.7 | 10602.8 | 73.2 |
+| demo3, no rendering | 105.2 | 3454.7 | 7543.8 | 71.7 |
+| demo1, rendering | 5868.6 | 11947.5 | 21675.4 | 3.69 |
+| demo2, rendering | 4375.0 | 9203.6 | 14875.3 | 3.40 |
+| demo3, rendering | 2539.6 | 5917.7 | 10014.6 | 3.94 |
+
+On demo1 with no rendering (callgrind, inclusive): the sight about
+6,900 M (a monster that stands looks at each of its rows; the line of
+sight walks the BSP, a call of `divline_side` at each node and line,
+each a function of Atmos with its natives), the look and the chase
+about 7,000 M (with the sight in them), and the phases about 9,000 M,
+of which the spawn of a task `Rows` at each round of a phase that
+loops (stand, chase) about 3,900 M, and the emit of `:row` to the body.
