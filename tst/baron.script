@@ -1,0 +1,22 @@
+# The baron of hell, which the shareware keeps in E1M8: one in front of
+# the player in E1M1, who fights it with rockets (iddqd, idkfa) until it
+# dies: its chase, its claws and balls, its pain, its death, and
+# A_BossDeath (on E1M1, which goes on).
+20  press i
+22  press d
+24  press d
+26  press q
+28  press d
+40  press i
+42  press d
+44  press k
+46  press f
+48  press a
+60  press 5             # the rocket launcher
+70  spawn 15 256        # MT_BRUISER, 256 units ahead
+120 shot spawn.ppm
+130 down ctrl
+900 up ctrl
+910 shot fight.ppm
+1300 shot end.ppm
+1300 quit

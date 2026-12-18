@@ -1,0 +1,115 @@
+;; THE KINDS OF MONSTERS
+;;
+;; Each kind that the program plays (body.atm), as its phases: where each
+;; starts in the table (the rows of the screen), the actions of its rows,
+;; and what comes after. The order of a kind is here, not in the
+;; `nextstate` of the table.
+
+import "../thinkers.atm"
+val ai = import "ai.atm"
+val at = import "attacks.atm"
+val body = import "body.atm"
+
+```:prelude.c
+#include "p_local.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
+```
+
+val look   = ai.look
+val chase  = ai.chase
+val face   = ai.face_target
+val pain   = ai.pain
+val scream = ai.scream
+val xscr   = ai.xscream
+val fall   = ai.fall
+val times  = body.times
+val no     = false
+
+;; A_BossDeath, of C still: the end of a level when its bosses die.
+func boss_death (s) { `A_BossDeath(MO($s:int));` }
+
+;; THE ZOMBIEMAN: it stands and looks, chases (8 rows), aims and fires
+;; its pistol, feels pain, dies (or in pieces), is raised.
+val ZOMBIEMAN = [
+    chase  = `:number.integer S_POSS_RUN1`,
+    phases = [
+        [first=`:number.integer S_POSS_STND`,   acts=[look, look],                  next=:again],
+        [first=`:number.integer S_POSS_RUN1`,   acts=times(chase, 8),               next=:again],
+        [first=`:number.integer S_POSS_ATK1`,   acts=[face, at.pos_attack, no],     next=:chase],
+        [first=`:number.integer S_POSS_PAIN`,   acts=[no, pain],                    next=:chase],
+        [first=`:number.integer S_POSS_DIE1`,   acts=[no, scream, fall, no, no],    next=:stay],
+        [first=`:number.integer S_POSS_XDIE1`,  acts=[no, xscr, fall, no, no, no, no, no, no], next=:stay],
+        [first=`:number.integer S_POSS_RAISE1`, acts=times(no, 4),                  next=:chase],
+    ],
+]
+
+;; THE SHOTGUN GUY: the zombieman's, faster, with a shotgun.
+val SHOTGUY = [
+    chase  = `:number.integer S_SPOS_RUN1`,
+    phases = [
+        [first=`:number.integer S_SPOS_STND`,   acts=[look, look],                  next=:again],
+        [first=`:number.integer S_SPOS_RUN1`,   acts=times(chase, 8),               next=:again],
+        [first=`:number.integer S_SPOS_ATK1`,   acts=[face, at.spos_attack, no],    next=:chase],
+        [first=`:number.integer S_SPOS_PAIN`,   acts=[no, pain],                    next=:chase],
+        [first=`:number.integer S_SPOS_DIE1`,   acts=[no, scream, fall, no, no],    next=:stay],
+        [first=`:number.integer S_SPOS_XDIE1`,  acts=[no, xscr, fall, no, no, no, no, no, no], next=:stay],
+        [first=`:number.integer S_SPOS_RAISE1`, acts=times(no, 5),                  next=:chase],
+    ],
+]
+
+;; THE IMP: it claws in reach, else throws a fireball.
+val IMP = [
+    chase  = `:number.integer S_TROO_RUN1`,
+    phases = [
+        [first=`:number.integer S_TROO_STND`,   acts=[look, look],                  next=:again],
+        [first=`:number.integer S_TROO_RUN1`,   acts=times(chase, 8),               next=:again],
+        [first=`:number.integer S_TROO_ATK1`,   acts=[face, face, at.troop_attack], next=:chase],
+        [first=`:number.integer S_TROO_PAIN`,   acts=[no, pain],                    next=:chase],
+        [first=`:number.integer S_TROO_DIE1`,   acts=[no, scream, no, fall, no],    next=:stay],
+        [first=`:number.integer S_TROO_XDIE1`,  acts=[no, xscr, no, fall, no, no, no, no], next=:stay],
+        [first=`:number.integer S_TROO_RAISE1`, acts=times(no, 5),                  next=:chase],
+    ],
+]
+
+;; THE DEMON (and the spectre, its rows in shadow): it bites.
+val DEMON = [
+    chase  = `:number.integer S_SARG_RUN1`,
+    phases = [
+        [first=`:number.integer S_SARG_STND`,   acts=[look, look],                  next=:again],
+        [first=`:number.integer S_SARG_RUN1`,   acts=times(chase, 8),               next=:again],
+        [first=`:number.integer S_SARG_ATK1`,   acts=[face, face, at.sarg_attack],  next=:chase],
+        [first=`:number.integer S_SARG_PAIN`,   acts=[no, pain],                    next=:chase],
+        [first=`:number.integer S_SARG_DIE1`,   acts=[no, scream, no, fall, no, no], next=:stay],
+        [first=`:number.integer S_SARG_RAISE1`, acts=times(no, 6),                  next=:chase],
+    ],
+]
+
+;; THE BARON OF HELL: it claws in reach, else throws a ball; its death
+;; may end the level (A_BossDeath).
+val BARON = [
+    chase  = `:number.integer S_BOSS_RUN1`,
+    phases = [
+        [first=`:number.integer S_BOSS_STND`,   acts=[look, look],                  next=:again],
+        [first=`:number.integer S_BOSS_RUN1`,   acts=times(chase, 8),               next=:again],
+        [first=`:number.integer S_BOSS_ATK1`,   acts=[face, face, at.bruis_attack], next=:chase],
+        [first=`:number.integer S_BOSS_PAIN`,   acts=[no, pain],                    next=:chase],
+        [first=`:number.integer S_BOSS_DIE1`,   acts=[no, scream, no, fall, no, no, boss_death], next=:stay],
+        [first=`:number.integer S_BOSS_RAISE1`, acts=times(no, 7),                  next=:chase],
+    ],
+]
+
+;; The kind of the thing `s`, or nil (the table plays it).
+func kind_of (s) {
+    val t = `:number.integer MO($s:int)->type`
+    ifs {
+        t == `:number.integer MT_POSSESSED` => ZOMBIEMAN
+        t == `:number.integer MT_SHOTGUY`   => SHOTGUY
+        t == `:number.integer MT_TROOP`     => IMP
+        t == `:number.integer MT_SERGEANT`  => DEMON
+        t == `:number.integer MT_SHADOWS`   => DEMON
+        t == `:number.integer MT_BRUISER`   => BARON
+        else => nil
+    }
+}
+
+[ kind_of = kind_of ]

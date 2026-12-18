@@ -152,7 +152,81 @@ func within (st, first, n) {
     (st >= first) && (st < (first + n))
 }
 
+;; THE KINDS
+;;
+;; A kind of monster is its phases: each the rows from `first`, with
+;; their actions (`acts`), and what comes after the last (`next`):
+;; :again (the phase again: stand, chase), :chase (the row where its
+;; chase starts: after an attack, a pain, a raise), :stay (its last row
+;; stays: a death), :remove (the thing goes), or the index of a row of
+;; the phase to go back to (the flight of a lost soul).
+
+;; The phase of the kind where the row `st` is, or nil.
+func phase_of (kind, st) {
+    var found = nil
+    loop i in #kind.phases {
+        val ph = kind.phases@i
+        if within(st, ph.first, #ph.acts) {
+            set found = ph
+        }
+        until found != nil
+    }
+    found
+}
+
+;; The phase `ph` of the monster `s` from its row `at`: the row of a jump,
+;; or the row after the phase.
+task Phase (kind, ph, s, at0, on0) {
+    var at = at0
+    var cur = on0
+    loop {
+        val j = await Rows(s, ph.first, ph.acts, at, cur)
+        if j != nil {
+            return(j)
+        }
+        set cur = false
+        ifs {
+            ph.next == :again  => { set at = 0 }
+            ph.next == :chase  => { return(kind.chase) }
+            ph.next == :remove => {
+                set_c(s, `:number.integer S_NULL`)
+                await false
+            }
+            ph.next == :stay   => { await false }
+            else => { set at = ph.next }
+        }
+    }
+}
+
+;; The life of the monster `s` of the kind `kind`, from the row `st`
+;; (on already, if `cur`): each phase, then the row where the next
+;; starts; a row of no phase of the kind, by the table.
+task Life (kind, s, st0, on0) {
+    var st = st0
+    var cur = on0
+    loop {
+        val ph = phase_of(kind, st)
+        set st = if ph == nil {
+            await Table(s, st, cur)
+        } else {
+            await Phase(kind, ph, s, st - ph.first, cur)
+        }
+        set cur = false
+    }
+}
+
+;; `n` times the action `f`.
+func times (f, n) {
+    val v = []
+    loop i in n {
+        set v@+ = f
+    }
+    v
+}
+
 [
+    Life    = Life,
+    times   = times,
     enter   = enter,
     act     = act,
     Rows    = Rows,

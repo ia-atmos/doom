@@ -39,6 +39,11 @@ val sight = import "../sight.atm"
 #define A_Chase             A_Chase_C
 #define A_FaceTarget        A_FaceTarget_C
 #define A_PosAttack         A_PosAttack_C
+#define A_SPosAttack        A_SPosAttack_C
+#define A_TroopAttack       A_TroopAttack_C
+#define A_SargAttack        A_SargAttack_C
+#define A_HeadAttack        A_HeadAttack_C
+#define A_BruisAttack       A_BruisAttack_C
 #define A_Pain              A_Pain_C
 #define A_Scream            A_Scream_C
 #define A_XScream           A_XScream_C
@@ -56,6 +61,11 @@ val sight = import "../sight.atm"
 #undef A_Chase
 #undef A_FaceTarget
 #undef A_PosAttack
+#undef A_SPosAttack
+#undef A_TroopAttack
+#undef A_SargAttack
+#undef A_HeadAttack
+#undef A_BruisAttack
 #undef A_Pain
 #undef A_Scream
 #undef A_XScream

@@ -44,6 +44,11 @@
 //                              writes its save as data (game/save.atm)
 //     <frame> here <n>         after <frame>, inside a level: the sector
 //                              under the player takes the special <n>
+//     <frame> spawn <type> <d> after <frame>, inside a level: a thing of
+//                              the type <type> (its number, mobjtype_t)
+//                              on the floor, <d> units in front of the
+//                              player: the monsters that the shareware
+//                              maps keep far away (the baron)
 //     <frame> reload           after <frame>, inside a level: saves the
 //                              game and loads it at once (the test of
 //                              the save: a run with reloads must have
@@ -322,6 +327,17 @@ static void TST_Load (const char *file)
         {
             TST_Add(frame, TST_CALL, 0, "here");
             tst_cmds[tst_ncmds - 1].n = atoi(arg);
+        }
+        else if (n >= 3 && !strcmp(cmd, "spawn"))
+        {
+            int t = 0, d = 0;
+            if (sscanf(buf, "%*d %*s %d %d", &t, &d) < 2)
+            {
+                I_Error("%s:%d: spawn: expected a type and a distance", file, line);
+            }
+            TST_Add(frame, TST_CALL, 0, "spawn");
+            tst_cmds[tst_ncmds - 1].n = t;
+            tst_cmds[tst_ncmds - 1].line = d;
         }
         else if (n >= 3 && !strcmp(cmd, "use"))
         {
@@ -647,6 +663,14 @@ static void TST_Call (tst_cmd_t* cmd)
     if (!strcmp(cmd->file, "here"))
     {
         players[consoleplayer].mo->subsector->sector->special = cmd->n;
+        return;
+    }
+    if (!strcmp(cmd->file, "spawn"))
+    {
+        mobj_t* pmo = players[consoleplayer].mo;
+        int an = pmo->angle >> ANGLETOFINESHIFT;
+        P_SpawnMobj(pmo->x + cmd->line * finecosine[an],
+                    pmo->y + cmd->line * finesine[an], ONFLOORZ, cmd->n);
         return;
     }
     if (cmd->line < 0 || cmd->line >= numlines)

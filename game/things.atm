@@ -14,8 +14,8 @@
 ;; p_mobj.c: this module does nothing there.
 
 import "thinkers.atm"
-import "monsters/body.atm"
-val zombie = import "monsters/zombie.atm"
+val body = import "monsters/body.atm"
+val kinds = import "monsters/kinds.atm"
 
 ```:prelude.c
 #ifndef DOOM_VARIANT
@@ -115,7 +115,7 @@ static void tg_off (void) {}
 ;; A monster that the program plays (monsters/body.atm): its tic (the
 ;; moves, the time of its row, the respawn in nightmare), and its life
 ;; from its row, which a jump of C starts again.
-task Monster (s, gen, life) {
+task Monster (s, gen, kind) {
     `bd_set_on($s:int, 1);`
     defer { `bd_set_on($s:int, 0);` }
     val me = pub
@@ -140,20 +140,12 @@ task Monster (s, gen, life) {
         var onrow = true
         loop {
             par :any {
-                await life(s, st, onrow)
+                await body.Life(kind, s, st, onrow)
             } with {
                 set st = (await :mo.jump).state
             }
             set onrow = false
         }
-    }
-}
-
-;; The kinds that the program plays: the life of each.
-func life_of (slot) {
-    ifs {
-        `:boolean ((mobj_t*) th_ptr($slot:int))->type == MT_POSSESSED` => zombie.Life
-        else => nil
     }
 }
 
@@ -164,9 +156,9 @@ task Thing (slot) {
     val me = pub
     val gen = `:number.integer th_gen($slot:int)`
     `th_task($slot:int, $me);`
-    val life = life_of(slot)
-    if life != nil {
-        await Monster(slot, gen, life)
+    val kind = kinds.kind_of(slot)
+    if kind != nil {
+        await Monster(slot, gen, kind)
         return(nil)
     }
     loop {
