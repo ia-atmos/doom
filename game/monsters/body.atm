@@ -101,30 +101,6 @@ func act (s, f) {
     if st == -1 => nil => st
 }
 
-;; Plays the rows `first + i`, from `at`, with their actions (`acts@i`,
-;; or false), each until its time is over; the first is on already if
-;; `on`. The row of a jump that an action asked for, or nil at the end.
-task Rows (s, first, acts, at, onrow) {
-    var i = at
-    var cur = onrow
-    var jump = nil
-    loop {
-        until (i == #acts) || (jump != nil)
-        if !cur {
-            enter(s, first + i)
-            if acts@i {
-                set jump = act(s, acts@i)
-            }
-        }
-        set cur = false
-        if jump == nil {
-            await :row
-            set i = i + 1
-        }
-    }
-    jump
-}
-
 ;; Plays the rows of the table from `st`, as C (for a row that is not of
 ;; the kind: the gibs of a crushed corpse): the row of a jump, or nil.
 task Table (s, st, onrow) {
@@ -174,26 +150,37 @@ func phase_of (kind, st) {
     found
 }
 
-;; The phase `ph` of the monster `s` from its row `at`: the row of a jump,
-;; or the row after the phase.
-task Phase (kind, ph, s, at0, on0) {
-    var at = at0
-    var cur = on0
+;; The phase `ph` of the monster `s` from its row `at` (on already, if
+;; `onrow`): each row entered, its action called, its time awaited; at
+;; the end of the last, what comes after. The row of a jump that an
+;; action asked for, or the row after the phase.
+task Phase (kind, ph, s, at, onrow) {
+    var i = at
+    var cur = onrow
     loop {
-        val j = await Rows(s, ph.first, ph.acts, at, cur)
-        if j != nil {
-            return(j)
+        if !cur {
+            enter(s, ph.first + i)
+            if ph.acts@i {
+                val j = act(s, ph.acts@i)
+                if j != nil {
+                    return(j)
+                }
+            }
         }
         set cur = false
-        ifs {
-            ph.next == :again  => { set at = 0 }
-            ph.next == :chase  => { return(kind.chase) }
-            ph.next == :remove => {
-                set_c(s, `:number.integer S_NULL`)
-                await false
+        await :row
+        set i = i + 1
+        if i == #ph.acts {
+            ifs {
+                ph.next == :again  => { set i = 0 }
+                ph.next == :chase  => { return(kind.chase) }
+                ph.next == :remove => {
+                    set_c(s, `:number.integer S_NULL`)
+                    await false
+                }
+                ph.next == :stay   => { await false }
+                else => { set i = ph.next }
             }
-            ph.next == :stay   => { await false }
-            else => { set at = ph.next }
         }
     }
 }
@@ -229,7 +216,6 @@ func times (f, n) {
     times   = times,
     enter   = enter,
     act     = act,
-    Rows    = Rows,
     Table   = Table,
     within  = within,
 ]

@@ -260,3 +260,8 @@ each a function of Atmos with its natives), the look and the chase
 about 7,000 M (with the sight in them), and the phases about 9,000 M,
 of which the spawn of a task `Rows` at each round of a phase that
 loops (stand, chase) about 3,900 M, and the emit of `:row` to the body.
+
+After, `Phase` plays its rows itself, with no task `Rows` at each round
+(a phase that loops lives in one task): demo1 with no rendering,
+15,564 M (from 15,968). The spawn of a task was less of the cost than
+its share in the profile said: that included the first run of its body.
