@@ -1,0 +1,98 @@
+# Doubts of the review
+
+The general review of 2026-12-19 (asked by the author through `atmos`:
+migrate, PORTS.md section 0, IDIOMS.md), done without asking him. Each
+doubt, its options, the choice (the conservative side), and why. A
+proposal for the language goes to `atmos` too.
+
+## D1. The calls of C that start a special answer by an event
+
+What: `EV_DoDoor`, `EV_DoPlat`, `EV_DoCeiling`, `EV_DoFloor`,
+`EV_BuildStairs`, `EV_CeilingCrushStop`, `EV_DoLockedDoor`/`EV_VerticalDoor`,
+the use of a switch and the crossing of a line are events to the module
+(`doom_call`), and the module answers in `doom_ret` (whether something
+started): a request and a reply. 9 sites.
+
+Options: (a) keep; (b) functions of the module called by `doom_fn`, which
+spawn into the pool of the level.
+
+Choice: (a). The pool of the level lives in the module's task (`pin ts`
+inside a `watching :thinkers.reset`, which drops it when C empties its
+list); a function of the module cannot reach it, and a pool at the top
+of the module would need another way to end its tasks at each level
+(`emit` to each, or a flag). The reply is one number, read by C at once.
+
+## D2. The switches module dispatches its events in one loop
+
+What: `switches.atm` awaits `<:switch.ev || :specials.tic ||
+:thinkers.reset>` and matches the tag: a central loop that dispatches.
+
+Options: (a) keep; (b) a trail per event; (c) a task per button.
+
+Choice: (a) for now, with (c) noted. The buttons are places of a fixed
+table that C also keeps (`buttonlist`: the origin of the sound, and the
+save writes them by place), so a task per button would keep its place as
+data; the order in which two buttons come back in one tic would follow
+the order of the tasks, not of the places (only the sound, which no test
+sees, would change). Not worth the risk without a test that presses two
+buttons.
+
+## D3. A lift or a crusher in stasis is a flag of C
+
+What: a stopped lift or ceiling is one whose thinker of C has no function
+(`plat_stopped`, `ceil_stopped`): its task gets no tic and stays at its
+label. The flag is C's, which p_spec.c and the arrays of active lifts
+and ceilings read.
+
+Choice: keep: the arrays of C read it, until the level is data (slice 5).
+
+## D4. A button is a record with a timer
+
+What: a button that comes back is `[line, where, texture, timer]` in a
+table, its timer counted at each tic by the module.
+
+Choice: keep (see D2): the timer is data that a save writes.
+
+## D5. The chainsaw's ready sprite follows the table
+
+What: `Body` of the weapons steps the ready row by `states[r].nextstate`
+(the chainsaw has two rows; the others one).
+
+Choice: keep: the rows of the weapons are data of the table (slice 3:
+DeHackEd of the next rows of the weapons no longer applies, but these
+two rows are the animation, not an order of phases).
+
+## D6. The glue keeps flags that a task lives (G2)
+
+What: `HU_ON`, `MENUS_ON`, `AM_ON`, `ST_FACE_ON`, `SW_ON`, `LN_ON`,
+`WP_ON`, `GUN_ON`, `TG_ON`, `PL_ON`, `DOOM_ON`: C keeps a task with no
+reference, and a `defer` clears its flag when it ends, so that C never
+emits to a freed task (#113).
+
+Options: (a) keep; (b) C holds a reference (`a_inc`) and asks the value
+whether the task still runs.
+
+Choice: (a). The runtime gives C `a_is_dead` (out of scope), but no
+public test of a task that ended in scope (`data.status(t) == :done`):
+reading the `status` of the struct of a task would tie the glue to the
+inside of the runtime. Proposal to `atmos`: a public `a_task_running(v)`
+(or `a_status(v)`), so that the flags go.
+
+## D7. The variant keeps its old shape
+
+What: `var/zombie.atm` (the zombieman of the study, 2026-11) keeps a
+phase in a variable (`st`, S18) and the old forms.
+
+Choice: keep: it is the study's comparison as it was measured; the main
+program has the zombieman of the skeleton (`game/monsters/`). Redoing it
+would change the study.
+
+## D8. Behaviors that a rewrite of the screens would change (S10, S11, S12)
+
+What: `doc/state.md` noted that the whole map of the automap (S10), its
+pan and zoom (S11) and the faces of the status bar (S12) differ from C in
+corner cases when written as sequences.
+
+Choice: keep C's behavior: the traces are the oracle. Each one is
+rewritten only where the shape of C can be kept exactly (see state.md for
+what was done).
