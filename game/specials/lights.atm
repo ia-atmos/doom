@@ -7,7 +7,9 @@
 ;;      :Fire   [slot, sector, maxlight, minlight, count]
 ;;      :Flash  [slot, sector, maxlight, minlight, maxtime, mintime, count]
 ;;      :Strobe [slot, sector, maxlight, minlight, brighttime, darktime, count]
-;;      :Glow   [slot, sector, maxlight, minlight, direction]
+;;      :Glow   [slot, sector, maxlight, minlight, at]
+;;
+;; (a glow dims and brightens, at a label; `at` is the label of a save)
 ;;
 ;; `sector` is the index of the sector, `slot` the one of its thinker of
 ;; C (thinkers.atm), whose stub gives the light its tic. The light of a
@@ -209,22 +211,23 @@ task Glow (r) {
     val slot = r.slot
     `th_task($slot:int, $me);`
     val speed = `:number.integer GLOWSPEED`
+    goto r.at                           ;; nil: it starts dimming
+    ::dimming::
     loop {
         await :tic
-        if r.direction == -1 {
+        set_light(r.sector, light(r.sector) - speed)
+        if light(r.sector) <= r.minlight {
+            set_light(r.sector, light(r.sector) + speed)
+            goto ::brightening::
+        }
+    }
+    ::brightening::
+    loop {
+        await :tic
+        set_light(r.sector, light(r.sector) + speed)
+        if light(r.sector) >= r.maxlight {
             set_light(r.sector, light(r.sector) - speed)
-            if light(r.sector) <= r.minlight {
-                set_light(r.sector, light(r.sector) + speed)
-                set r.direction = 1
-            }
-        } else {
-            if r.direction == 1 {
-                set_light(r.sector, light(r.sector) + speed)
-                if light(r.sector) >= r.maxlight {
-                    set_light(r.sector, light(r.sector) - speed)
-                    set r.direction = -1
-                }
-            }
+            goto ::dimming::
         }
     }
 }
@@ -261,7 +264,7 @@ func record (e) {
             r
         }
         :light.glow => {
-            :Glow [ slot=e.slot, sector=s, direction=-1,
+            :Glow [ slot=e.slot, sector=s,
                     maxlight=light(s), minlight=min_around(s) ]
         }
     }
@@ -309,6 +312,7 @@ spawn {
     loop {
         pin ts = tasks()
         val recs = []                   ;; slot -> record
+        val glows = []                  ;; slot -> task of a glow
         watching :thinkers.reset {
             par {
                 loop {
@@ -323,7 +327,7 @@ spawn {
                                 :Fire   => spawn @ts Fire(r)
                                 :Flash  => spawn @ts Flash(r)
                                 :Strobe => spawn @ts Strobe(r)
-                                :Glow   => spawn @ts Glow(r)
+                                :Glow   => { set glows@(r.slot) = spawn @ts Glow(r) }
                             }
                         }
                     }
@@ -332,7 +336,11 @@ spawn {
                 loop {
                     val e = await :save.collect
                     loop slot, r in iter.kv(recs) {
-                        set e.out@slot = data.copy(r)
+                        val c = data.copy(r)
+                        if glows@slot != nil {
+                            set c.at = data.at(glows@slot)
+                        }
+                        set e.out@slot = c
                     }
                 }
             }
