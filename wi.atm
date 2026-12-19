@@ -284,33 +284,41 @@ func wi_sound_count () {
 
 ;; One animation: `i` is its index in the episode, and `a` its data.
 ;; `stats` tells that the statistics are on screen, and not the map.
+task WI_Anim_Draw (an) {
+    loop on :wi.draw {
+        patch.draw(an.x, an.y, to.stringf("WIA%d%02d%02d", WI.epsd, an.j, an.frame))
+    }
+}
+
 task WI_Anim (i, a, stats) {
     val kind, period, frames, x, y, level = a@0, a@1, a@2, a@3, a@4, a@5
-    var frame = -1                      ;; nothing to draw yet
+    ;; the animation 8 of the episode 1 has the graphics of the 4
+    pin an = [x=x, y=y, j=(if (WI.epsd == 1) && (i == 8) => 4 => i), frame=0]
 
-    par {
-        if kind == :always {
-            await :wi.tic -> drop(`:number M_Random()` % period)
+    ;; it draws from its first frame on
+    if kind == :always {
+        await :wi.tic -> drop(`:number M_Random()` % period)
+        par {
             loop {
-                set frame = (frame + 1) % frames
                 await :wi.tic -> drop(period - 1)
+                set an.frame = (an.frame + 1) % frames
             }
-        } else {
-            ;; the animation 7 of the episode 1 is hidden in the
-            ;; statistics ("gawd-awful hack for level anims")
-            await :wi.tic
-            if (WI.next == level) && (!(stats && (i == 7))) {
-                loop {
-                    set frame = math.min(frame + 1, frames - 1)
-                    await :wi.tic -> drop(period - 1)
-                }
-            }
+        } with {
+            await WI_Anim_Draw(an)
         }
-    } with {
-        ;; the animation 8 of the episode 1 has the graphics of the 4
-        val j = if (WI.epsd == 1) && (i == 8) => 4 => i
-        loop on :wi.draw -> filter \{ frame >= 0 } {
-            patch.draw(x, y, to.stringf("WIA%d%02d%02d", WI.epsd, j, frame))
+    } else {
+        ;; the animation 7 of the episode 1 is hidden in the
+        ;; statistics ("gawd-awful hack for level anims")
+        await :wi.tic
+        if (WI.next == level) && (!(stats && (i == 7))) {
+            par {
+                loop {
+                    await :wi.tic -> drop(period - 1)
+                    set an.frame = math.min(an.frame + 1, frames - 1)
+                }
+            } with {
+                await WI_Anim_Draw(an)
+            }
         }
     }
 }

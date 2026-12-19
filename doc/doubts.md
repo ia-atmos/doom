@@ -96,3 +96,15 @@ corner cases when written as sequences.
 Choice: keep C's behavior: the traces are the oracle. Each one is
 rewritten only where the shape of C can be kept exactly (see state.md for
 what was done).
+
+## D9. The pointer of the intermission blinks by a flag (S16)
+
+What: `WI_POINTER` says whether "you are here" is drawn; it persists from
+one intermission to the next (the first frame of a map shows it as the
+last left it), and `leaving` sets it on for the last 10 tics.
+
+Options: (a) keep; (b) a task that draws the pointer while it lives.
+
+Choice: (a). A task of its own would draw it after the rest of the map
+(the order of the trails), not between the splats and the text, and the
+state that persists between intermissions would remain as data anyway.

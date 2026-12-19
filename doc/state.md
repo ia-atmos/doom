@@ -31,9 +31,9 @@ C is not in this list.
 | S12 | `st.atm`, `prio`, `count`, `rampage` | a priority and two counters | which face is on screen and for how long | one task per face, the higher ones aborting the lower. A face whose time ended keeps its priority for one more tic in C: the screens would differ (a difference to decide) |
 | S13 | `fi.atm`, the cast: `dying`, `attacking`, `melee`, `frames`, `stop`, `st`, `tics` | flags, a counter, a row | where the monster of the cast is in its show | a sequence per monster: walk 12 rows, attack (from close and from far in turns), again; a key aborts it into the death. No test reaches it (Doom 2) |
 | S14 | `fi.atm`, `FI_END`; `pressed` | the last frame drawn of "the end"; a button in this tic | | the bunny scroll as a sequence of awaits; the button as an event awaited |
-| S15 | `wi.atm`, `frame = -1` | a sentinel | the animation has nothing to draw yet | the drawing trail starts after the first wait |
-| S16 | `wi.atm`, `WI_POINTER`, `leaving` | flags | "you are here" blinks; the last 10 tics | the pointer is a task that draws while it lives, spawned and aborted by the blink |
-| S17 | `wi.atm`, `WI_FRAGS`; `ticking` (two places) | flags | some player has frags; some counter still runs | `WI_FRAGS` is data computed once (a `val`); `ticking` becomes an `await :all` of one task per counter |
+| S15 | `wi.atm`, `frame = -1` | a sentinel | the animation has nothing to draw yet | Done (2026-12-19): the drawing (`WI_Anim_Draw`) starts with the first frame |
+| S16 | `wi.atm`, `WI_POINTER`, `leaving` | flags | "you are here" blinks; the last 10 tics | the pointer is a task that draws while it lives, spawned and aborted by the blink Kept (2026-12-19): the pointer persists from one intermission to the next, as in C, and is drawn between the splats and the text; doubts.md D9 |
+| S17 | `wi.atm`, `WI_FRAGS`; `ticking` (two places) | flags | some player has frags; some counter still runs | `WI_FRAGS` is data computed once (a `val`); `ticking` becomes an `await :all` of one task per counter Kept (2026-12-19): `WI_FRAGS` persists as in C (data, not a phase); `ticking` is computed anew at each tic, not kept across an await |
 | S18 | `var/zombie.atm`, `st` (the `dir` of `var/doors.atm` left with it, 2026-12-17: `game/specials/doors.atm` has a label per phase) | a phase; a row | where the door or the monster is | the variant is redone by the first slice of the new plan, with a label per phase |
 
 ## Not state, checked
