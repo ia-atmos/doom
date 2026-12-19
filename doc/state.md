@@ -17,10 +17,10 @@ C is not in this list.
 
 | # | Where | Variable | What it says | What would remove it |
 |---|---|---|---|---|
-| S1 | `menu.atm`, `M.asked` | a flag | a question or a notice was answered during the action, so `Act` closes the menus | `Ask` emits `:m.asked` to the task Menus; `Act` is a `par :any` of the action alone, or of the event and then the action, with the closing in that branch |
-| S2 | `menu.atm`, `M.quick == -2` | a sentinel | the next save picks the slot of the quick save | `QuickSave` awaits a task that opens the menu to save and returns the slot chosen: `set M.quick = await Pick()` |
-| S3 | `menu.atm`, `M.typing` | a slot or nil | a name is being typed (the menu draws the cursor) | `SaveSelect` draws its own cursor in a trail while it lives |
-| S4 | `menu.atm`, `M.skull` | 0 or 1 | which skull to draw | the skull is a task that draws itself: one graphic for 8 tics, then the other |
+| S1 | `menu.atm`, `M.asked` | a flag | a question or a notice was answered during the action, so `Act` closes the menus | `Ask` emits `:m.asked` to the task Menus; `Act` is a `par :any` of the action alone, or of the event and then the action, with the closing in that branch Kept (2026-12-19): a fact of the action (it asked), not a phase: doubts.md D12 |
+| S2 | `menu.atm`, `M.quick == -2` | a sentinel | the next save picks the slot of the quick save | `QuickSave` awaits a task that opens the menu to save and returns the slot chosen: `set M.quick = await Pick()` Kept (2026-12-19): the pending quick slot outlives the menus, as in C: doubts.md D11 |
+| S3 | `menu.atm`, `M.typing` | a slot or nil | a name is being typed (the menu draws the cursor) | `SaveSelect` draws its own cursor in a trail while it lives Done (2026-12-19): SaveSelect draws its cursor in a trail while it lives |
+| S4 | `menu.atm`, `M.skull` | 0 or 1 | which skull to draw | the skull is a task that draws itself: one graphic for 8 tics, then the other Kept (2026-12-19): the frame of an animation (data), as `frame` of the intermission, not a phase |
 | S5 | `menu.atm`, `m_asking`, `m_typing`, `m_saving` (C) | flags | what the joystick's buttons mean now | each modal maps the buttons itself: the decoding of the joystick moves from the native `M_Responder` into the tasks |
 | S6 | `menu.atm`, `menuactive` (C) | a flag | the menus are open; `Closed` and `Open` end by it | the engine reads it (the pause, the border), so it stays as data for C; but the two tasks end by their own keys and by the value of the action, not by reading it |
 | S7 | `hu.atm`, `H.fixed` | a flag | the message on screen must not be replaced | a fixed message is a task that the loop of new messages awaits Done (2026-12-19): a phase, `::fixed::`, until `:hu.off` (doc/hu-labels.md) |

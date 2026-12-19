@@ -120,3 +120,27 @@ Options: (a) keep; (b) the menu emits `:hu.message` with the text and
 Choice: (a). An event would show the message when the menu acts, not at
 the next check of the Hud, and other code of C writes `plr->message` too:
 the moment the message shows, which the screens see, would change.
+
+## D11. The quick save waits for its slot in a sentinel (S2)
+
+What: a quick save with no slot opens the menu to save and sets
+`M.quick = -2`: the next save, whenever and however it comes, picks the
+slot of the quick save.
+
+Options: (a) keep; (b) `QuickSave` awaits a task that returns the slot.
+
+Choice: (a). In C the pending slot outlives the menus: closed and opened
+again later, the next save still picks it. A task awaited by QuickSave
+would end with the menus, and the next save would not pick it.
+
+## D12. The menus close after an action that asked (S1)
+
+What: `Ask` sets `M.asked`; `Act` reads it after the action, to close the
+menus.
+
+Options: (a) keep; (b) `Ask` emits `:m.asked` at the task Menus, and
+`Act` is a `par :any` of the action and of the event then the action.
+
+Choice: (a). It is a fact about the action (it asked something), read
+once after it, not a phase; and an emit at the task Menus from C's
+reference (`MENUS`, held with no count) is how #113 began.

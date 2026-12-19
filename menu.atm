@@ -367,7 +367,7 @@ val SFX = [
 ;; `cur` is the menu on screen (or the last one, while they are closed),
 ;; `item` the item of the skull; `quick` the slot of the quick save (-1:
 ;; none yet, -2: the next save picks it); `saves` the names of the six
-;; slots; `typing` the slot whose name is typed; `epi` the episode of a
+;; slots (the one whose name is typed draws its cursor: SaveSelect); `epi` the episode of a
 ;; new game; `asked`, that a question or a notice was answered.
 pin M = [
     cur    = nil,
@@ -375,7 +375,6 @@ pin M = [
     skull  = 0,
     quick  = -1,
     saves  = ["", "", "", "", "", ""],
-    typing = nil,
     epi    = 0,
     size   = 0,
     asked  = false,
@@ -570,10 +569,6 @@ pin SAVE = [
     draw = \{
         patch.draw(72, 28, "M_SAVEG")
         m_slots(M.cur)
-        if M.typing {
-            val y = M.cur.y + (LINEHEIGHT * M.typing)
-            m_text(M.cur.x + patch.font_width(M.saves@(M.typing)), y, "_")
-        }
     },
 ]
 
@@ -655,47 +650,54 @@ task SaveSelect (choice) {
             ""
         }
     }
-    set M.typing = choice
     `m_typing = 1;`
     val x = SAVE.x - 11
     val y = SAVE.y + (choice * LINEHEIGHT) - 4
     `I_StartTextInput(a_dbl($x), a_dbl($y), a_dbl($x) + 8 + 24 * 8 + 8, a_dbl($y) + 16 - 2);`
-    solo :m.key {
-        loop on :m.key {
-            val k = `:number m_key`
-            val name = M.saves@choice
-            ifs {
-                k == K.backspace => {
-                    if #name > 0 {
-                        val s = name ++ ""
-                        set s@# = nil
-                        set M.saves@choice = s
+    par :any {
+        solo :m.key {
+            loop on :m.key {
+                val k = `:number m_key`
+                val name = M.saves@choice
+                ifs {
+                    k == K.backspace => {
+                        if #name > 0 {
+                            val s = name ++ ""
+                            set s@# = nil
+                            set M.saves@choice = s
+                        }
                     }
-                }
-                k == K.escape => {
-                    set M.saves@choice = old
-                    break
-                }
-                k == K.enter => {
-                    if #name > 0 {
-                        set M.typing = nil
-                        do_save(choice)
+                    k == K.escape => {
+                        set M.saves@choice = old
+                        break
                     }
-                    break
-                }
-                else => {
-                    val c = `:number m_typed()`
-                    val fits = (c >= 32) && (c <= 127) && (#name < 23) && (patch.font_width(name) < 176)
-                    if fits && ((c == 32) || patch.font(c)) {
-                        val s = name ++ ""
-                        set s@+ = c
-                        set M.saves@choice = s
+                    k == K.enter => {
+                        if #name > 0 {
+                            do_save(choice)
+                        }
+                        break
+                    }
+                    else => {
+                        val c = `:number m_typed()`
+                        val fits = (c >= 32) && (c <= 127) && (#name < 23) && (patch.font_width(name) < 176)
+                        if fits && ((c == 32) || patch.font(c)) {
+                            val s = name ++ ""
+                            set s@+ = c
+                            set M.saves@choice = s
+                        }
                     }
                 }
             }
         }
+    } with {
+        ;; the cursor, at the end of the name, while it is typed
+        loop on :m.draw {
+            if `:boolean menuactive` && (M.cur == SAVE) {
+                val cy = M.cur.y + (LINEHEIGHT * choice)
+                m_text(M.cur.x + patch.font_width(M.saves@choice), cy, "_")
+            }
+        }
     }
-    set M.typing = nil
     `m_typing = 0;`
     `I_StopTextInput();`
 }
