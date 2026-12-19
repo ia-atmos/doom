@@ -44,7 +44,7 @@ import "thinkers.atm"
 #undef P_PathTraverse
 
 // The functions of the module, for the names of C below.
-static AVal MP_DIST, MP_LSIDE, MP_BOX, MP_DSIDE, MP_ICEPT, MP_OPEN;
+static AVal MP_DIST = A_NIL_INIT, MP_LSIDE = A_NIL_INIT, MP_BOX = A_NIL_INIT, MP_DSIDE = A_NIL_INIT, MP_ICEPT = A_NIL_INIT, MP_OPEN = A_NIL_INIT;
 
 #define LN(l)  (&lines[l])
 
@@ -78,7 +78,7 @@ void P_LineOpening (line_t* ld) {
 // calls them gives a function of C, which the program calls back from
 // the top of a stack (an entry per call in progress, as a function of C
 // may call an iterator again).
-static AVal MP_BLINES, MP_BTHINGS, MP_PATH;
+static AVal MP_BLINES = A_NIL_INIT, MP_BTHINGS = A_NIL_INIT, MP_PATH = A_NIL_INIT;
 static boolean (*MP_FLINE[16]) (line_t*);
 static boolean (*MP_FTHING[16]) (mobj_t*);
 static traverser_t MP_FTRAV[16];

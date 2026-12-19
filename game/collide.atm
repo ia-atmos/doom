@@ -46,8 +46,8 @@ fixed_t attackrange;
 
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-static AVal CL_TELE, CL_CHECK, CL_TRY, CL_CLIP, CL_SLIDE;
-static AVal CL_AIM, CL_SHOOT, CL_USE, CL_BOMB, CL_CHANGE;
+static AVal CL_TELE = A_NIL_INIT, CL_CHECK = A_NIL_INIT, CL_TRY = A_NIL_INIT, CL_CLIP = A_NIL_INIT, CL_SLIDE = A_NIL_INIT;
+static AVal CL_AIM = A_NIL_INIT, CL_SHOOT = A_NIL_INIT, CL_USE = A_NIL_INIT, CL_BOMB = A_NIL_INIT, CL_CHANGE = A_NIL_INIT;
 
 static int cl_slot (mobj_t* mo) {
     int s = th_find(mo);

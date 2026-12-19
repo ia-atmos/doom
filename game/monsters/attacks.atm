@@ -17,7 +17,7 @@ val ai = import "ai.atm"
 #include "doomstat.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-static AVal AT_POS, AT_SPOS, AT_TROOP, AT_SARG, AT_HEAD, AT_BRUIS;
+static AVal AT_POS = A_NIL_INIT, AT_SPOS = A_NIL_INIT, AT_TROOP = A_NIL_INIT, AT_SARG = A_NIL_INIT, AT_HEAD = A_NIL_INIT, AT_BRUIS = A_NIL_INIT;
 
 void A_PosAttack (mobj_t* a)   { doom_fn(AT_POS, 1, th_find(a)); }
 void A_SPosAttack (mobj_t* a)  { doom_fn(AT_SPOS, 1, th_find(a)); }

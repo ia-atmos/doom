@@ -38,7 +38,7 @@ extern line_t* linespeciallist[];
 void spec_animate (void);
 
 // The task of this module, to which the events of C go (doom_emit_to_v).
-static AVal SW_TASK;
+static AVal SW_TASK = A_NIL_INIT;
 static int SW_ON = 0;           // while the task lives (it is kept with no reference)
 
 // The thing that uses a line, during P_UseSpecialLine: a pointer, which

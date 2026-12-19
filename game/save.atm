@@ -49,18 +49,18 @@ static AVal sv_new (const char* tag) {
     return t;
 }
 static void sv_int (AVal t, const char* k, long v) {
-    a_tab_set(A_TAB_OF(t), a_tagz(k), a_int(v));
+    a_tab_set(A_TABLE_OF(t), a_tagz(k), a_int(v));
 }
 static void sv_put (AVal t, const char* k, AVal v) {
-    a_tab_set(A_TAB_OF(t), a_tagz(k), v);
+    a_tab_set(A_TABLE_OF(t), a_tagz(k), v);
     a_dec(v);
 }
 static void sv_at (AVal t, long i, AVal v) {
-    a_tab_set(A_TAB_OF(t), a_int(i), v);
+    a_tab_set(A_TABLE_OF(t), a_int(i), v);
     a_dec(v);
 }
 static void sv_ati (AVal t, long i, long v) {
-    a_tab_set(A_TAB_OF(t), a_int(i), a_int(v));
+    a_tab_set(A_TABLE_OF(t), a_int(i), a_int(v));
 }
 static AVal sv_ints (const int* xs, int n) {
     AVal t = sv_new(NULL);
@@ -359,14 +359,14 @@ boolean P_ReadSaveGameEOF (void) {
 // THE READER
 
 static AVal sv_f (AVal t, const char* k) {          // a field (borrowed)
-    return a_tab_get(A_TAB_OF(t), a_tagz(k));
+    return a_tab_get(A_TABLE_OF(t), a_tagz(k));
 }
 static long sv_g (AVal t, const char* k) {
     AVal v = sv_f(t, k);
-    return (v.type == A_NIL) ? 0 : (v.type == A_BOOL ? v.u.b : a_dbl(v));
+    return (v.type == A_NIL) ? 0 : (v.type == A_BOOLEAN ? v.u.b : a_dbl(v));
 }
 static AVal sv_x (AVal t, long i) {                 // a place (borrowed)
-    return a_tab_get(A_TAB_OF(t), a_int(i));
+    return a_tab_get(A_TABLE_OF(t), a_int(i));
 }
 static long sv_xi (AVal t, long i) {
     AVal v = sv_x(t, i);
@@ -593,7 +593,7 @@ void TST_Reload_Data (void) {
 
 void TST_Dump (const char* file) {
     AVal e = doom_evt("save.write");
-    a_tab_set(A_TAB_OF(e), a_tagz("file"), a_bytesz(file));
+    a_tab_set(A_TABLE_OF(e), a_tagz("file"), a_bytesz(file));
     doom_emit_v(e);
 }
 

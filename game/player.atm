@@ -24,7 +24,7 @@ val weapons = import "weapons.atm"
 
 // The tasks of the players, which C keeps with no reference: their
 // flags clear when they end.
-static AVal PL_TASK[MAXPLAYERS];
+static AVal PL_TASK[MAXPLAYERS] = { [0 ... MAXPLAYERS-1] = A_NIL_INIT };
 static int PL_ON[MAXPLAYERS];
 
 void P_PlayerThink (player_t* player) {

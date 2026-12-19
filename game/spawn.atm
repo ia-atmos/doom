@@ -37,7 +37,7 @@ val collide = import "collide.atm"
 static mobj_t* NEW;
 static mapthing_t* MT;
 
-static AVal SP_MOBJ, SP_MAPTHING, SP_PLAYER, SP_PUFF, SP_BLOOD, SP_MISSILE, SP_PMISSILE;
+static AVal SP_MOBJ = A_NIL_INIT, SP_MAPTHING = A_NIL_INIT, SP_PLAYER = A_NIL_INIT, SP_PUFF = A_NIL_INIT, SP_BLOOD = A_NIL_INIT, SP_MISSILE = A_NIL_INIT, SP_PMISSILE = A_NIL_INIT;
 
 #ifndef DOOM_VARIANT
 

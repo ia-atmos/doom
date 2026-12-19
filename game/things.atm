@@ -31,7 +31,7 @@ val kinds = import "monsters/kinds.atm"
 
 // The functions of the program that C calls by their names of p_mobj.c
 // (none in the variant, whose p_mobj.c is var/zombie.atm's).
-static AVal TG_SET, TG_EXPLODE, TG_REMOVE, TG_RESPAWN;
+static AVal TG_SET = A_NIL_INIT, TG_EXPLODE = A_NIL_INIT, TG_REMOVE = A_NIL_INIT, TG_RESPAWN = A_NIL_INIT;
 
 #ifndef DOOM_VARIANT
 // p_mobj.c left the build: its functions are the program's (rows.atm,
@@ -88,7 +88,7 @@ static void tg_event (int s, int st) {
 }
 
 // The task of this module, to which a new thing goes.
-static AVal TG_TASK;
+static AVal TG_TASK = A_NIL_INIT;
 static int TG_ON = 0;
 
 void P_MobjThinker (mobj_t* mo) {

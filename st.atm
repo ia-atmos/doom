@@ -31,7 +31,7 @@ extern int st_randomnumber;
 
 // The task Face, which alone awaits :st.face. It lives as long as the
 // program, so it is kept here with no reference of its own.
-static AVal ST_FACE;
+static AVal ST_FACE = A_NIL_INIT;
 static int ST_FACE_ON = 0;
 
 // Called by the engine (ST_updateWidgets), once per tic.

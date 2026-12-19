@@ -83,7 +83,7 @@ import "thinkers.atm"
 #include "deh_misc.h"
 
 // The task of this module, which C keeps with no reference.
-static AVal WP_TASK;
+static AVal WP_TASK = A_NIL_INIT;
 static int WP_ON = 0;
 
 static void wp_call (const char* tag, player_t* p, int pos) {
@@ -96,13 +96,13 @@ static void wp_call (const char* tag, player_t* p, int pos) {
 
 // The task of the weapon of each player (Gun), which C keeps with no
 // reference, and its events: the tic of its sprite, and a new start.
-static AVal GUN_TASK[MAXPLAYERS];
+static AVal GUN_TASK[MAXPLAYERS] = { [0 ... MAXPLAYERS-1] = A_NIL_INIT };
 static int GUN_ON[MAXPLAYERS];
 
 static void gun_start (int p, const char* at) {
     if (!GUN_ON[p]) return;
     AVal e = doom_evt("gun.start");
-    a_tab_set(A_TAB_OF(e), a_tagz("at"), a_gtagz(at));
+    a_tab_set(A_TABLE_OF(e), a_tagz("at"), a_gtagz(at));
     doom_emit_to_v(GUN_TASK[p], e);
 }
 

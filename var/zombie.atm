@@ -134,6 +134,7 @@ static void z_adopt (mobj_t* mo) {
     z_t* z = &Z[Z_N++];
     z->mo = mo;
     z->pending = 0;
+    z->task = a_nil();
     mo->thinker.function.acp1 = (actionf_p1) Z_Thinker;
     Z_NEW = z;
     doom_emit("z.spawn");

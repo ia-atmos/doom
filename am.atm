@@ -65,7 +65,7 @@ void AM_doFollowPlayer(void);
 void AM_changeWindowLoc(void);
 
 // The task Automap, which alone awaits :am.key and :am.tic.
-static AVal AUTOMAP;
+static AVal AUTOMAP = A_NIL_INIT;
 static int AM_ON = 0;
 
 static event_t* am_ev;          // the event of :am.key

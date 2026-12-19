@@ -23,7 +23,7 @@ val map = import "map.atm"
 
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-static AVal SG_CHECK;
+static AVal SG_CHECK = A_NIL_INIT;
 
 boolean P_CheckSight (mobj_t* t1, mobj_t* t2) {
     return doom_fn(SG_CHECK, 2, th_find(t1), th_find(t2));

@@ -73,8 +73,8 @@ val sight = import "../sight.atm"
 
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-static AVal EN_NOISE, EN_LOOK, EN_CHASE, EN_FACE;
-static AVal EN_PAIN, EN_SCREAM, EN_XSCREAM, EN_FALL;
+static AVal EN_NOISE = A_NIL_INIT, EN_LOOK = A_NIL_INIT, EN_CHASE = A_NIL_INIT, EN_FACE = A_NIL_INIT;
+static AVal EN_PAIN = A_NIL_INIT, EN_SCREAM = A_NIL_INIT, EN_XSCREAM = A_NIL_INIT, EN_FALL = A_NIL_INIT;
 
 void P_NoiseAlert (mobj_t* target, mobj_t* emitter) {
     doom_fn(EN_NOISE, 2, th_find(target), th_find(emitter));

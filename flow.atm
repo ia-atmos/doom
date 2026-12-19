@@ -115,6 +115,7 @@ void D_PageTicker (void) { doom_emit("page.tic");  }
 void D_PageDrawer (void) { doom_emit("page.draw"); }
 ```
 
+import is
 val patch = import "patch.atm"
 
 ;; THE TITLE
@@ -127,7 +128,7 @@ val patch = import "patch.atm"
 task Page (name, tics) {
     `gamestate = GS_DEMOSCREEN;`
     ;; The Doom 3: BFG Edition has no TITLEPIC
-    val page = if (name ?? ("TITLEPIC")) && `:boolean gamevariant == bfgedition && W_CheckNumForName("titlepic") < 0` {
+    val page = if is.deep(name, "TITLEPIC") && `:boolean gamevariant == bfgedition && W_CheckNumForName("titlepic") < 0` {
         "INTERPIC"
     } else {
         name

@@ -200,7 +200,7 @@ void th_del_tic (int s) {
 }
 
 void th_tic (void* th) {
-    static AVal tic; static int on = 0;
+    static AVal tic = A_NIL_INIT; static int on = 0;
     int s = th_find(th);
     if (!on) { tic = a_tagz("tic"); on = 1; }
     doom_start();
@@ -227,7 +227,7 @@ AVal doom_evt (const char* tag) {
 }
 
 void doom_evt_int (AVal e, const char* key, long v) {
-    a_tab_set(A_TAB_OF(e), a_tagz(key), a_int(v));
+    a_tab_set(A_TABLE_OF(e), a_tagz(key), a_int(v));
 }
 
 void doom_emit_v (AVal evt) {
@@ -290,8 +290,8 @@ int doom_fn (AVal f, int n, ...) {
     int v = 0;
     if (a_top > base) {
         AVal r = a_stk[base];
-        if (r.type == A_INT) v = r.u.i;
-        else if (r.type == A_BOOL) v = r.u.b;
+        if (r.type == A_NUMBER_INTEGER) v = r.u.i;
+        else if (r.type == A_BOOLEAN) v = r.u.b;
     }
     a_settop(base);
     return v;

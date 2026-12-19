@@ -23,7 +23,7 @@
 ;;      :m.draw     the menus are drawn, over everything (M_Drawer)
 ;;      :m.tic      once per tic (M_Ticker)
 
-import math, vector, to, bit
+import math, vector, to, bit, is
 
 ```:prelude.c
 #include <ctype.h>
@@ -66,7 +66,7 @@ boolean menuactive;
 
 
 // The task Menus, which alone awaits the events of this part.
-static AVal MENUS;
+static AVal MENUS = A_NIL_INIT;
 static int MENUS_ON = 0;
 
 static int m_key;           // the key of :m.key
@@ -647,7 +647,7 @@ task SaveGame (choice) {
 ;; the keys from the menus.
 task SaveSelect (choice) {
     val old = M.saves@choice
-    if old ?? ("empty slot") {
+    if is.deep(old, "empty slot") {
         set M.saves@choice = if `:boolean m_joypad_save` {
             `m_joypad_save = false;`
             `:bytes m_default_name()`

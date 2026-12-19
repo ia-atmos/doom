@@ -81,7 +81,7 @@ static const char *hu_maps_chex[] = {
 static const char *hu_maps_commercial[] = { C32(HUSTR_), C32(PHUSTR_), C32(THUSTR_) };
 
 // The task Hud, which alone awaits the events of this part.
-static AVal HU;
+static AVal HU = A_NIL_INIT;
 static int HU_ON = 0;
 
 static player_t* plr;
