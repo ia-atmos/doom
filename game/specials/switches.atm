@@ -106,12 +106,12 @@ func special (l)    { `:number.integer lines[$l:int].special` }
 func texture (l, w) { `:number.integer *sw_texture($l:int, $w:int)` }
 func set_texture (l, w, t) { `*sw_texture($l:int, $w:int) = $t:int;` }
 
-;; The buttons: place -> [line, where, texture, timer], or nil.
+;; The buttons: place -> [line, where, texture, timer], or false (free).
 val BUTTONS = []
 
 func mirror (i) {
     val b = BUTTONS@i
-    if b == nil {
+    if !b {
         `sw_button($i:int, -1, 0, 0, 0);`
     } else {
         val l = b.line
@@ -125,12 +125,12 @@ func mirror (i) {
 ;; P_StartButton: none twice for a line.
 func button (l, w, tex, time) {
     loop i in MAXBUTTONS {
-        if (BUTTONS@i != nil) && (BUTTONS@i.line == l) {
+        if BUTTONS@i && (BUTTONS@i.line == l) {
             return(nil)
         }
     }
     loop i in MAXBUTTONS {
-        if BUTTONS@i == nil {
+        if !BUTTONS@i {
             set BUTTONS@i = [line=l, where=w, texture=tex, timer=time]
             mirror(i)
             return(nil)
@@ -280,13 +280,13 @@ func update () {
     ;; the buttons that come back
     loop i in MAXBUTTONS {
         val b = BUTTONS@i
-        if b != nil {
+        if b {
             set b.timer = b.timer - 1
             mirror(i)
             if b.timer == 0 {
                 set_texture(b.line, b.where, b.texture)
                 `S_StartSound(&buttonlist[$i:int].soundorg, sfx_swtchn);`
-                set BUTTONS@i = nil
+                set BUTTONS@i = false
                 mirror(i)
             }
         }
@@ -305,13 +305,13 @@ spawn {
                 ;; a level starts or a game is loaded: P_SpawnSpecials
                 ;; clears buttonlist (a button is not saved)
                 loop i in MAXBUTTONS {
-                    set BUTTONS@i = nil
+                    set BUTTONS@i = false
                 }
             }
             :switch.ev.restore => {                ;; the buttons of a save
                 loop i in MAXBUTTONS {
                     val b = e.buttons@i
-                    set BUTTONS@i = if b == nil => nil => data.copy(b)
+                    set BUTTONS@i = if !b => false => data.copy(b)
                     mirror(i)
                 }
             }

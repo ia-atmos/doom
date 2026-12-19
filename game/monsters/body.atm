@@ -186,10 +186,13 @@ task Life (s, k, at) {
                 ::chase::
                 loop {
                     ::walk::
-                    match await Rows(s, k.chase, true) {
-                        :melee   => goto ::melee::
-                        :missile => goto ::missile::
-                        :lost    => goto ::calm::
+                    do {
+                        val a = await Rows(s, k.chase, true)
+                        match a {
+                            :melee   => goto ::melee::
+                            :missile => goto ::missile::
+                            :lost    => goto ::calm::
+                        }
                     }
                     ::melee::
                     await Rows(s, k.melee, false)

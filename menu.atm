@@ -712,7 +712,8 @@ task QuickSave () {
         }
         else => {
             val text = to.stringf(deh(`:bytes QSPROMPT`), M.saves@(M.quick))
-            if (await Ask(text, true, false)) == K.confirm {
+            val answer = await Ask(text, true, false)
+            if answer == K.confirm {
                 do_save(M.quick)
                 sound(SFX.swtchx)
             }
@@ -726,7 +727,8 @@ task QuickLoad () {
         M.quick < 0        => await Ask(deh(`:bytes QSAVESPOT`), false, false)
         else => {
             val text = to.stringf(deh(`:bytes QLPROMPT`), M.saves@(M.quick))
-            if (await Ask(text, true, false)) == K.confirm {
+            val answer = await Ask(text, true, false)
+            if answer == K.confirm {
                 load_select(M.quick)
                 sound(SFX.swtchx)
             }
@@ -754,7 +756,8 @@ task Episode (choice) {
 
 task ChooseSkill (choice) {
     if choice == 4 {                ;; nightmare
-        if (await Ask(deh(`:bytes NIGHTMARE`), true, false)) == K.confirm {
+        val answer = await Ask(deh(`:bytes NIGHTMARE`), true, false)
+        if answer == K.confirm {
             val epi = M.epi
             `G_DeferedInitNew(a_dbl($choice), a_dbl($epi) + 1, 1);`
             close()
@@ -771,7 +774,8 @@ task EndGame (choice) {
         !`:boolean usergame` => sound(SFX.oof)
         `:boolean netgame`   => await Ask(deh(`:bytes NETEND`), false, false)
         else => {
-            if (await Ask(deh(`:bytes ENDGAME`), true, false)) == K.confirm {
+            val answer = await Ask(deh(`:bytes ENDGAME`), true, false)
+            if answer == K.confirm {
                 set M.cur.last = M.item
                 close()
                 `D_StartTitle();`
@@ -796,7 +800,8 @@ task QuitDOOM (choice) {
         `:bytes doom2_endmsg[gametic % NUM_QUITMESSAGES]`
     }
     val text = to.stringf(deh(`:bytes "%s\n\n" DOSY`), deh(msg))
-    if (await Ask(text, true, true)) == K.confirm {
+    val answer = await Ask(text, true, true)
+    if answer == K.confirm {
         if !`:boolean netgame` {
             val i = bit.and(bit.shr(`:number gametic`, 2), 7)
             sound(if `:boolean gamemode == commercial` => QUIT_SOUNDS2@i => QUIT_SOUNDS@i)
