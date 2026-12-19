@@ -217,7 +217,7 @@ task Door (d) {
     val slot = d.slot
     `th_task($slot:int, $me);`
 
-    goto d.state
+    goto d.at
 
     ::opening::                     ;; up to topheight (direction 1)
     par :any {
@@ -478,7 +478,7 @@ spawn {
                         val p = data.at(doors@slot)
                         if (p != nil) && (p != ::done::) {
                             val c = data.copy(r)
-                            set c.state = p
+                            set c.at = p
                             set e.out@slot = c
                         }
                     }

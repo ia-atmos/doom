@@ -195,7 +195,7 @@ task Floor (r) {
     val me = pub
     val slot = r.slot
     `th_task($slot:int, $me);`
-    goto r.state                    ;; nil: there is only one place
+    goto r.at                    ;; nil: there is only one place
     ::moving::
     loop {
         await :tic
@@ -427,7 +427,7 @@ spawn {
                         val p = data.at(flrs@slot)
                         if (p != nil) && (p != ::done::) {
                             val c = data.copy(r)
-                            set c.state = p
+                            set c.at = p
                             set e.out@slot = c
                         }
                     }

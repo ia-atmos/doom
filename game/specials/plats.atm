@@ -4,11 +4,14 @@
 ;; label of where it goes (up, down, waiting):
 ;;
 ;;      :Plat [slot, sector, kind, speed, low, high, wait, count, crush,
-;;             tag, oldstatus]
+;;             tag, at]
+;;
+;; (`at`: the path where the task starts: its first label, or the label
+;; of a save.)
 ;;
 ;; A lift in stasis (stopped by a line) is one whose thinker of C has no
 ;; function: its stub is not called, so its task gets no tic and stays at
-;; its label. `oldstatus` is only what C keeps for its save.
+;; its label, which says where it went (C kept it in oldstatus).
 ;;
 ;; The array activeplats of C stays: p_spec.c empties it when a level starts, and
 ;; a door line looks for a lift in it.
@@ -174,7 +177,7 @@ task Plat (r) {
     val slot = r.slot
     `th_task($slot:int, $me);`
 
-    goto r.state
+    goto r.at
 
     ::up::
     loop {
@@ -242,9 +245,6 @@ func stop (recs, plats, t, halt) {
         val p = data.at(plats@slot)
         val live = (p != nil) && (p != ::done::)
         if live && (r.tag == t) && (`:boolean plat_stopped($slot:int)` != halt) {
-            if halt {
-                set r.oldstatus = do { val q = data.at(plats@slot) ; if q ?? :tag => q => q@0 }
-            }
             `plat_stop($slot:int, $n:int);`
         }
     }
@@ -277,7 +277,7 @@ spawn {
                                     val slot = `:number.integer plat_new($s:int)`
                                     val r = :Plat [
                                         slot = slot, sector = s, kind = k,
-                                        crush = false, oldstatus = ::up::, count = 0,
+                                        crush = false, count = 0,
                                         tag = `:number.integer lines[$l:int].tag`,
                                         low = 0, high = 0, wait = 0,
                                     ]
@@ -286,7 +286,7 @@ spawn {
                                             set r.speed = SPEED // 2
                                             `sectors[$s:int].floorpic = sides[lines[$l:int].sidenum[0]].sector->floorpic;`
                                             set r.high = next_high(s)
-                                            set r.state = ::up::
+                                            set r.at = ::up::
                                             `sectors[$s:int].special = 0;`
                                             sound(s, SFX.move)
                                         }
@@ -294,7 +294,7 @@ spawn {
                                             set r.speed = SPEED // 2
                                             `sectors[$s:int].floorpic = sides[lines[$l:int].sidenum[0]].sector->floorpic;`
                                             set r.high = floor(s) + (e.amount * FRACUNIT)
-                                            set r.state = ::up::
+                                            set r.at = ::up::
                                             sound(s, SFX.move)
                                         }
                                         (k == :downWaitUpStay) || (k == :blazeDWUS) => {
@@ -302,7 +302,7 @@ spawn {
                                             set r.low = math.min(lowest(s), floor(s))
                                             set r.high = floor(s)
                                             set r.wait = WAIT
-                                            set r.state = ::down::
+                                            set r.at = ::down::
                                             sound(s, SFX.start)
                                         }
                                         k == :perpetualRaise => {
@@ -310,7 +310,7 @@ spawn {
                                             set r.low = math.min(lowest(s), floor(s))
                                             set r.high = math.max(highest(s), floor(s))
                                             set r.wait = WAIT
-                                            set r.state = STATUS@(bit.and(random(), 1))
+                                            set r.at = STATUS@(bit.and(random(), 1))
                                             sound(s, SFX.start)
                                         }
                                     }
@@ -365,7 +365,7 @@ spawn {
                         val p = data.at(plats@slot)
                         if (p != nil) && (p != ::done::) {
                             val c = data.copy(r)
-                            set c.state = p
+                            set c.at = p
                             set e.out@slot = c
                         }
                     }
