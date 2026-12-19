@@ -108,3 +108,15 @@ Options: (a) keep; (b) a task that draws the pointer while it lives.
 Choice: (a). A task of its own would draw it after the rest of the map
 (the order of the trails), not between the splats and the text, and the
 state that persists between intermissions would remain as data anyway.
+
+## D10. The menu asks the next message to stay by a flag (S8)
+
+What: the menu sets `H.stay` before it puts a message in `plr->message`
+(C); the Hud takes both at its next check, in the next tic.
+
+Options: (a) keep; (b) the menu emits `:hu.message` with the text and
+`stay`.
+
+Choice: (a). An event would show the message when the menu acts, not at
+the next check of the Hud, and other code of C writes `plr->message` too:
+the moment the message shows, which the screens see, would change.

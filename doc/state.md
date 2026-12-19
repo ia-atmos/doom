@@ -23,8 +23,8 @@ C is not in this list.
 | S4 | `menu.atm`, `M.skull` | 0 or 1 | which skull to draw | the skull is a task that draws itself: one graphic for 8 tics, then the other |
 | S5 | `menu.atm`, `m_asking`, `m_typing`, `m_saving` (C) | flags | what the joystick's buttons mean now | each modal maps the buttons itself: the decoding of the joystick moves from the native `M_Responder` into the tasks |
 | S6 | `menu.atm`, `menuactive` (C) | a flag | the menus are open; `Closed` and `Open` end by it | the engine reads it (the pause, the border), so it stays as data for C; but the two tasks end by their own keys and by the value of the action, not by reading it |
-| S7 | `hu.atm`, `H.fixed` | a flag | the message on screen must not be replaced | a fixed message is a task that the loop of new messages awaits |
-| S8 | `hu.atm`, `H.stay` | a flag | the next message must stay (the menu sets it) | the menu emits `:hu.message` with the text and `stay`, in the place of a flag beside `plr->message` |
+| S7 | `hu.atm`, `H.fixed` | a flag | the message on screen must not be replaced | a fixed message is a task that the loop of new messages awaits Done (2026-12-19): a phase, `::fixed::`, until `:hu.off` (doc/hu-labels.md) |
+| S8 | `hu.atm`, `H.stay` | a flag | the next message must stay (the menu sets it) | the menu emits `:hu.message` with the text and `stay`, in the place of a flag beside `plr->message` Kept (2026-12-19): doubts.md D10 |
 | S9 | `hu.atm`, `hu_altdown` (C) | a flag | alt is held (a key is then a macro of the chat) | a trail: `await` alt down, `watching` alt up |
 | S10 | `am.atm`, `A.big` | a flag | the window shows the whole map | a loop of two awaits of the key: the whole map, then back. C keeps the flag when the engine closes the map; the sequence would not (a difference to decide) |
 | S11 | `am.atm`, `m_paninc`, `mtof_zoommul` (C) | values set by a key down, cleared by a key up | a pan or a zoom is on | one task per key: `await` down, `watching` up, the move at each tic. C lets the last key win and any release stop both; tasks would not (a difference to decide) |

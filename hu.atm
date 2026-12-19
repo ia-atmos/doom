@@ -234,12 +234,12 @@ val HU_MSGTIMEOUT = `:number HU_MSGTIMEOUT`
 
 ;; THE STATE OF THE DISPLAY
 ;;
-;; `fixed`: the message on screen must not be replaced (it came from the
-;; menu, or from the chat); `stay`: the next message must stay so (the
-;; menu asks it, see menu.atm); `nobrainers`: the talks of the player to
-;; itself, in a game of more than two, as long as the program lasts.
+;; `stay`: the next message must stay on screen until its time is over
+;; (the menu asks it, see menu.atm; doubts.md D10); `nobrainers`: the
+;; talks of the player to itself, in a game of more than two, as long as
+;; the program lasts. A message that stays is a phase of the Hud
+;; (`::fixed::`, see doc/hu-labels.md).
 pin H = [
-    fixed      = false,
     stay       = false,
     nobrainers = 0,
     maps       = nil,
@@ -359,6 +359,29 @@ task Chat () {
     `I_StopTextInput();`
 }
 
+;; At a check of the Hud `me`: a new message of the player (any, if `free`;
+;; else only one that must stay), then the chat. Whether the message on
+;; screen must stay now.
+func show (me, free) {
+    var fixed = false
+    if `:boolean showMessages` || H.stay {
+        if `:boolean plr->message` && (free || H.stay) {
+            `HUlib_addMessageToSText(&w_message, 0, plr->message);`
+            `plr->message = 0;`
+            `message_on = true;`
+            set fixed = H.stay
+            set H.stay  = false
+            emit @me :hu.show
+        }
+    }
+    if `:boolean netgame && hu_incoming()` {
+        set fixed = true
+        `message_on = true;`
+        emit @me :hu.show
+    }
+    fixed
+}
+
 task Hud () {
     val me = pub
     `HU = $me; HU_ON = 1;`
@@ -367,7 +390,6 @@ task Hud () {
 
     await :hu.start
     loop {
-        set H.fixed = false
         set H.stay  = false
         val title = hu_title()
         loop _, c in title {
@@ -383,7 +405,7 @@ task Hud () {
                     watching :hu.show {
                         await :hu.tic -> drop(HU_MSGTIMEOUT - 1)
                         `message_on = false;`
-                        set H.fixed = false
+                        emit @me :hu.off
                         await false
                     }
                 }
@@ -391,21 +413,18 @@ task Hud () {
                 ;; The new messages: of the player, then of the chat. A
                 ;; message that came while a fixed one is on screen waits
                 ;; for it to go, unless it must stay too.
-                loop on :hu.check {
-                    if `:boolean showMessages` || H.stay {
-                        if `:boolean plr->message` && ((!H.fixed) || H.stay) {
-                            `HUlib_addMessageToSText(&w_message, 0, plr->message);`
-                            `plr->message = 0;`
-                            `message_on = true;`
-                            set H.fixed = H.stay
-                            set H.stay  = false
-                            emit @me :hu.show
-                        }
+                loop {
+                    ::free::
+                    loop {
+                        await :hu.check
+                        val fixed = show(me, true)
+                        until fixed
                     }
-                    if `:boolean netgame && hu_incoming()` {
-                        set H.fixed = true
-                        `message_on = true;`
-                        emit @me :hu.show
+                    ::fixed::
+                    watching :hu.off {          ;; until it goes from the screen
+                        loop on :hu.check {
+                            show(me, false)
+                        }
                     }
                 }
             } with {
