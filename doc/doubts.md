@@ -144,3 +144,11 @@ Options: (a) keep; (b) `Ask` emits `:m.asked` at the task Menus, and
 Choice: (a). It is a fact about the action (it asked something), read
 once after it, not a phase; and an emit at the task Menus from C's
 reference (`MENUS`, held with no count) is how #113 began.
+
+## D13. The finale of episodes 2 to 4 and of Doom 2 has no test (S13, S14)
+
+What: the cast of Doom 2 (`dying`, `attacking`, ... in `fi.atm`) and the
+bunny of the end (`FI_END`, `pressed`) keep phases in variables.
+
+Choice: keep: the shareware WAD has neither, so no trace checks a
+rewrite; written as sequences they would be untested code.
