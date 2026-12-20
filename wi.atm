@@ -716,7 +716,7 @@ task WI_Intermission () {
     }
 
     spawn {
-        loop on :wi.tic -> filter \{ `:boolean wi_accel()` } {
+        loop on :wi.tic until `:boolean wi_accel()` {
             emit :wi.accel
         }
     }

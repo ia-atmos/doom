@@ -23,7 +23,7 @@
 ;;      :m.draw     the menus are drawn, over everything (M_Drawer)
 ;;      :m.tic      once per tic (M_Ticker)
 
-import math, vector, to, bit, is
+import math, vector, to, bit
 
 ```:prelude.c
 #include <ctype.h>
@@ -454,7 +454,7 @@ task Asking (text, question, quit) {
             m_message(text)
         }
     } with {
-        await :m.quit -> filter \{ quit }
+        await :m.quit until quit
         K.confirm
     } with {
         loop on :m.key {
@@ -642,7 +642,7 @@ task SaveGame (choice) {
 ;; the keys from the menus.
 task SaveSelect (choice) {
     val old = M.saves@choice
-    if is.deep(old, "empty slot") {
+    if old ?? ("empty slot") {
         set M.saves@choice = if `:boolean m_joypad_save` {
             `m_joypad_save = false;`
             `:bytes m_default_name()`

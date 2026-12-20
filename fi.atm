@@ -323,7 +323,7 @@ task FI_Art (episode) {
             episode == 2 => "VICTORY2"
             episode == 4 => "ENDPIC"
         }
-        loop on :fi.draw -> filter \{ name } {
+        loop on :fi.draw until name {
             patch.draw(0, 0, name)
         }
     }
@@ -376,7 +376,7 @@ task FI_Cast () {
     var tics = `:number states[(int)a_dbl($st)].tics` - 1
     loop {
         ;; the tics of the row, unless a key kills the monster first
-        val done = watching :fi.key -> filter \{ !dying } {
+        val done = watching :fi.key while dying {
             await :fi.tic -> drop(math.max(0, tics - 1))
         }
 

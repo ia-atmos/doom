@@ -7,7 +7,7 @@
 ;;   atmos door.atm save <tic> <file>    -- runs to <tic>, saves, stops
 ;;   atmos door.atm load <file>          -- loads and runs to the end
 
-import data, io, to, is
+import data, io, to
 
 val FRACUNIT = 65536
 
@@ -42,7 +42,7 @@ val arg2 = args@1
 val arg3 = args@2
 var save
 ifs {
-    is.deep(mode, "load") => {
+    mode ?? ("load") => {               ;; idiom-ok tag-not-string: an argument of the command line
         val f = io.open(arg2)
         set save = data.load(io.read(f, :all))
         io.close(f)
@@ -60,7 +60,7 @@ ifs {
     }
 }
 
-val stop = is.deep(mode, "save") && to.number(arg2)
+val stop = (mode ?? ("save")) && to.number(arg2)   ;; idiom-ok tag-not-string: an argument of the command line
 val door = save.sectors@4.door
 pin t = spawn Door(door)
 loop {

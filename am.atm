@@ -220,14 +220,14 @@ task Automap () {
     am_keys()
     loop {
         ;; closed: only the key of the map (or the button) is taken
-        await :am.key -> filter \{ `:boolean am_joy() || am_key(key_map_toggle)` }
+        await :am.key until `:boolean am_joy() || am_key(key_map_toggle)`
         `AM_Start();`
         `viewactive = false;`
         `am_eat = true;`
 
         ;; open (the watching awakes before its body: a tic that finds the
         ;; map closed by the engine moves nothing)
-        watching :am.tic -> filter \{ !`:boolean automapactive` } {
+        watching :am.tic while `:boolean automapactive` {
             par :any {
                 loop on :am.tic {
                     `amclock++;`
