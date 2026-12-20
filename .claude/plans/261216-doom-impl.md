@@ -156,7 +156,12 @@ compiler session before going on.
 
 ## I5. Damage, pickups, the level (slice 5)
 
-`p_inter.c` (652): damage, death, what each item gives. `p_setup.c`
+`p_inter.c` (652): damage, death, what each item gives. Done
+2026-12-20: `game/pickups.atm` (each item a row of a table by sprite),
+`game/damage.atm`; no state machine. Not covered by the tests (a
+mutation of each passes): the skills (double ammo, half damage), the
+weapon that the first clip brings up, the fall forward of a small
+damage from far below, the reaction time that a damage clears. `p_setup.c`
 (534): the map loaded into tables of Atmos (the renderer keeps its C
 structs: say which side owns each field). The simulation checksum of
 the test platform then reads the tables.

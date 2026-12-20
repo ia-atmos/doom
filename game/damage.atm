@@ -1,0 +1,211 @@
+;; THE DAMAGE
+;;
+;; How a thing is hurt (p_inter.c): a push away from what hit it, the
+;; armor of a player that takes part of the damage, its health that goes
+;; down; at the end of it, the thing dies (P_KillMobj): a corpse, a kill
+;; or a frag counted, a player that drops its weapon, the death (or in
+;; pieces), an item that a zombie drops. If alive, it may feel pain, and
+;; it fights back.
+;;
+;; The things are slots, -1 for none (the inflictor and the source of a
+;; damage of the floor, of a crusher). The functions keep their names in
+;; C (p_map.c, p_enemy.c, p_spec.c, ... call them), and call these by
+;; doom_fn. The rows of the thing change by P_SetMobjState, which the
+;; monsters (things.atm) take as their events: pain, death, wake.
+
+import "thinkers.atm"
+
+```:prelude.c
+#include "p_local.h"
+#include "doomstat.h"
+#include "am_map.h"
+#include "m_random.h"
+#include "i_system.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
+#define MOZ(s) ((s) < 0 ? NULL : MO(s))
+
+static AVal DM_KILL = A_NIL_INIT, DM_DAMAGE = A_NIL_INIT;
+
+void P_KillMobj (mobj_t* source, mobj_t* target) {
+    doom_fn(DM_KILL, 2, source ? th_find(source) : -1, th_find(target));
+}
+
+void P_DamageMobj (mobj_t* target, mobj_t* inflictor, mobj_t* source, int damage) {
+    doom_fn(DM_DAMAGE, 4, th_find(target),
+            inflictor ? th_find(inflictor) : -1, source ? th_find(source) : -1, damage);
+}
+```
+
+val FRACUNIT = `:number.integer FRACUNIT`
+val BASETHRESHOLD = `:number.integer BASETHRESHOLD`
+
+func random () { `:number.integer P_Random()` }
+func flags (s, f) { `:boolean MO($s:int)->flags & $f:int` }
+func player (s) { `:boolean MO($s:int)->player != NULL` }
+
+;; The number of the player of `s`.
+func pnum (s) { `:number.integer MO($s:int)->player - players` }
+
+;; P_KillMobj: the thing `t` dies, killed by `src` (or -1).
+func kill (src, t) {
+    `MO($t:int)->flags &= ~(MF_SHOOTABLE|MF_FLOAT|MF_SKULLFLY);`
+    if `:boolean MO($t:int)->type != MT_SKULL` {
+        `MO($t:int)->flags &= ~MF_NOGRAVITY;`
+    }
+    `MO($t:int)->flags |= MF_CORPSE|MF_DROPOFF;`
+    `MO($t:int)->height >>= 2;`
+
+    ;; a kill or a frag for the killer, else for the player alone
+    ifs {
+        (src >= 0) && player(src) => {
+            val k = pnum(src)
+            if flags(t, `:number.integer MF_COUNTKILL`) {
+                `players[$k:int].killcount++;`
+            }
+            if player(t) {
+                val v = pnum(t)
+                `players[$k:int].frags[$v:int]++;`
+            }
+        }
+        `:boolean !netgame` && flags(t, `:number.integer MF_COUNTKILL`) => {
+            `players[0].killcount++;`
+        }
+    }
+
+    ;; a player: a frag against itself (a fall, a crusher), its weapon down
+    if player(t) {
+        val v = pnum(t)
+        if src < 0 {
+            `players[$v:int].frags[$v:int]++;`
+        }
+        `MO($t:int)->flags &= ~MF_SOLID;`
+        `players[$v:int].playerstate = PST_DEAD;`
+        `P_DropWeapon(&players[$v:int]);`
+        if `:boolean $v:int == consoleplayer && automapactive` {
+            `AM_Stop();`
+        }
+    }
+
+    ;; in pieces, if hurt below its health at birth and its kind can
+    if `:boolean MO($t:int)->health < -MO($t:int)->info->spawnhealth && MO($t:int)->info->xdeathstate` {
+        `P_SetMobjState(MO($t:int), MO($t:int)->info->xdeathstate);`
+    } else {
+        `P_SetMobjState(MO($t:int), MO($t:int)->info->deathstate);`
+    }
+    val r = random()
+    `MO($t:int)->tics -= $r:int & 3;`
+    `if (MO($t:int)->tics < 1) MO($t:int)->tics = 1;`
+
+    ;; the zombies drop their weapons (not in Chex Quest)
+    if `:boolean gameversion == exe_chex` {
+        return(nil)
+    }
+    val item = match `:number.integer MO($t:int)->type` {
+        `:number.integer MT_WOLFSS`    => `:number.integer MT_CLIP`
+        `:number.integer MT_POSSESSED` => `:number.integer MT_CLIP`
+        `:number.integer MT_SHOTGUY`   => `:number.integer MT_SHOTGUN`
+        `:number.integer MT_CHAINGUY`  => `:number.integer MT_CHAINGUN`
+    }
+    if item != nil {
+        `P_SpawnMobj(MO($t:int)->x, MO($t:int)->y, ONFLOORZ, $item:int)->flags |= MF_DROPPED;`
+    }
+}
+
+;; The push of a damage `n` from `inf` to `t`, by its mass: a thing
+;; about to die by a small damage from far below falls forward instead,
+;; four times faster.
+func push (t, inf, n) {
+    var thrust = `:number.integer $n:int * (FRACUNIT>>3) * 100 / MO($t:int)->info->mass`
+    var back = 0
+    val far = `:boolean MO($t:int)->z - MO($inf:int)->z > 64*FRACUNIT`
+    if (n < 40) && `:boolean $n:int > MO($t:int)->health` && far && ((random() % 2) == 1) {
+        set back = `:number.integer ANG180`
+        set thrust = thrust * 4
+    }
+    val a = `:number.integer (int) ((R_PointToAngle2(MO($inf:int)->x, MO($inf:int)->y, MO($t:int)->x, MO($t:int)->y) + (unsigned) $back:int) >> ANGLETOFINESHIFT)`
+    `MO($t:int)->momx += FixedMul($thrust:int, finecosine[$a:int]);`
+    `MO($t:int)->momy += FixedMul($thrust:int, finesine[$a:int]);`
+}
+
+;; The damage `n` that the player of `t` takes, after its armor; none
+;; if a god, or invulnerable (but the 10000 of a telefrag); never a death
+;; in a sector of special 11 (the end of E1M8).
+func player_damage (t, src, n) {
+    val p = pnum(t)
+    var d = n
+    if `:boolean MO($t:int)->subsector->sector->special == 11` && `:boolean $d:int >= MO($t:int)->health` {
+        set d = `:number.integer MO($t:int)->health - 1`
+    }
+    if (d < 1000) && `:boolean (players[$p:int].cheats & CF_GODMODE) || players[$p:int].powers[pw_invulnerability]` {
+        return(nil)
+    }
+    val class = `:number.integer players[$p:int].armortype`
+    if class != 0 {
+        var saved = if class == 1 => (d // 3) => (d // 2)
+        val points = `:number.integer players[$p:int].armorpoints`
+        if points <= saved {
+            set saved = points
+            `players[$p:int].armortype = 0;`
+        }
+        `players[$p:int].armorpoints -= $saved:int;`
+        set d = d - saved
+    }
+    `players[$p:int].health -= $d:int; if (players[$p:int].health < 0) players[$p:int].health = 0;`
+    `players[$p:int].attacker = MOZ($src:int);`
+    `players[$p:int].damagecount += $d:int; if (players[$p:int].damagecount > 100) players[$p:int].damagecount = 100;`
+    if `:boolean $p:int == consoleplayer` {
+        val temp = if d < 100 => d => 100
+        `I_Tactile(40, 10, 40 + $temp:int * 2);`
+    }
+    d
+}
+
+;; P_DamageMobj: the thing `t` takes `n` of damage from `inf` (what hit it:
+;; a missile, a monster, -1 for the floor) of `src` (who: the shooter,
+;; -1 for none). Half in the easiest skill for a player. A push but by
+;; the chainsaw. Then death, or pain by chance, and a new target.
+func damage (t, inf, src, n) {
+    if !flags(t, `:number.integer MF_SHOOTABLE`) || `:boolean MO($t:int)->health <= 0` {
+        return(nil)
+    }
+    if flags(t, `:number.integer MF_SKULLFLY`) {
+        `MO($t:int)->momx = MO($t:int)->momy = MO($t:int)->momz = 0;`
+    }
+    var d = n
+    if player(t) && `:boolean gameskill == sk_baby` {
+        set d = `:number.integer $d:int >> 1`
+    }
+    val saw = (src >= 0) && player(src) && `:boolean MO($src:int)->player->readyweapon == wp_chainsaw`
+    if (inf >= 0) && !flags(t, `:number.integer MF_NOCLIP`) && !saw {
+        push(t, inf, d)
+    }
+    if player(t) {
+        set d = player_damage(t, src, d)
+        if d == nil {
+            return(nil)
+        }
+    }
+    `MO($t:int)->health -= $d:int;`
+    if `:boolean MO($t:int)->health <= 0` {
+        kill(src, t)
+        return(nil)
+    }
+    if (random() < `:number.integer MO($t:int)->info->painchance`) && !flags(t, `:number.integer MF_SKULLFLY`) {
+        `MO($t:int)->flags |= MF_JUSTHIT;`           ;; fight back!
+        `P_SetMobjState(MO($t:int), MO($t:int)->info->painstate);`
+    }
+    `MO($t:int)->reactiontime = 0;`                  ;; awake now
+
+    ;; a new target (not itself after 1.5, not an arch-vile, and the
+    ;; arch-vile always): a stander wakes
+    val free = `:boolean !MO($t:int)->threshold || MO($t:int)->type == MT_VILE`
+    if free && (src >= 0) && ((src != t) || `:boolean gameversion < exe_doom_1_5`) && `:boolean MO($src:int)->type != MT_VILE` {
+        `MO($t:int)->target = MO($src:int); MO($t:int)->threshold = $BASETHRESHOLD:int;`
+        if `:boolean MO($t:int)->state == &states[MO($t:int)->info->spawnstate] && MO($t:int)->info->seestate != S_NULL` {
+            `P_SetMobjState(MO($t:int), MO($t:int)->info->seestate);`
+        }
+    }
+}
+
+`DM_KILL   = $kill;   a_inc(DM_KILL);`
+`DM_DAMAGE = $damage; a_inc(DM_DAMAGE);`
