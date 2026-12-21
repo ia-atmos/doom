@@ -285,3 +285,22 @@ of instructions.
 (Step 3 of demo1 is after the phases in one task, `c402640`.) What the
 last steps add is code of C that runs for every thing at every tic (the
 motion, the rows) now in Atmos: its calls and its natives.
+
+## The order of the thinkers in Atmos (I4.6)
+
+On 2026-12-21, by `tst/count.sh`, millions of instructions, demo1 with
+no rendering: 19,155 before `75c94da` (`316f791`: the damage, the
+items and the level in Atmos, and compilers `42a6fbc` and `6484b0a`,
+from 18,280 at the end of slice 4), 19,875 after it (+720, 3.8%). The
+walk of `order` in Atmos (`run`, with its natives, outside the emits)
+is 412 M for 1.1 M tics of thinkers: about 375 instructions each,
+where the loop of C took a few.
+
+| Demo | C | Now | Now / C |
+|------|---|-----|---------|
+| demo1, no rendering | 208.0 | 19874.9 | 95.6 |
+| demo2, no rendering | 144.9 | 14545.7 | 100.4 |
+| demo3, no rendering | 105.2 | 9628.8 | 91.5 |
+| demo1, rendering | 5868.6 | 25588.1 | 4.36 |
+| demo2, rendering | 4375.0 | 18819.3 | 4.30 |
+| demo3, rendering | 2539.6 | 12102.5 | 4.77 |
