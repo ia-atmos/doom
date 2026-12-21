@@ -187,38 +187,6 @@ static fi_cast_t FI_ORDER[] = {
     {CC_HERO, MT_PLAYER},
 };
 
-// The sound of a row of the table, when the cast enters it.
-static int fi_cast_sound (int st) {
-    switch (st) {
-        case S_PLAY_ATK1:   return sfx_dshtgn;
-        case S_POSS_ATK2:   return sfx_pistol;
-        case S_SPOS_ATK2:   return sfx_shotgn;
-        case S_VILE_ATK2:   return sfx_vilatk;
-        case S_SKEL_FIST2:  return sfx_skeswg;
-        case S_SKEL_FIST4:  return sfx_skepch;
-        case S_SKEL_MISS2:  return sfx_skeatk;
-        case S_FATT_ATK8:
-        case S_FATT_ATK5:
-        case S_FATT_ATK2:   return sfx_firsht;
-        case S_CPOS_ATK2:
-        case S_CPOS_ATK3:
-        case S_CPOS_ATK4:   return sfx_shotgn;
-        case S_TROO_ATK3:   return sfx_claw;
-        case S_SARG_ATK2:   return sfx_sgtatk;
-        case S_BOSS_ATK2:
-        case S_BOS2_ATK2:
-        case S_HEAD_ATK2:   return sfx_firsht;
-        case S_SKULL_ATK2:  return sfx_sklatk;
-        case S_SPID_ATK2:
-        case S_SPID_ATK3:   return sfx_shotgn;
-        case S_BSPI_ATK2:   return sfx_plasma;
-        case S_CYBER_ATK2:
-        case S_CYBER_ATK4:
-        case S_CYBER_ATK6:  return sfx_rlaunc;
-        case S_PAIN_ATK3:   return sfx_sklatk;
-        default:            return 0;
-    }
-}
 
 // Draws the sprite of a row of the table, in the middle of the screen.
 static void fi_cast_sprite (int st) {
@@ -348,6 +316,39 @@ func tics_of (st) {
     (tb.ROWS@st).tics
 }
 
+;; The sound of a row of the cast, when it enters it (0: none).
+val CAST_SOUNDS = [
+    @(tb.at(:play.atk.1)) = `:number.integer sfx_dshtgn`,
+    @(tb.at(:poss.atk.2)) = `:number.integer sfx_pistol`,
+    @(tb.at(:spos.atk.2)) = `:number.integer sfx_shotgn`,
+    @(tb.at(:vile.atk.2)) = `:number.integer sfx_vilatk`,
+    @(tb.at(:skel.fist.2)) = `:number.integer sfx_skeswg`,
+    @(tb.at(:skel.fist.4)) = `:number.integer sfx_skepch`,
+    @(tb.at(:skel.miss.2)) = `:number.integer sfx_skeatk`,
+    @(tb.at(:fatt.atk.8)) = `:number.integer sfx_firsht`,
+    @(tb.at(:fatt.atk.5)) = `:number.integer sfx_firsht`,
+    @(tb.at(:fatt.atk.2)) = `:number.integer sfx_firsht`,
+    @(tb.at(:cpos.atk.2)) = `:number.integer sfx_shotgn`,
+    @(tb.at(:cpos.atk.3)) = `:number.integer sfx_shotgn`,
+    @(tb.at(:cpos.atk.4)) = `:number.integer sfx_shotgn`,
+    @(tb.at(:troo.atk.3)) = `:number.integer sfx_claw`,
+    @(tb.at(:sarg.atk.2)) = `:number.integer sfx_sgtatk`,
+    @(tb.at(:boss.atk.2)) = `:number.integer sfx_firsht`,
+    @(tb.at(:bos2.atk.2)) = `:number.integer sfx_firsht`,
+    @(tb.at(:head.atk.2)) = `:number.integer sfx_firsht`,
+    @(tb.at(:skull.atk.2)) = `:number.integer sfx_sklatk`,
+    @(tb.at(:spid.atk.2)) = `:number.integer sfx_shotgn`,
+    @(tb.at(:spid.atk.3)) = `:number.integer sfx_shotgn`,
+    @(tb.at(:bspi.atk.2)) = `:number.integer sfx_plasma`,
+    @(tb.at(:cyber.atk.2)) = `:number.integer sfx_rlaunc`,
+    @(tb.at(:cyber.atk.4)) = `:number.integer sfx_rlaunc`,
+    @(tb.at(:cyber.atk.6)) = `:number.integer sfx_rlaunc`,
+    @(tb.at(:pain.atk.3)) = `:number.integer sfx_sklatk`,
+]
+func cast_sound (st) {
+    CAST_SOUNDS@st || 0
+}
+
 func fi_cast_see (num) {
     cast_kind(num).rows.see
 }
@@ -419,7 +420,7 @@ task FI_Cast () {
                 } else {
                     set st = (tb.ROWS@st).next
                     set frames += 1
-                    val snd = `:number fi_cast_sound(a_dbl($st))`
+                    val snd = cast_sound(st)
                     if snd != 0 {
                         fi_sound(snd)
                     }

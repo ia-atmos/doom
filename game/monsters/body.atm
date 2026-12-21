@@ -219,7 +219,7 @@ task Life (s, k, at) {
             }
         }
         ::gibs::
-        await Rows(s, [first=`:number.integer S_GIBS`, acts=[false]], false)
+        await Rows(s, [first=tb.at(:gibs.1), acts=[false]], false)
     }
     ::raise::
     await Rows(s, k.raise, false)
@@ -240,7 +240,7 @@ func path_of (k, st) {
         has(k.xdeath)  => [::dead::, [[::rot::, [[::death::, [::xdying::]]]]]]
         has(k.death)   => [::dead::, [[::rot::, [[::death::, [::dying::]]]]]]
         has(k.raise)   => ::raise::
-        st == `:number.integer S_GIBS` => [::dead::, [::gibs::]]
+        st == tb.at(:gibs.1) => [::dead::, [::gibs::]]
         else => {
             `I_Error("monster: a row of no phase of its kind: %d", $st:int);`
             nil

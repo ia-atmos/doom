@@ -99,6 +99,12 @@ val ONCEILINGZ = `:number.integer ONCEILINGZ`
 
 func random () { `:number.integer P_Random()` }
 
+;; The thing `s` goes to the row of the tag `t`.
+func to_row (s, t) {
+    val st = tb.at(t)
+    `P_SetMobjState(MO($s:int), $st:int);`
+}
+
 ;; If the kind `k` has the flag `f`.
 func has (k, f) {
     bit.and(k.flags, f) != 0
@@ -257,7 +263,7 @@ func spawn_puff (x, y, z) {
     `MO($s:int)->momz = FRACUNIT;`
     shorter(s)
     if `:boolean attackrange == MELEERANGE` {
-        `P_SetMobjState(MO($s:int), S_PUFF3);`
+        to_row(s, :puff.3)
     }
 }
 
@@ -268,8 +274,8 @@ func spawn_blood (x, y, z, damage) {
     `MO($s:int)->momz = FRACUNIT*2;`
     shorter(s)
     ifs {
-        (damage <= 12) && (damage >= 9) => { `P_SetMobjState(MO($s:int), S_BLOOD2);` }
-        damage < 9 => { `P_SetMobjState(MO($s:int), S_BLOOD3);` }
+        (damage <= 12) && (damage >= 9) => { to_row(s, :blood.2) }
+        damage < 9 => { to_row(s, :blood.3) }
         else => {}
     }
 }

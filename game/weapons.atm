@@ -238,6 +238,12 @@ func action (st) {
     }
 }
 
+;; The thing of the player `p` goes to the row of the tag `t`.
+func to_row (p, t) {
+    val st = tb.at(t)
+    `P_SetMobjState(MO($p:int), $st:int);`
+}
+
 ;; The row of the sprite `k` of `p`, and if the player of `p` shows its
 ;; attack (its two rows).
 func row_of (p, k) {
@@ -319,7 +325,7 @@ func fire (p) {
     if !check_ammo(p) {
         return(nil)
     }
-    `P_SetMobjState(MO($p:int), S_PLAY_ATK1);`
+    to_row(p, :play.atk.1)
     set_psprite(p, PS_WEAPON, `:number.integer WI($p:int).atkstate`)
     `P_NoiseAlert(MO($p:int), MO($p:int));`
 }
@@ -364,7 +370,7 @@ set ACTIONS = [
     ;; A_WeaponReady
     @(`:number.integer WA_READY`) = \(p, k) {
         if attacking(p) {
-            `P_SetMobjState(MO($p:int), S_PLAY);`
+            to_row(p, :play.1)
         }
         if `:boolean PL($p:int)->readyweapon == wp_chainsaw` && (row_of(p, `:number.integer $k:int`) == tb.at(:saw.ready.1)) {
             `S_StartSound(MO($p:int), sfx_sawidl);`
@@ -424,7 +430,7 @@ set ACTIONS = [
     },
     ;; A_GunFlash
     @(`:number.integer WA_FLASH`) = \(p, k) {
-        `P_SetMobjState(MO($p:int), S_PLAY_ATK2);`
+        to_row(p, :play.atk.2)
         flash(p, `:number.integer WI($p:int).flashstate`)
     },
     ;; A_Punch
@@ -471,7 +477,7 @@ set ACTIONS = [
     ;; A_FirePistol
     @(`:number.integer WA_PISTOL`) = \(p, k) {
         `S_StartSound(MO($p:int), sfx_pistol);`
-        `P_SetMobjState(MO($p:int), S_PLAY_ATK2);`
+        to_row(p, :play.atk.2)
         ammo_less(p, 1)
         flash(p, `:number.integer WI($p:int).flashstate`)
         bullet_slope(p)
@@ -480,7 +486,7 @@ set ACTIONS = [
     ;; A_FireShotgun: seven shots, none accurate
     @(`:number.integer WA_SHOTGUN`) = \(p, k) {
         `S_StartSound(MO($p:int), sfx_shotgn);`
-        `P_SetMobjState(MO($p:int), S_PLAY_ATK2);`
+        to_row(p, :play.atk.2)
         ammo_less(p, 1)
         flash(p, `:number.integer WI($p:int).flashstate`)
         bullet_slope(p)
@@ -491,7 +497,7 @@ set ACTIONS = [
     ;; A_FireShotgun2: twenty shots, spread up and down too
     @(`:number.integer WA_SHOTGUN2`) = \(p, k) {
         `S_StartSound(MO($p:int), sfx_dshtgn);`
-        `P_SetMobjState(MO($p:int), S_PLAY_ATK2);`
+        to_row(p, :play.atk.2)
         ammo_less(p, 2)
         flash(p, `:number.integer WI($p:int).flashstate`)
         bullet_slope(p)
@@ -508,7 +514,7 @@ set ACTIONS = [
         if `:boolean !PL($p:int)->ammo[WI($p:int).ammo]` {
             return(nil)
         }
-        `P_SetMobjState(MO($p:int), S_PLAY_ATK2);`
+        to_row(p, :play.atk.2)
         ammo_less(p, 1)
         flash(p, `:number.integer WI($p:int).flashstate` + (row_of(p, k) - tb.at(:chain.atk.1)))
         bullet_slope(p)
@@ -593,19 +599,19 @@ val A = [
 
 task Fist (p, at) {
     goto at
-    show(p, `:number.integer S_PUNCH1`) ; noise(p)
+    show(p, tb.at(:punch.atk.1)) ; noise(p)
     ::a::
     await Wait(p)
-    show(p, `:number.integer S_PUNCH2`) ; act(p, A.punch)
+    show(p, tb.at(:punch.atk.2)) ; act(p, A.punch)
     ::b::
     await Wait(p)
-    show(p, `:number.integer S_PUNCH3`)
+    show(p, tb.at(:punch.atk.3))
     ::c::
     await Wait(p)
-    show(p, `:number.integer S_PUNCH4`)
+    show(p, tb.at(:punch.atk.4))
     ::d::
     await Wait(p)
-    show(p, `:number.integer S_PUNCH5`)
+    show(p, tb.at(:punch.atk.5))
     do { val r = refire(p) ; if r { return(r) } }
     ::e::
     await Wait(p)
@@ -614,16 +620,16 @@ task Fist (p, at) {
 
 task Pistol (p, at) {
     goto at
-    show(p, `:number.integer S_PISTOL1`) ; noise(p)
+    show(p, tb.at(:pistol.atk.1)) ; noise(p)
     ::a::
     await Wait(p)
-    show(p, `:number.integer S_PISTOL2`) ; act(p, A.pistol)
+    show(p, tb.at(:pistol.atk.2)) ; act(p, A.pistol)
     ::b::
     await Wait(p)
-    show(p, `:number.integer S_PISTOL3`)
+    show(p, tb.at(:pistol.atk.3))
     ::c::
     await Wait(p)
-    show(p, `:number.integer S_PISTOL4`)
+    show(p, tb.at(:pistol.atk.4))
     do { val r = refire(p) ; if r { return(r) } }
     ::d::
     await Wait(p)
@@ -632,31 +638,31 @@ task Pistol (p, at) {
 
 task Shotgun (p, at) {
     goto at
-    show(p, `:number.integer S_SGUN1`) ; noise(p)
+    show(p, tb.at(:sgun.atk.1)) ; noise(p)
     ::a::
     await Wait(p)
-    show(p, `:number.integer S_SGUN2`) ; act(p, A.shotgun)
+    show(p, tb.at(:sgun.atk.2)) ; act(p, A.shotgun)
     ::b::
     await Wait(p)
-    show(p, `:number.integer S_SGUN3`)
+    show(p, tb.at(:sgun.atk.3))
     ::c::
     await Wait(p)
-    show(p, `:number.integer S_SGUN4`)
+    show(p, tb.at(:sgun.atk.4))
     ::d::
     await Wait(p)
-    show(p, `:number.integer S_SGUN5`)
+    show(p, tb.at(:sgun.atk.5))
     ::e::
     await Wait(p)
-    show(p, `:number.integer S_SGUN6`)
+    show(p, tb.at(:sgun.atk.6))
     ::f::
     await Wait(p)
-    show(p, `:number.integer S_SGUN7`)
+    show(p, tb.at(:sgun.atk.7))
     ::g::
     await Wait(p)
-    show(p, `:number.integer S_SGUN8`)
+    show(p, tb.at(:sgun.atk.8))
     ::h::
     await Wait(p)
-    show(p, `:number.integer S_SGUN9`)
+    show(p, tb.at(:sgun.atk.9))
     do { val r = refire(p) ; if r { return(r) } }
     ::i::
     await Wait(p)
@@ -665,38 +671,38 @@ task Shotgun (p, at) {
 
 task SuperShotgun (p, at) {
     goto at
-    show(p, `:number.integer S_DSGUN1`) ; noise(p)
+    show(p, tb.at(:dsgun.atk.1)) ; noise(p)
     ::a::
     await Wait(p)
-    show(p, `:number.integer S_DSGUN2`) ; act(p, A.shotgun2)
+    show(p, tb.at(:dsgun.atk.2)) ; act(p, A.shotgun2)
     ::b::
     await Wait(p)
-    show(p, `:number.integer S_DSGUN3`)
+    show(p, tb.at(:dsgun.atk.3))
     ::c::
     await Wait(p)
-    show(p, `:number.integer S_DSGUN4`)
+    show(p, tb.at(:dsgun.atk.4))
     if !has_ammo(p) {                               ;; A_CheckReload
         return(:drop)
     }
     ::d::
     await Wait(p)
-    show(p, `:number.integer S_DSGUN5`) ; `S_StartSound(MO($p:int), sfx_dbopn);`
+    show(p, tb.at(:dsgun.atk.5)) ; `S_StartSound(MO($p:int), sfx_dbopn);`
     ::e::
     await Wait(p)
-    show(p, `:number.integer S_DSGUN6`)
+    show(p, tb.at(:dsgun.atk.6))
     ::f::
     await Wait(p)
-    show(p, `:number.integer S_DSGUN7`) ; `S_StartSound(MO($p:int), sfx_dbload);`
+    show(p, tb.at(:dsgun.atk.7)) ; `S_StartSound(MO($p:int), sfx_dbload);`
     ::g::
     await Wait(p)
-    show(p, `:number.integer S_DSGUN8`)
+    show(p, tb.at(:dsgun.atk.8))
     ::h::
     await Wait(p)
-    show(p, `:number.integer S_DSGUN9`) ; `S_StartSound(MO($p:int), sfx_dbcls);`
+    show(p, tb.at(:dsgun.atk.9)) ; `S_StartSound(MO($p:int), sfx_dbcls);`
     do { val r = refire(p) ; if r { return(r) } }   ;; A_CloseShotgun2
     ::i::
     await Wait(p)
-    show(p, `:number.integer S_DSGUN10`)
+    show(p, tb.at(:dsgun.atk.10))
     do { val r = refire(p) ; if r { return(r) } }
     ::j::
     await Wait(p)
@@ -705,13 +711,13 @@ task SuperShotgun (p, at) {
 
 task Chaingun (p, at) {
     goto at
-    show(p, `:number.integer S_CHAIN1`) ; act(p, A.cgun) ; noise(p)
+    show(p, tb.at(:chain.atk.1)) ; act(p, A.cgun) ; noise(p)
     ::a::
     await Wait(p)
-    show(p, `:number.integer S_CHAIN2`) ; act(p, A.cgun)
+    show(p, tb.at(:chain.atk.2)) ; act(p, A.cgun)
     ::b::
     await Wait(p)
-    show(p, `:number.integer S_CHAIN3`)
+    show(p, tb.at(:chain.atk.3))
     do { val r = refire(p) ; if r { return(r) } }
     ::c::
     await Wait(p)
@@ -720,13 +726,13 @@ task Chaingun (p, at) {
 
 task Missile (p, at) {
     goto at
-    show(p, `:number.integer S_MISSILE1`) ; act(p, A.flash) ; noise(p)
+    show(p, tb.at(:missile.atk.1)) ; act(p, A.flash) ; noise(p)
     ::a::
     await Wait(p)
-    show(p, `:number.integer S_MISSILE2`) ; act(p, A.missile)
+    show(p, tb.at(:missile.atk.2)) ; act(p, A.missile)
     ::b::
     await Wait(p)
-    show(p, `:number.integer S_MISSILE3`)
+    show(p, tb.at(:missile.atk.3))
     do { val r = refire(p) ; if r { return(r) } }
     ::c::
     await Wait(p)
@@ -735,10 +741,10 @@ task Missile (p, at) {
 
 task Plasma (p, at) {
     goto at
-    show(p, `:number.integer S_PLASMA1`) ; act(p, A.plasma) ; noise(p)
+    show(p, tb.at(:plasma.atk.1)) ; act(p, A.plasma) ; noise(p)
     ::a::
     await Wait(p)
-    show(p, `:number.integer S_PLASMA2`)
+    show(p, tb.at(:plasma.atk.2))
     do { val r = refire(p) ; if r { return(r) } }
     ::b::
     await Wait(p)
@@ -747,16 +753,16 @@ task Plasma (p, at) {
 
 task BFG (p, at) {
     goto at
-    show(p, `:number.integer S_BFG1`) ; act(p, A.bfgsound) ; noise(p)
+    show(p, tb.at(:bfg.atk.1)) ; act(p, A.bfgsound) ; noise(p)
     ::a::
     await Wait(p)
-    show(p, `:number.integer S_BFG2`) ; act(p, A.flash)
+    show(p, tb.at(:bfg.atk.2)) ; act(p, A.flash)
     ::b::
     await Wait(p)
-    show(p, `:number.integer S_BFG3`) ; act(p, A.bfg)
+    show(p, tb.at(:bfg.atk.3)) ; act(p, A.bfg)
     ::c::
     await Wait(p)
-    show(p, `:number.integer S_BFG4`)
+    show(p, tb.at(:bfg.atk.4))
     do { val r = refire(p) ; if r { return(r) } }
     ::d::
     await Wait(p)
@@ -765,13 +771,13 @@ task BFG (p, at) {
 
 task Saw (p, at) {
     goto at
-    show(p, `:number.integer S_SAW1`) ; act(p, A.saw) ; noise(p)
+    show(p, tb.at(:saw.atk.1)) ; act(p, A.saw) ; noise(p)
     ::a::
     await Wait(p)
-    show(p, `:number.integer S_SAW2`) ; act(p, A.saw)
+    show(p, tb.at(:saw.atk.2)) ; act(p, A.saw)
     ::b::
     await Wait(p)
-    show(p, `:number.integer S_SAW3`)
+    show(p, tb.at(:saw.atk.3))
     do { val r = refire(p) ; if r { return(r) } }
     ::c::
     await Wait(p)
@@ -782,30 +788,30 @@ task Saw (p, at) {
 ;; rows, where a save finds the task.
 val ATTACKS = [Fist, Pistol, Shotgun, Chaingun, Missile, Plasma, BFG, Saw, SuperShotgun]
 val ROWS = [
-    @(`:number.integer S_PUNCH1`) = ::a::, @(`:number.integer S_PUNCH2`) = ::b::, @(`:number.integer S_PUNCH3`) = ::c::,
-    @(`:number.integer S_PUNCH4`) = ::d::, @(`:number.integer S_PUNCH5`) = ::e::,
-    @(`:number.integer S_PISTOL1`) = ::a::, @(`:number.integer S_PISTOL2`) = ::b::,
-    @(`:number.integer S_PISTOL3`) = ::c::, @(`:number.integer S_PISTOL4`) = ::d::,
-    @(`:number.integer S_SGUN1`) = ::a::, @(`:number.integer S_SGUN2`) = ::b::, @(`:number.integer S_SGUN3`) = ::c::,
-    @(`:number.integer S_SGUN4`) = ::d::, @(`:number.integer S_SGUN5`) = ::e::, @(`:number.integer S_SGUN6`) = ::f::,
-    @(`:number.integer S_SGUN7`) = ::g::, @(`:number.integer S_SGUN8`) = ::h::, @(`:number.integer S_SGUN9`) = ::i::,
-    @(`:number.integer S_DSGUN1`) = ::a::, @(`:number.integer S_DSGUN2`) = ::b::, @(`:number.integer S_DSGUN3`) = ::c::,
-    @(`:number.integer S_DSGUN4`) = ::d::, @(`:number.integer S_DSGUN5`) = ::e::, @(`:number.integer S_DSGUN6`) = ::f::,
-    @(`:number.integer S_DSGUN7`) = ::g::, @(`:number.integer S_DSGUN8`) = ::h::, @(`:number.integer S_DSGUN9`) = ::i::,
-    @(`:number.integer S_DSGUN10`) = ::j::,
-    @(`:number.integer S_CHAIN1`) = ::a::, @(`:number.integer S_CHAIN2`) = ::b::, @(`:number.integer S_CHAIN3`) = ::c::,
-    @(`:number.integer S_MISSILE1`) = ::a::, @(`:number.integer S_MISSILE2`) = ::b::, @(`:number.integer S_MISSILE3`) = ::c::,
-    @(`:number.integer S_PLASMA1`) = ::a::, @(`:number.integer S_PLASMA2`) = ::b::,
-    @(`:number.integer S_BFG1`) = ::a::, @(`:number.integer S_BFG2`) = ::b::, @(`:number.integer S_BFG3`) = ::c::,
-    @(`:number.integer S_BFG4`) = ::d::,
-    @(`:number.integer S_SAW1`) = ::a::, @(`:number.integer S_SAW2`) = ::b::, @(`:number.integer S_SAW3`) = ::c::,
+    @(tb.at(:punch.atk.1)) = ::a::, @(tb.at(:punch.atk.2)) = ::b::, @(tb.at(:punch.atk.3)) = ::c::,
+    @(tb.at(:punch.atk.4)) = ::d::, @(tb.at(:punch.atk.5)) = ::e::,
+    @(tb.at(:pistol.atk.1)) = ::a::, @(tb.at(:pistol.atk.2)) = ::b::,
+    @(tb.at(:pistol.atk.3)) = ::c::, @(tb.at(:pistol.atk.4)) = ::d::,
+    @(tb.at(:sgun.atk.1)) = ::a::, @(tb.at(:sgun.atk.2)) = ::b::, @(tb.at(:sgun.atk.3)) = ::c::,
+    @(tb.at(:sgun.atk.4)) = ::d::, @(tb.at(:sgun.atk.5)) = ::e::, @(tb.at(:sgun.atk.6)) = ::f::,
+    @(tb.at(:sgun.atk.7)) = ::g::, @(tb.at(:sgun.atk.8)) = ::h::, @(tb.at(:sgun.atk.9)) = ::i::,
+    @(tb.at(:dsgun.atk.1)) = ::a::, @(tb.at(:dsgun.atk.2)) = ::b::, @(tb.at(:dsgun.atk.3)) = ::c::,
+    @(tb.at(:dsgun.atk.4)) = ::d::, @(tb.at(:dsgun.atk.5)) = ::e::, @(tb.at(:dsgun.atk.6)) = ::f::,
+    @(tb.at(:dsgun.atk.7)) = ::g::, @(tb.at(:dsgun.atk.8)) = ::h::, @(tb.at(:dsgun.atk.9)) = ::i::,
+    @(tb.at(:dsgun.atk.10)) = ::j::,
+    @(tb.at(:chain.atk.1)) = ::a::, @(tb.at(:chain.atk.2)) = ::b::, @(tb.at(:chain.atk.3)) = ::c::,
+    @(tb.at(:missile.atk.1)) = ::a::, @(tb.at(:missile.atk.2)) = ::b::, @(tb.at(:missile.atk.3)) = ::c::,
+    @(tb.at(:plasma.atk.1)) = ::a::, @(tb.at(:plasma.atk.2)) = ::b::,
+    @(tb.at(:bfg.atk.1)) = ::a::, @(tb.at(:bfg.atk.2)) = ::b::, @(tb.at(:bfg.atk.3)) = ::c::,
+    @(tb.at(:bfg.atk.4)) = ::d::,
+    @(tb.at(:saw.atk.1)) = ::a::, @(tb.at(:saw.atk.2)) = ::b::, @(tb.at(:saw.atk.3)) = ::c::,
 ]
 
 ;; A_WeaponReady, at each row of the ready weapon: :drop (another weapon
 ;; is pending, or the player is dead), :fire, or nil (it bobs).
 func ready (p) {
     if attacking(p) {
-        `P_SetMobjState(MO($p:int), S_PLAY);`
+        to_row(p, :play.1)
     }
     if `:boolean PL($p:int)->readyweapon == wp_chainsaw` && (row_of(p, `:number.integer ps_weapon`) == tb.at(:saw.ready.1)) {
         `S_StartSound(MO($p:int), sfx_sawidl);`
@@ -868,7 +874,7 @@ task Body (p, at, aat, row) {
     if !has_ammo(p) {
         goto ::drop::
     }
-    `P_SetMobjState(MO($p:int), S_PLAY_ATK1);`
+    to_row(p, :play.atk.1)
     ::attack::
     do {
         val w = `:number.integer PL($p:int)->readyweapon`

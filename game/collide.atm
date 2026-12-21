@@ -847,7 +847,8 @@ func change_thing (t) {
     ifs {
         height_clip(t) => {}
         `:boolean MO($t:int)->health <= 0` => {
-            `P_SetMobjState(MO($t:int), S_GIBS);`
+            val gibs = tb.at(:gibs.1)
+            `P_SetMobjState(MO($t:int), $gibs:int);`
             `if (gameversion > exe_doom_1_2) MO($t:int)->flags &= ~MF_SOLID;`
             `MO($t:int)->height = 0; MO($t:int)->radius = 0;`
         }

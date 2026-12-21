@@ -10,6 +10,7 @@
 import "../thinkers.atm"
 val ai = import "ai.atm"
 val at = import "attacks.atm"
+val tb = import "../table.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -40,58 +41,58 @@ func boss_death (s) { `A_BossDeath(MO($s:int));` }
 ;; THE ZOMBIEMAN: it stands and looks, chases (8 rows), aims and fires
 ;; its pistol, feels pain, dies (or in pieces), is raised.
 val ZOMBIEMAN = [
-    stand   = [first=`:number.integer S_POSS_STND`, acts=[look, look]],
-    chase   = [first=`:number.integer S_POSS_RUN1`, acts=times(chase, 8)],
-    missile = [first=`:number.integer S_POSS_ATK1`, acts=[face, at.pos_attack, no]],
-    pain    = [first=`:number.integer S_POSS_PAIN`, acts=[no, pain]],
-    death   = [first=`:number.integer S_POSS_DIE1`, acts=[no, scream, fall, no, no]],
-    xdeath  = [first=`:number.integer S_POSS_XDIE1`, acts=[no, xscr, fall, no, no, no, no, no, no]],
-    raise   = [first=`:number.integer S_POSS_RAISE1`, acts=times(no, 4)],
+    stand   = [first=tb.at(:poss.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:poss.run.1), acts=times(chase, 8)],
+    missile = [first=tb.at(:poss.atk.1), acts=[face, at.pos_attack, no]],
+    pain    = [first=tb.at(:poss.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:poss.die.1), acts=[no, scream, fall, no, no]],
+    xdeath  = [first=tb.at(:poss.xdie.1), acts=[no, xscr, fall, no, no, no, no, no, no]],
+    raise   = [first=tb.at(:poss.raise.1), acts=times(no, 4)],
 ]
 
 ;; THE SHOTGUN GUY: the zombieman's, faster, with a shotgun.
 val SHOTGUY = [
-    stand   = [first=`:number.integer S_SPOS_STND`, acts=[look, look]],
-    chase   = [first=`:number.integer S_SPOS_RUN1`, acts=times(chase, 8)],
-    missile = [first=`:number.integer S_SPOS_ATK1`, acts=[face, at.spos_attack, no]],
-    pain    = [first=`:number.integer S_SPOS_PAIN`, acts=[no, pain]],
-    death   = [first=`:number.integer S_SPOS_DIE1`, acts=[no, scream, fall, no, no]],
-    xdeath  = [first=`:number.integer S_SPOS_XDIE1`, acts=[no, xscr, fall, no, no, no, no, no, no]],
-    raise   = [first=`:number.integer S_SPOS_RAISE1`, acts=times(no, 5)],
+    stand   = [first=tb.at(:spos.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:spos.run.1), acts=times(chase, 8)],
+    missile = [first=tb.at(:spos.atk.1), acts=[face, at.spos_attack, no]],
+    pain    = [first=tb.at(:spos.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:spos.die.1), acts=[no, scream, fall, no, no]],
+    xdeath  = [first=tb.at(:spos.xdie.1), acts=[no, xscr, fall, no, no, no, no, no, no]],
+    raise   = [first=tb.at(:spos.raise.1), acts=times(no, 5)],
 ]
 
 ;; THE IMP: it claws in reach, else throws a fireball.
 val IMP = [
-    stand   = [first=`:number.integer S_TROO_STND`, acts=[look, look]],
-    chase   = [first=`:number.integer S_TROO_RUN1`, acts=times(chase, 8)],
-    missile = [first=`:number.integer S_TROO_ATK1`, acts=[face, face, at.troop_attack]],
-    melee   = [first=`:number.integer S_TROO_ATK1`, acts=[face, face, at.troop_attack]],
-    pain    = [first=`:number.integer S_TROO_PAIN`, acts=[no, pain]],
-    death   = [first=`:number.integer S_TROO_DIE1`, acts=[no, scream, no, fall, no]],
-    xdeath  = [first=`:number.integer S_TROO_XDIE1`, acts=[no, xscr, no, fall, no, no, no, no]],
-    raise   = [first=`:number.integer S_TROO_RAISE1`, acts=times(no, 5)],
+    stand   = [first=tb.at(:troo.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:troo.run.1), acts=times(chase, 8)],
+    missile = [first=tb.at(:troo.atk.1), acts=[face, face, at.troop_attack]],
+    melee   = [first=tb.at(:troo.atk.1), acts=[face, face, at.troop_attack]],
+    pain    = [first=tb.at(:troo.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:troo.die.1), acts=[no, scream, no, fall, no]],
+    xdeath  = [first=tb.at(:troo.xdie.1), acts=[no, xscr, no, fall, no, no, no, no]],
+    raise   = [first=tb.at(:troo.raise.1), acts=times(no, 5)],
 ]
 
 ;; THE DEMON (and the spectre, its rows in shadow): it bites.
 val DEMON = [
-    stand   = [first=`:number.integer S_SARG_STND`, acts=[look, look]],
-    chase   = [first=`:number.integer S_SARG_RUN1`, acts=times(chase, 8)],
-    melee   = [first=`:number.integer S_SARG_ATK1`, acts=[face, face, at.sarg_attack]],
-    pain    = [first=`:number.integer S_SARG_PAIN`, acts=[no, pain]],
-    death   = [first=`:number.integer S_SARG_DIE1`, acts=[no, scream, no, fall, no, no]],
-    raise   = [first=`:number.integer S_SARG_RAISE1`, acts=times(no, 6)],
+    stand   = [first=tb.at(:sarg.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:sarg.run.1), acts=times(chase, 8)],
+    melee   = [first=tb.at(:sarg.atk.1), acts=[face, face, at.sarg_attack]],
+    pain    = [first=tb.at(:sarg.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:sarg.die.1), acts=[no, scream, no, fall, no, no]],
+    raise   = [first=tb.at(:sarg.raise.1), acts=times(no, 6)],
 ]
 
 ;; THE BARON OF HELL: it claws in reach, else throws a ball; its death
 ;; may end the level (A_BossDeath).
 val BARON = [
-    stand   = [first=`:number.integer S_BOSS_STND`, acts=[look, look]],
-    chase   = [first=`:number.integer S_BOSS_RUN1`, acts=times(chase, 8)],
-    missile = [first=`:number.integer S_BOSS_ATK1`, acts=[face, face, at.bruis_attack]],
-    melee   = [first=`:number.integer S_BOSS_ATK1`, acts=[face, face, at.bruis_attack]],
-    pain    = [first=`:number.integer S_BOSS_PAIN`, acts=[no, pain]],
-    death   = [first=`:number.integer S_BOSS_DIE1`, acts=[no, scream, no, fall, no, no, boss_death]],
-    raise   = [first=`:number.integer S_BOSS_RAISE1`, acts=times(no, 7)],
+    stand   = [first=tb.at(:boss.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:boss.run.1), acts=times(chase, 8)],
+    missile = [first=tb.at(:boss.atk.1), acts=[face, face, at.bruis_attack]],
+    melee   = [first=tb.at(:boss.atk.1), acts=[face, face, at.bruis_attack]],
+    pain    = [first=tb.at(:boss.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:boss.die.1), acts=[no, scream, no, fall, no, no, boss_death]],
+    raise   = [first=tb.at(:boss.raise.1), acts=times(no, 7)],
 ]
 
 ;; The kind of the thing `s`, or nil (the table plays it).
