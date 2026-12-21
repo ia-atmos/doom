@@ -462,7 +462,7 @@ static unsigned int TST_SumSim (void)
         return tst_sum;
     }
 
-    for (th = thinkercap.next; th != &thinkercap; th = th->next)
+    for (th = P_FirstThinker(); th != NULL; th = P_NextThinker(th))
     {
         if (th->function.acp1 == (actionf_p1) P_MobjThinker
          || (Z_Thinker != NULL && th->function.acp1 == (actionf_p1) Z_Thinker))

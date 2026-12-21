@@ -1,10 +1,12 @@
-;; THE THINKERS OF C AND THE TASKS
+;; THE THINKERS AND THE TASKS
 ;;
-;; While the rewrite of the logic is under way, a thing in Atmos keeps a
-;; thinker in the list of C (p_tick.c), so that its tic comes at its
-;; place among the thinkers still in C: the order of the original, and so
-;; of P_Random. The function of that thinker is a stub, which emits the
-;; tic to the task of the thing (`:tic`, to that task only).
+;; The order of the thinkers is the program's (`order`, at the end): the
+;; things, the specials, in the order they came, as the list of C was,
+;; and so the order of P_Random. At each tic (P_Ticker), each thinker
+;; gets its tic, a directed emit to its task (`:tic`, to it only); a
+;; thinker with no task (a floor that C made, the things of the variant)
+;; runs its function of C, which is also the kind of a thinker for C
+;; (P_MobjThinker, T_MoveFloor, ...).
 ;;
 ;; The tasks of the thinkers (C side, below):
 ;;
@@ -26,11 +28,11 @@
 ;;
 ;; The events to the program:
 ;;
-;;      :thinkers.reset     the list of C is emptied (a level starts, or a
+;;      :thinkers.reset     the thinkers are emptied (a level starts, or a
 ;;                          game is loaded): every thing in Atmos ends
 ;;
-;; p_tick.c leaves the build of the program, and is included below,
-;; unedited, with P_InitThinkers renamed.
+;; p_tick.c leaves the build of the program, and is included below, its
+;; functions renamed: only `leveltime` and `thinkercap` (unused) stay.
 
 ```:prelude.h
 #include <stdarg.h>
@@ -61,10 +63,18 @@ void  doom_evt_int (AVal evt, const char* key, long v);
 #define P_InitThinkers    P_InitThinkers_C
 #define P_AddThinker      P_AddThinker_C
 #define P_RemoveThinker   P_RemoveThinker_C
+#define P_RunThinkers     P_RunThinkers_C
+#define P_Ticker          P_Ticker_C
+#define P_FirstThinker    P_FirstThinker_C
+#define P_NextThinker     P_NextThinker_C
 #include "p_tick.c"
 #undef P_InitThinkers
 #undef P_AddThinker
 #undef P_RemoveThinker
+#undef P_RunThinkers
+#undef P_Ticker
+#undef P_FirstThinker
+#undef P_NextThinker
 
 // The things (things.atm): a thinker of a thing that is added or
 // removed gets or loses its task.
@@ -75,12 +85,13 @@ void P_MobjThinker (mobj_t* mo);
 void P_MobjThinker_C (mobj_t* mo) __attribute__((weak));
 void thing_new (void* th);
 void thing_end (void* th);
+static void th_order_add (thinker_t* th);
 
 void P_AddThinker (thinker_t* th) {
     if (P_MobjThinker_C != NULL && th->function.acp1 == (actionf_p1) P_MobjThinker_C) {
         th->function.acp1 = (actionf_p1) P_MobjThinker;
     }
-    P_AddThinker_C(th);
+    th_order_add(th);
     if (th->function.acp1 == (actionf_p1) P_MobjThinker) thing_new(th);
 }
 
@@ -303,9 +314,86 @@ int doom_call_to (AVal to, AVal evt) {
     return doom_ret;
 }
 
-// The list of C is emptied: the slots go, and every thing in Atmos ends.
+// THE ORDER of the thinkers is the program's (`order`, below): a vector
+// of their pointers, which C reaches by these.
+static AVal TH_TICK = A_NIL_INIT, TH_ADD = A_NIL_INIT, TH_AT = A_NIL_INIT, TH_RUN = A_NIL_INIT, TH_RESET = A_NIL_INIT;
+
+static void th_order_add (thinker_t* th) {
+    doom_start();
+    int base = a_top;
+    a_push(a_ptr(th));
+    AStatus st = a_call(TH_ADD, base);
+    if (st != A_OK) {
+        if (st == A_ERROR) a_error_dump();
+        I_Error("th_order_add: the call to the program failed (%d)", st);
+    }
+    a_settop(base);
+}
+
+// The thinker at `i` in the order, or NULL past the end.
+static thinker_t* th_at (int i) {
+    int base = a_top;
+    a_push(a_int(i));
+    AStatus st = a_call(TH_AT, base);
+    if (st != A_OK) {
+        if (st == A_ERROR) a_error_dump();
+        I_Error("th_at: the call to the program failed (%d)", st);
+    }
+    AVal r = a_stk[base];
+    thinker_t* th = (r.type == A_NATIVE_POINTER) ? A_PTR_OF(r) : NULL;
+    a_settop(base);
+    return th;
+}
+
+// The walks of C (teleports, precache, saves, Doom 2): the place of the
+// last thinker given, so that the next one is at hand.
+static int TH_CUR = 0;
+
+thinker_t* P_FirstThinker (void) {
+    TH_CUR = 0;
+    return th_at(0);
+}
+
+thinker_t* P_NextThinker (thinker_t* th) {
+    if (th_at(TH_CUR) != th) {      // another walk came between
+        TH_CUR = 0;
+        for (thinker_t* t = th_at(0); t != th; t = th_at(++TH_CUR)) {
+            if (t == NULL) return NULL;
+        }
+    }
+    return th_at(++TH_CUR);
+}
+
+// A thinker removed (P_RemoveThinker), which its pass frees.
+static int th_removed (thinker_t* th) {
+    return th->function.acv == (actionf_v) (-1);
+}
+
+// The tic of a thinker: to its task; a thinker with no task (a floor
+// that C made, the things of the variant) runs its function of C.
+static void th_run (thinker_t* th) {
+    if (th->function.acp1 == NULL) return;      // a lift or a ceiling in stasis
+    int s = th_find(th);
+    AVal t = (s >= 0) ? TH_S[s].task : a_nil();
+    if (t.type == A_NIL) {
+        th->function.acp1(th);
+    } else {
+        th_tic(th);
+    }
+}
+
+void P_RunThinkers (void) {
+    doom_fn(TH_RUN, 0);
+}
+
+void P_Ticker (void) {
+    doom_fn(TH_TICK, 0);
+}
+
+// The thinkers are emptied: the slots go, and every thing in Atmos ends.
 void P_InitThinkers (void) {
-    P_InitThinkers_C();
+    doom_start();
+    doom_fn(TH_RESET, 0);
     for (int s = 0; s < TH_NS; s++) {
         a_dec(TH_S[s].task);
     }
@@ -318,5 +406,68 @@ void P_InitThinkers (void) {
 }
 
 ```
+
+;; THE ORDER of the thinkers (P_RunThinkers): the pointers of the
+;; thinkers, in the order they came. At each tic, each gets its tic in
+;; that order, a thinker that comes during the pass too (at its end, as
+;; in C); a thinker removed (P_RemoveThinker) leaves the order, and its
+;; memory goes, when the pass reaches it.
+var order = []
+
+func add (th) {
+    set order@+ = th
+}
+
+func at (i) {
+    order@i
+}
+
+func reset () {
+    set order = []
+}
+
+func run () {
+    val kept = []
+    loop i {
+        if i >= #order {
+            break
+        }
+        val th = order@i
+        if `:boolean th_removed($th:pointer)` {
+            `Z_Free($th:pointer);`
+        } else {
+            set kept@+ = th
+            `th_run($th:pointer);`
+        }
+    }
+    set order = kept
+}
+
+;; P_Ticker: a tic of the level, unless paused (or in a menu, alone,
+;; after the first tic): the players, the thinkers, the specials, the
+;; items that come back; the time of the level (for the par times).
+func ticker () {
+    if `:boolean paused` {
+        return(nil)
+    }
+    if `:boolean !netgame && menuactive && !demoplayback && players[consoleplayer].viewz != 1` {
+        return(nil)
+    }
+    loop i in `:number.integer MAXPLAYERS` {
+        if `:boolean playeringame[$i:int]` {
+            `P_PlayerThink(&players[$i:int]);`
+        }
+    }
+    run()
+    `P_UpdateSpecials();`
+    `P_RespawnSpecials();`
+    `leveltime++;`
+}
+
+`TH_TICK  = $ticker; a_inc(TH_TICK);`
+`TH_ADD   = $add;   a_inc(TH_ADD);`
+`TH_AT    = $at;    a_inc(TH_AT);`
+`TH_RUN   = $run;   a_inc(TH_RUN);`
+`TH_RESET = $reset; a_inc(TH_RESET);`
 
 []
