@@ -367,7 +367,8 @@ val SFX = [
 ;; `cur` is the menu on screen (or the last one, while they are closed),
 ;; `item` the item of the skull; `quick` the slot of the quick save (-1:
 ;; none yet, -2: the next save picks it); `saves` the names of the six
-;; slots (the one whose name is typed draws its cursor: SaveSelect); `epi` the episode of a
+;; slots, nil for an empty one, which is drawn as "empty slot" (the one
+;; whose name is typed draws its cursor: SaveSelect); `epi` the episode of a
 ;; new game; `asked`, that a question or a notice was answered.
 pin M = [
     cur    = nil,
@@ -436,7 +437,7 @@ func m_slots (menu) {
             patch.draw(menu.x + (j * 8), y + 7, "M_LSCNTR")
         }
         patch.draw(menu.x + (24 * 8), y + 7, "M_LSRGHT")
-        m_text(menu.x, y, M.saves@i)
+        m_text(menu.x, y, M.saves@i || "empty slot")     ;; nil: an empty slot
     }
 }
 
@@ -598,7 +599,7 @@ func close () {
 func read_saves () {
     loop i in 6 {
         val name = `:bytes m_save_name((int) a_dbl($i))`
-        set M.saves@i = if name => name => "empty slot"
+        set M.saves@i = if name => name => nil           ;; an empty slot
         val it = LOAD.items@i
         set it.kind = if name => 1 => 0
     }
@@ -642,7 +643,7 @@ task SaveGame (choice) {
 ;; the keys from the menus.
 task SaveSelect (choice) {
     val old = M.saves@choice
-    if old ?? ("empty slot") {
+    if old == nil {
         set M.saves@choice = if `:boolean m_joypad_save` {
             `m_joypad_save = false;`
             `:bytes m_default_name()`
