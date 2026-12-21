@@ -1356,6 +1356,7 @@ static const int chexpars[6] =
 //
 boolean		secretexit; 
  
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_ExitLevel (void) 
 { 
     secretexit = false; 
@@ -1582,6 +1583,8 @@ void G_DoWorldDone (void)
     gameaction = ga_nothing; 
     viewactive = true; 
 } 
+#endif
+
  
 
 

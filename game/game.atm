@@ -5,7 +5,9 @@
 ;; of a level (G_PlayerFinishLevel), and where a player is born again
 ;; (G_CheckSpot, G_DeathMatchSpawnPlayer, G_DoReborn): its start, if
 ;; nothing stands there, or a spot of deathmatch at random, with the fog
-;; of a teleport and the corpse that stays (the body queue).
+;; of a teleport and the corpse that stays (the body queue). And the end
+;; of a level (G_ExitLevel, G_DoCompleted, G_WorldDone, G_DoWorldDone):
+;; the next level and its par time, the victory, the text of Doom 2.
 ;;
 ;; g_game.c is included, with these left out of it (G_GAME_ATM); the rest
 ;; of it stays C until its part. The player and its thing are structs of C; a spot is
@@ -24,12 +26,26 @@ val collide = import "collide.atm"
 #define MT(mt) ((mapthing_t*) (mt))
 
 static AVal GG_FINISH = A_NIL_INIT, GG_REBORN = A_NIL_INIT, GG_DMSPAWN = A_NIL_INIT, GG_DOREBORN = A_NIL_INIT;
+static AVal GG_EXIT = A_NIL_INIT, GG_COMPLETED = A_NIL_INIT, GG_WORLDDONE = A_NIL_INIT, GG_DOWORLDDONE = A_NIL_INIT;
 
 void G_InitPlayer (int p)              { G_PlayerReborn(p); }
 void G_PlayerFinishLevel (int p)       { doom_fn(GG_FINISH, 1, p); }
 void G_PlayerReborn (int p)            { doom_start(); doom_fn(GG_REBORN, 1, p); }
 void G_DeathMatchSpawnPlayer (int p)   { doom_fn(GG_DMSPAWN, 1, p); }
 void G_DoReborn (int p)                { doom_fn(GG_DOREBORN, 1, p); }
+void G_ExitLevel (void)                { doom_fn(GG_EXIT, 1, 0); }
+void G_SecretExitLevel (void)          { doom_fn(GG_EXIT, 1, 1); }
+void G_DoCompleted (void)              { doom_fn(GG_COMPLETED, 0); }
+void G_WorldDone (void)                { doom_fn(GG_WORLDDONE, 0); }
+void G_DoWorldDone (void)              { doom_fn(GG_DOWORLDDONE, 0); }
+
+// The par time of MAP33 of Doom 2, read past the end of its table as
+// the original does: the first bytes of a text.
+static int gg_par33 (void) {
+    int p;
+    memcpy(&p, DEH_String(GAMMALVL0), sizeof(int));
+    return LONG(p);
+}
 ```
 
 val FRACBITS = 16
@@ -161,7 +177,173 @@ func do_reborn (p) {
     `P_SpawnPlayer(&playerstarts[$p:int]);`
 }
 
+;; THE END OF A LEVEL
+
+;; The par times, in seconds: of Doom, by episode and map (from 1); of
+;; Doom 2, by map from 0 (the fourth episode of Doom reads these, by its
+;; map from 1, as the original); of Chex Quest.
+val PARS = [
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 30, 75, 120, 90, 165, 180, 180, 30, 165],
+    [0, 90, 90, 90, 120, 90, 360, 240, 30, 170],
+    [0, 90, 45, 90, 150, 90, 90, 165, 30, 135],
+]
+val CPARS = [
+    30, 90, 120, 120, 90, 150, 120, 120, 270, 90,
+    210, 150, 150, 150, 210, 150, 420, 150, 210, 150,
+    240, 150, 180, 150, 150, 300, 330, 420, 300, 180,
+    120, 30,
+]
+val CHEXPARS = [0, 120, 360, 480, 200, 360]
+
+;; The level after the secret level (E?M9) of Doom, by episode (from 1),
+;; from 0: E1M4, E2M6, E3M7, E4M3.
+val AFTER9 = [nil, 3, 5, 6, 2]
+
+func commercial () { `:boolean gamemode == commercial` }
+func gamemap ()    { `:number.integer gamemap` }
+
+;; G_ExitLevel, G_SecretExitLevel: the level ends, by its exit or by its
+;; secret exit (none in Doom 2 with no MAP31).
+func exit_level (secret) {
+    ;; `secret` is 1 or 0, from C
+    val s = (secret == 1) && !(commercial() && `:boolean W_CheckNumForName("map31") < 0`)
+    if s {
+        `secretexit = true;`
+    } else {
+        `secretexit = false;`
+    }
+    `gameaction = ga_completed;`
+}
+
+;; The level after `map` (from 0, as the intermission counts), by the
+;; exit taken; `old`, if the original leaves it as it was.
+func next_level (map, secret, old) {
+    if commercial() {
+        if secret {
+            ifs {
+                map == 15 => 30
+                map == 31 => 31
+                else => old
+            }
+        } else {
+            if (map == 31) || (map == 32) => 15 => map
+        }
+    } else {
+        ifs {
+            secret => 8                         ;; the secret level
+            map == 9 => {
+                ;; back from the secret level, to the one after its exit
+                val e = `:number.integer gameepisode`
+                ifs {
+                    (e >= 1) && (e <= 4) => AFTER9[e]
+                    else => old
+                }
+            }
+            else => map
+        }
+    }
+}
+
+;; The par time of the level `map` of the episode `epi`, in tics.
+func par_time (epi, map) {
+    val tics = `:number.integer TICRATE`
+    ifs {
+        commercial() => {
+            if map == 33 => (tics * `:number.integer gg_par33()`) => (tics * CPARS[map - 1])
+        }
+        epi < 4 => {
+            if `:boolean gameversion == exe_chex` && (epi == 1) && (map < 6) {
+                tics * CHEXPARS[map]
+            } else {
+                tics * PARS[epi][map]
+            }
+        }
+        else => tics * CPARS[map]
+    }
+}
+
+;; G_DoCompleted: the players lose their powers and keys; the end of an
+;; episode is the victory (E?M8, or E1M5 of Chex Quest); else the
+;; intermission, with what it shows: the next level, the counts, the par
+;; time. Leaving the secret level, every player found the secret.
+func completed () {
+    `gameaction = ga_nothing;`
+    loop i in MAXPLAYERS {
+        if `:boolean playeringame[$i:int]` {
+            finish_level(i)
+        }
+    }
+    if `:boolean automapactive` {
+        `AM_Stop();`
+    }
+    val map = gamemap()
+    val epi = `:number.integer gameepisode`
+    val chex = `:boolean gameversion == exe_chex`
+    if !commercial() {
+        if (chex && (map == 5)) || (map == 8) {
+            `gameaction = ga_victory;`
+            return(nil)
+        }
+        if map == 9 {
+            `for (int i = 0; i < MAXPLAYERS; i++) players[i].didsecret = true;`
+        }
+    }
+    `wminfo.didsecret = players[consoleplayer].didsecret;`
+    `wminfo.epsd = gameepisode - 1; wminfo.last = gamemap - 1;`
+    val n = next_level(map, `:boolean secretexit`, `:number.integer wminfo.next`)
+    `wminfo.next = $n:int;`
+    `wminfo.maxkills = totalkills; wminfo.maxitems = totalitems; wminfo.maxsecret = totalsecret; wminfo.maxfrags = 0;`
+    val p = par_time(epi, map)
+    `wminfo.partime = $p:int;`
+    `wminfo.pnum = consoleplayer;`
+    loop i in MAXPLAYERS {
+        `wminfo.plyr[$i:int].in = playeringame[$i:int];`
+        `wminfo.plyr[$i:int].skills = players[$i:int].killcount;`
+        `wminfo.plyr[$i:int].sitems = players[$i:int].itemcount;`
+        `wminfo.plyr[$i:int].ssecret = players[$i:int].secretcount;`
+        `wminfo.plyr[$i:int].stime = leveltime;`
+        `memcpy(wminfo.plyr[$i:int].frags, players[$i:int].frags, sizeof(wminfo.plyr[$i:int].frags));`
+    }
+    `gamestate = GS_INTERMISSION; viewactive = false; automapactive = false;`
+    `StatCopy(&wminfo);`
+    `WI_Start(&wminfo);`
+}
+
+;; G_WorldDone: after the intermission, the next level; in Doom 2, the
+;; text between its parts first (after MAP06, 11, 20, 30, and the secret
+;; exits of MAP15 and MAP31).
+func world_done () {
+    `gameaction = ga_worlddone;`
+    val secret = `:boolean secretexit`
+    if secret {
+        `players[consoleplayer].didsecret = true;`
+    }
+    if commercial() {
+        val map = gamemap()
+        val text = ifs {
+            (map == 15) || (map == 31) => secret
+            (map == 6) || (map == 11) || (map == 20) || (map == 30) => true
+            else => false
+        }
+        if text {
+            `F_StartFinale();`
+        }
+    }
+}
+
+;; G_DoWorldDone: the next level starts.
+func do_world_done () {
+    `gamestate = GS_LEVEL; gamemap = wminfo.next + 1;`
+    `G_DoLoadLevel();`
+    `gameaction = ga_nothing; viewactive = true;`
+}
+
 `GG_FINISH   = $finish_level; a_inc(GG_FINISH);`
 `GG_REBORN   = $reborn;       a_inc(GG_REBORN);`
 `GG_DMSPAWN  = $dm_spawn;     a_inc(GG_DMSPAWN);`
 `GG_DOREBORN = $do_reborn;    a_inc(GG_DOREBORN);`
+`GG_EXIT        = $exit_level;    a_inc(GG_EXIT);`
+`GG_COMPLETED   = $completed;     a_inc(GG_COMPLETED);`
+`GG_WORLDDONE   = $world_done;    a_inc(GG_WORLDDONE);`
+`GG_DOWORLDDONE = $do_world_done; a_inc(GG_DOWORLDDONE);`
