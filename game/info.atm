@@ -117,7 +117,7 @@ val ROWS = [
     [name=:bfg.ready.1, sprite=:bfgg, frame=0, tics=1, next=:bfg.ready.1, act=:weapon_ready],
     [name=:bfg.down.1, sprite=:bfgg, frame=0, tics=1, next=:bfg.down.1, act=:lower],
     [name=:bfg.up.1, sprite=:bfgg, frame=0, tics=1, next=:bfg.up.1, act=:raise],
-    [name=:bfg.atk.1, sprite=:bfgg, frame=0, tics=20, next=:bfg.atk.2, act=:bf_gsound],
+    [name=:bfg.atk.1, sprite=:bfgg, frame=0, tics=20, next=:bfg.atk.2, act=:bfg_sound],
     [name=:bfg.atk.2, sprite=:bfgg, frame=1, tics=10, next=:bfg.atk.3, act=:gun_flash],
     [name=:bfg.atk.3, sprite=:bfgg, frame=1, tics=10, next=:bfg.atk.4, act=:fire_bfg],
     [name=:bfg.atk.4, sprite=:bfgg, frame=1, tics=20, next=:bfg.ready.1, act=:re_fire],

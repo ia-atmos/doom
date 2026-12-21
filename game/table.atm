@@ -10,6 +10,7 @@
 ;; table: its rows and kinds come from game/info.atm.
 
 import to
+import "thinkers.atm"
 val info = import "info.atm"
 
 ```:prelude.c
@@ -19,6 +20,7 @@ val info = import "info.atm"
 #include "sounds.h"
 #include "p_mobj.h"
 #include "i_system.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
 
 state_t states[NUMSTATES];
 mobjinfo_t mobjinfo[NUMMOBJTYPES];
@@ -71,7 +73,7 @@ static const struct { const char* name; void (*f)(); } TB_ACTS[] = {
     {"fire_missile", A_FireMissile},
     {"saw", A_Saw},
     {"fire_plasma", A_FirePlasma},
-    {"bf_gsound", A_BFGsound},
+    {"bfg_sound", A_BFGsound},
     {"fire_bfg", A_FireBFG},
     {"bfg_spray", A_BFGSpray},
     {"explode", A_Explode},
@@ -239,7 +241,40 @@ func sound (t) {
     `:number.integer tb_sound($n:text)`
 }
 
-;; Fills the arrays of C: the names of the sprites, the rows, the kinds.
+;; THE TABLE FOR THE PROGRAM, by the indices of C (the index of a row
+;; is in the things and the weapons of C, `state`; of a kind, `type`):
+;; ROWS@st is [sprite, frame (lit: + 0x8000), tics, next, act, misc1,
+;; misc2], the next row by its index and the action by its tag (false
+;; for none); KINDS@type is the kind with its flags as bits of C, the
+;; first rows of its phases and its sounds by their indices (0: none).
+;; Made once by `fill`, from game/info.atm.
+val ROWS  = []
+val KINDS = []
+val DOOMED = []     ;; the first kind of each number of the map (doomednum)
+
+;; The index of the row of the tag `t` (:poss.stnd.1).
+func at (t) {
+    ROW@t
+}
+
+;; The row of the thing `s`, by its index.
+func state (s) {
+    `:number.integer MO($s:int)->state - states`
+}
+
+;; The kind of the thing `s`.
+func kind (s) {
+    KINDS@(`:number.integer MO($s:int)->type`)
+}
+
+;; The action of the row `st` on the thing `s`: a function of C (or of
+;; the program, by its name in C).
+func act (st, s) {
+    `if (states[$st:int].action.acp1) states[$st:int].action.acp1(MO($s:int));`
+}
+
+;; Fills the table for the program and the arrays of C: the names of the
+;; sprites, the rows, the kinds.
 func fill () {
     loop i, s in info.sprites {
         val n = name(s)
@@ -248,14 +283,24 @@ func fill () {
     `sprnames[NUMSPRITES] = NULL;`
     val spr = indices(info.sprites)
     loop i, r in info.rows {
-        val sp = spr@(r.sprite)
-        val frame = if r.bright => (r.frame + 0x8000) => r.frame
-        val tics = r.tics
-        val act = if r.act => name(r.act) => ""
-        val next = row(r.next)
-        val m1 = if r.misc => r.misc@0 => 0
-        val m2 = if r.misc => r.misc@1 => 0
-        `tb_row($i:int, $sp:int, $frame:int, $tics:int, $act:text, $next:int, $m1:int, $m2:int);`
+        set ROWS@i = [
+            sprite = spr@(r.sprite),
+            frame  = if r.bright => (r.frame + 0x8000) => r.frame,
+            tics   = r.tics,
+            next   = row(r.next),
+            act    = r.act,
+            misc1  = if r.misc => r.misc@0 => 0,
+            misc2  = if r.misc => r.misc@1 => 0,
+        ]
+        val x = ROWS@i
+        val sp = x.sprite
+        val frame = x.frame
+        val tics = x.tics
+        val next = x.next
+        val m1 = x.misc1
+        val m2 = x.misc2
+        val a = if r.act => name(r.act) => ""
+        `tb_row($i:int, $sp:int, $frame:int, $tics:int, $a:text, $next:int, $m1:int, $m2:int);`
     }
     loop i, k in info.order {
         val kd = info.kinds@k
@@ -266,18 +311,39 @@ func fill () {
         }
         val rs = kd.rows
         val ss = kd.sounds
+        set KINDS@i = [
+            name = k, doomednum = kd.doomednum, health = kd.health,
+            speed = kd.speed, mass = kd.mass, damage = kd.damage,
+            radius = kd.radius, height = kd.height, reaction = kd.reaction,
+            painchance = kd.painchance, flags = flags,
+            rows = [
+                spawn = row(rs.spawn), see = row(rs.see), pain = row(rs.pain),
+                melee = row(rs.melee), missile = row(rs.missile),
+                death = row(rs.death), xdeath = row(rs.xdeath), raise = row(rs.raise),
+            ],
+            sounds = [
+                see = sound(ss.see), attack = sound(ss.attack), pain = sound(ss.pain),
+                death = sound(ss.death), active = sound(ss.active),
+            ],
+        ]
+        val x = KINDS@i
+        if DOOMED@(x.doomednum) == nil {
+            set DOOMED@(x.doomednum) = i
+        }
         ;; the fields of mobjinfo_t, in their order
         val v = [
-            kd.doomednum, row(rs.spawn), kd.health, row(rs.see), sound(ss.see),
-            kd.reaction, sound(ss.attack), row(rs.pain), kd.painchance,
-            sound(ss.pain), row(rs.melee), row(rs.missile), row(rs.death),
-            row(rs.xdeath), sound(ss.death), kd.speed, kd.radius, kd.height,
-            kd.mass, kd.damage, sound(ss.active), flags, row(rs.raise),
+            x.doomednum, x.rows.spawn, x.health, x.rows.see, x.sounds.see,
+            x.reaction, x.sounds.attack, x.rows.pain, x.painchance,
+            x.sounds.pain, x.rows.melee, x.rows.missile, x.rows.death,
+            x.rows.xdeath, x.sounds.death, x.speed, x.radius, x.height,
+            x.mass, x.damage, x.sounds.active, x.flags, x.rows.raise,
         ]
-        loop j, x in v {
-            `TB_FIELD($i:int, $j:int) = $x:int;`
+        loop j, f in v {
+            `TB_FIELD($i:int, $j:int) = $f:int;`
         }
     }
 }
 
 `TB_FILL = $fill; a_inc(TB_FILL);`
+
+[ROWS=ROWS, KINDS=KINDS, DOOMED=DOOMED, at=at, state=state, kind=kind, act=act]

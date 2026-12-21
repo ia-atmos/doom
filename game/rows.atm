@@ -12,6 +12,7 @@
 ;; its rows here, and runs from the table only a row out of its phases.
 
 import "thinkers.atm"
+val tb = import "table.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -28,13 +29,15 @@ extern int iquehead, iquetail;
 
 val S_NULL = `:number.integer S_NULL`
 
-;; Enters the row `st` of the thing `s`: what the renderer and the
-;; engine read.
+;; Enters the row `st` of the thing `s` (game/info.atm): what the
+;; renderer and the engine read.
 func enter (s, st) {
+    val r = tb.ROWS@st
+    val tics = r.tics
+    val sprite = r.sprite
+    val frame = r.frame
     `MO($s:int)->state = &states[$st:int];`
-    `MO($s:int)->tics = states[$st:int].tics;`
-    `MO($s:int)->sprite = states[$st:int].sprite;`
-    `MO($s:int)->frame = states[$st:int].frame;`
+    `MO($s:int)->tics = $tics:int; MO($s:int)->sprite = $sprite:int; MO($s:int)->frame = $frame:int;`
 }
 
 ;; P_SetMobjState, by the table: the thing `s` from the row `st`, each row
@@ -52,9 +55,9 @@ func table (s, st0) {
             set alive = false
         } else {
             enter(s, st)
-            `if (states[$st:int].action.acp1) states[$st:int].action.acp1(MO($s:int));`
+            tb.act(st, s)
             set alive = `:boolean th_ptr($s:int) != NULL && th_gen($s:int) == $gen:int`
-            set st = `:number.integer states[$st:int].nextstate`
+            set st = (tb.ROWS@st).next
             set n = n + 1
             if n > 1000000 {
                 `I_Error("P_SetMobjState: Infinite state cycle detected!");`

@@ -20,6 +20,7 @@ import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
 val map = import "map.atm"
+val tb = import "table.atm"
 
 ```:prelude.c
 #include "m_argv.h"
@@ -331,11 +332,12 @@ func check_thing (s) {
         s == tm => true                 ;; itself
         has(tm_flags, MF_SKULLFLY) => {
             ;; a skull slams into it
-            val damage = ((`:number.integer P_Random()` % 8) + 1) * `:number.integer MO($tm:int)->info->damage`
+            val damage = ((`:number.integer P_Random()` % 8) + 1) * tb.kind(tm).damage
             `P_DamageMobj(MO($s:int), MO($tm:int), MO($tm:int), $damage:int);`
             `MO($tm:int)->flags &= ~MF_SKULLFLY;`
             `MO($tm:int)->momx = MO($tm:int)->momy = MO($tm:int)->momz = 0;`
-            `P_SetMobjState(MO($tm:int), MO($tm:int)->info->spawnstate);`
+            val st = tb.kind(tm).rows.spawn
+            `P_SetMobjState(MO($tm:int), $st:int);`
             false
         }
         has(tm_flags, MF_MISSILE) => missile_hits(s, flags)
@@ -367,7 +369,7 @@ func missile_damage (s, flags) {
     if !has(flags, MF_SHOOTABLE) {
         !has(flags, MF_SOLID)           ;; no damage
     } else {
-        val damage = ((`:number.integer P_Random()` % 8) + 1) * `:number.integer MO($tm:int)->info->damage`
+        val damage = ((`:number.integer P_Random()` % 8) + 1) * tb.kind(tm).damage
         `P_DamageMobj(MO($s:int), MO($tm:int), MO($tm:int)->target, $damage:int);`
         false
     }

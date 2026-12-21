@@ -18,6 +18,7 @@ val fx = import "../fx.atm"
 import "thinkers.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
+val tb = import "table.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -54,7 +55,8 @@ func xy_movement (s) {
         if has(flags(s), MF_SKULLFLY) {
             `MO($s:int)->flags &= ~MF_SKULLFLY;`
             `MO($s:int)->momx = MO($s:int)->momy = MO($s:int)->momz = 0;`
-            `P_SetMobjState(MO($s:int), MO($s:int)->info->spawnstate);`
+            val st = tb.kind(s).rows.spawn
+            `P_SetMobjState(MO($s:int), $st:int);`
         }
         return(nil)
     }

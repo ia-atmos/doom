@@ -14,6 +14,7 @@
 
 import bit
 val fx = import "../fx.atm"
+val tb = import "table.atm"
 import "thinkers.atm"
 
 ```:prelude.c
@@ -153,31 +154,6 @@ void A_Light1 (player_t* p, pspdef_t* s)       { wp_act(WA_LIGHT1, p, s); }
 void A_Light2 (player_t* p, pspdef_t* s)       { wp_act(WA_LIGHT2, p, s); }
 void A_BFGsound (player_t* p, pspdef_t* s)     { wp_act(WA_BFGSOUND, p, s); }
 
-// The action of a row: one of here, or WA_OTHER (a function of C).
-static int wp_action (int st) {
-    actionf_p2 f = states[st].action.acp2;
-    if (f == NULL) return WA_NONE;
-    if (f == A_WeaponReady) return WA_READY;
-    if (f == A_ReFire) return WA_REFIRE;
-    if (f == A_CheckReload) return WA_RELOAD;
-    if (f == A_Lower) return WA_LOWER;
-    if (f == A_Raise) return WA_RAISE;
-    if (f == A_GunFlash) return WA_FLASH;
-    if (f == A_Punch) return WA_PUNCH;
-    if (f == A_Saw) return WA_SAW;
-    if (f == A_FireMissile) return WA_MISSILE;
-    if (f == A_FireBFG) return WA_BFG;
-    if (f == A_FirePlasma) return WA_PLASMA;
-    if (f == A_FirePistol) return WA_PISTOL;
-    if (f == A_FireShotgun) return WA_SHOTGUN;
-    if (f == A_FireShotgun2) return WA_SHOTGUN2;
-    if (f == A_FireCGun) return WA_CGUN;
-    if (f == A_Light0) return WA_LIGHT0;
-    if (f == A_Light1) return WA_LIGHT1;
-    if (f == A_Light2) return WA_LIGHT2;
-    if (f == A_BFGsound) return WA_BFGSOUND;
-    return WA_OTHER;
-}
 
 #define PL(p) (&players[p])
 
@@ -230,6 +206,61 @@ val PS_FLASH     = `:number.integer ps_flash`
 ;; The actions of the rows, by their number (below).
 var ACTIONS = nil
 
+;; The number of the action of the row `st` (game/info.atm) that this
+;; module does (WA_ of C), WA_OTHER for a function of C, WA_NONE for none.
+val WA = [
+    @(:weapon_ready) = `:number.integer WA_READY`,
+    @(:re_fire) = `:number.integer WA_REFIRE`,
+    @(:check_reload) = `:number.integer WA_RELOAD`,
+    @(:lower) = `:number.integer WA_LOWER`,
+    @(:raise) = `:number.integer WA_RAISE`,
+    @(:gun_flash) = `:number.integer WA_FLASH`,
+    @(:punch) = `:number.integer WA_PUNCH`,
+    @(:saw) = `:number.integer WA_SAW`,
+    @(:fire_missile) = `:number.integer WA_MISSILE`,
+    @(:fire_bfg) = `:number.integer WA_BFG`,
+    @(:fire_plasma) = `:number.integer WA_PLASMA`,
+    @(:fire_pistol) = `:number.integer WA_PISTOL`,
+    @(:fire_shotgun) = `:number.integer WA_SHOTGUN`,
+    @(:fire_shotgun2) = `:number.integer WA_SHOTGUN2`,
+    @(:fire_c_gun) = `:number.integer WA_CGUN`,
+    @(:light0) = `:number.integer WA_LIGHT0`,
+    @(:light1) = `:number.integer WA_LIGHT1`,
+    @(:light2) = `:number.integer WA_LIGHT2`,
+    @(:bfg_sound) = `:number.integer WA_BFGSOUND`,
+]
+func action (st) {
+    val a = (tb.ROWS@st).act
+    ifs {
+        !a => `:number.integer WA_NONE`
+        WA@a != nil => WA@a
+        else => `:number.integer WA_OTHER`
+    }
+}
+
+;; The row of the sprite `k` of `p`, and if the player of `p` shows its
+;; attack (its two rows).
+func row_of (p, k) {
+    `:number.integer PS($p:int, $k:int)->state - states`
+}
+func attacking (p) {
+    val st = `:number.integer MO($p:int)->state - states`
+    (st == tb.at(:play.atk.1)) || (st == tb.at(:play.atk.2))
+}
+
+;; The sprite `k` of `p` enters the row `st`: its time, and its offset if
+;; the row has one.
+func enter (p, k, st) {
+    val r = tb.ROWS@st
+    val tics = r.tics
+    `PS($p:int, $k:int)->state = &states[$st:int]; PS($p:int, $k:int)->tics = $tics:int;`
+    if r.misc1 != 0 {
+        val x = r.misc1
+        val y = r.misc2
+        `PS($p:int, $k:int)->sx = $x:int << FRACBITS; PS($p:int, $k:int)->sy = $y:int << FRACBITS;`
+    }
+}
+
 ;; P_SetPsprite: the sprite `k` of `p` goes to the row `st`, and on
 ;; through the rows of no time, each with its action.
 func set_psprite (p, k, st) {
@@ -239,9 +270,8 @@ func set_psprite (p, k, st) {
             `PS($p:int, $k:int)->state = NULL;`
             break
         }
-        `PS($p:int, $k:int)->state = &states[$s:int]; PS($p:int, $k:int)->tics = states[$s:int].tics;`
-        `if (states[$s:int].misc1) { PS($p:int, $k:int)->sx = states[$s:int].misc1 << FRACBITS; PS($p:int, $k:int)->sy = states[$s:int].misc2 << FRACBITS; }`
-        val a = `:number.integer wp_action($s:int)`
+        enter(p, k, s)
+        val a = action(s)
         if a != 0 {
             if a == `:number.integer WA_OTHER` {
                 `states[$s:int].action.acp2(PL($p:int), PS($p:int, $k:int));`
@@ -252,7 +282,7 @@ func set_psprite (p, k, st) {
                 break
             }
         }
-        set s = `:number.integer PS($p:int, $k:int)->state->nextstate`
+        set s = (tb.ROWS@(`:number.integer PS($p:int, $k:int)->state - states`)).next
         until `:boolean PS($p:int, $k:int)->tics`
     }
 }
@@ -333,10 +363,10 @@ func flash (p, st) {
 set ACTIONS = [
     ;; A_WeaponReady
     @(`:number.integer WA_READY`) = \(p, k) {
-        if `:boolean MO($p:int)->state == &states[S_PLAY_ATK1] || MO($p:int)->state == &states[S_PLAY_ATK2]` {
+        if attacking(p) {
             `P_SetMobjState(MO($p:int), S_PLAY);`
         }
-        if `:boolean PL($p:int)->readyweapon == wp_chainsaw && PS($p:int, $k:int)->state == &states[S_SAW]` {
+        if `:boolean PL($p:int)->readyweapon == wp_chainsaw` && (row_of(p, `:number.integer $k:int`) == tb.at(:saw.ready.1)) {
             `S_StartSound(MO($p:int), sfx_sawidl);`
         }
         if `:boolean PL($p:int)->pendingweapon != wp_nochange || !PL($p:int)->health` {
@@ -480,7 +510,7 @@ set ACTIONS = [
         }
         `P_SetMobjState(MO($p:int), S_PLAY_ATK2);`
         ammo_less(p, 1)
-        flash(p, `:number.integer WI($p:int).flashstate + (PS($p:int, $k:int)->state - &states[S_CHAIN1])`)
+        flash(p, `:number.integer WI($p:int).flashstate` + (row_of(p, k) - tb.at(:chain.atk.1)))
         bullet_slope(p)
         gun_shot(p, `:boolean !PL($p:int)->refire`)
     },
@@ -506,8 +536,7 @@ func row_wp (p)  { `:number.integer wp_row($p:int)` }
 ;; A row of the sprite of the weapon: its frame and its time (P_SetPsprite
 ;; with no action and no next row).
 func show (p, st) {
-    `PS($p:int, ps_weapon)->state = &states[$st:int]; PS($p:int, ps_weapon)->tics = states[$st:int].tics;`
-    `if (states[$st:int].misc1) { PS($p:int, ps_weapon)->sx = states[$st:int].misc1 << FRACBITS; PS($p:int, ps_weapon)->sy = states[$st:int].misc2 << FRACBITS; }`
+    enter(p, `:number.integer ps_weapon`, st)
 }
 
 ;; The time of the row of the weapon: its tics, at the tics of the sprite
@@ -775,10 +804,10 @@ val ROWS = [
 ;; A_WeaponReady, at each row of the ready weapon: :drop (another weapon
 ;; is pending, or the player is dead), :fire, or nil (it bobs).
 func ready (p) {
-    if `:boolean MO($p:int)->state == &states[S_PLAY_ATK1] || MO($p:int)->state == &states[S_PLAY_ATK2]` {
+    if attacking(p) {
         `P_SetMobjState(MO($p:int), S_PLAY);`
     }
-    if `:boolean PL($p:int)->readyweapon == wp_chainsaw && PS($p:int, ps_weapon)->state == &states[S_SAW]` {
+    if `:boolean PL($p:int)->readyweapon == wp_chainsaw` && (row_of(p, `:number.integer ps_weapon`) == tb.at(:saw.ready.1)) {
         `S_StartSound(MO($p:int), sfx_sawidl);`
     }
     if `:boolean PL($p:int)->pendingweapon != wp_nochange || !PL($p:int)->health` {
@@ -832,7 +861,7 @@ task Body (p, at, aat, row) {
         }
         ::readyw::
         await Wait(p)
-        set r = `:number.integer states[$r:int].nextstate`   ;; the chainsaw: its two rows
+        set r = (tb.ROWS@r).next                            ;; the chainsaw: its two rows
     }
 
     ::fire::                        ;; P_FireWeapon
@@ -922,7 +951,7 @@ func move_psprites (p) {
     if `:boolean PS($p:int, ps_flash)->state && PS($p:int, ps_flash)->tics != -1` {
         `PS($p:int, ps_flash)->tics--;`
         if `:boolean !PS($p:int, ps_flash)->tics` {
-            set_psprite(p, PS_FLASH, `:number.integer PS($p:int, ps_flash)->state->nextstate`)
+            set_psprite(p, PS_FLASH, (tb.ROWS@(row_of(p, PS_FLASH))).next)
         }
     }
     `PS($p:int, ps_flash)->sx = PS($p:int, ps_weapon)->sx; PS($p:int, ps_flash)->sy = PS($p:int, ps_weapon)->sy;`

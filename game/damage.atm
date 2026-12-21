@@ -14,6 +14,7 @@
 ;; monsters (things.atm) take as their events: pain, death, wake.
 
 import "thinkers.atm"
+val tb = import "table.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -87,11 +88,9 @@ func kill (src, t) {
     }
 
     ;; in pieces, if hurt below its health at birth and its kind can
-    if `:boolean MO($t:int)->health < -MO($t:int)->info->spawnhealth && MO($t:int)->info->xdeathstate` {
-        `P_SetMobjState(MO($t:int), MO($t:int)->info->xdeathstate);`
-    } else {
-        `P_SetMobjState(MO($t:int), MO($t:int)->info->deathstate);`
-    }
+    val kd = tb.kind(t)
+    val death = if (`:number.integer MO($t:int)->health` < -kd.health) && (kd.rows.xdeath != 0) => kd.rows.xdeath => kd.rows.death
+    `P_SetMobjState(MO($t:int), $death:int);`
     val r = random()
     `MO($t:int)->tics -= $r:int & 3;`
     `if (MO($t:int)->tics < 1) MO($t:int)->tics = 1;`
@@ -115,7 +114,8 @@ func kill (src, t) {
 ;; about to die by a small damage from far below falls forward instead,
 ;; four times faster.
 func push (t, inf, n) {
-    var thrust = `:number.integer $n:int * (FRACUNIT>>3) * 100 / MO($t:int)->info->mass`
+    val mass = tb.kind(t).mass
+    var thrust = `:number.integer $n:int * (FRACUNIT>>3) * 100 / $mass:int`
     var back = 0
     val far = `:boolean MO($t:int)->z - MO($inf:int)->z > 64*FRACUNIT`
     if (n < 40) && `:boolean $n:int > MO($t:int)->health` && far && ((random() % 2) == 1) {
@@ -190,9 +190,11 @@ func damage (t, inf, src, n) {
         kill(src, t)
         return(nil)
     }
-    if (random() < `:number.integer MO($t:int)->info->painchance`) && !flags(t, `:number.integer MF_SKULLFLY`) {
+    val k = tb.kind(t)
+    if (random() < k.painchance) && !flags(t, `:number.integer MF_SKULLFLY`) {
+        val pain = k.rows.pain
         `MO($t:int)->flags |= MF_JUSTHIT;`           ;; fight back!
-        `P_SetMobjState(MO($t:int), MO($t:int)->info->painstate);`
+        `P_SetMobjState(MO($t:int), $pain:int);`
     }
     `MO($t:int)->reactiontime = 0;`                  ;; awake now
 
@@ -201,8 +203,9 @@ func damage (t, inf, src, n) {
     val free = `:boolean !MO($t:int)->threshold || MO($t:int)->type == MT_VILE`
     if free && (src >= 0) && ((src != t) || `:boolean gameversion < exe_doom_1_5`) && `:boolean MO($src:int)->type != MT_VILE` {
         `MO($t:int)->target = MO($src:int); MO($t:int)->threshold = $BASETHRESHOLD:int;`
-        if `:boolean MO($t:int)->state == &states[MO($t:int)->info->spawnstate] && MO($t:int)->info->seestate != S_NULL` {
-            `P_SetMobjState(MO($t:int), MO($t:int)->info->seestate);`
+        if (tb.state(t) == k.rows.spawn) && (k.rows.see != 0) {
+            val see = k.rows.see
+            `P_SetMobjState(MO($t:int), $see:int);`
         }
     }
 }

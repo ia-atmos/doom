@@ -28,6 +28,7 @@ SRC = sys.argv[1] if len(sys.argv) > 1 else "engine/src/doom/info.c"
 text = open(SRC).read()
 
 def snake(name):
+    name = name.replace("BFGsound", "BFGSound")      # A_BFGsound: bfg_sound
     s = re.sub(r'([a-z0-9])([A-Z])', r'\1_\2', name)
     s = re.sub(r'([A-Z]+)([A-Z][a-z])', r'\1_\2', s)
     return s.lower()

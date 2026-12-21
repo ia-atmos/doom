@@ -14,6 +14,7 @@ import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
 val weapons = import "weapons.atm"
+val tb = import "table.atm"
 
 ```:prelude.c
 #include "d_event.h"
@@ -141,8 +142,9 @@ func walk (p) {
     if (side != 0) && onground {
         thrust(p, angle - ANG90, side * 2048)
     }
-    if ((fwd != 0) || (side != 0)) && `:boolean MO($p:int)->state == &states[S_PLAY]` {
-        `P_SetMobjState(MO($p:int), S_PLAY_RUN1);`
+    if ((fwd != 0) || (side != 0)) && (`:number.integer MO($p:int)->state - states` == tb.at(:play.1)) {
+        val run = tb.at(:play.run.1)
+        `P_SetMobjState(MO($p:int), $run:int);`
     }
     onground
 }

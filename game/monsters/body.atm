@@ -38,6 +38,7 @@
 
 import "../thinkers.atm"
 val rows = import "../rows.atm"
+val tb = import "../table.atm"
 
 ```:prelude.h
 int  bd_on (int slot);
@@ -158,7 +159,8 @@ func within (st, first, n) {
 ;; Whether the thing `s` died in pieces: its health below minus its
 ;; health at birth, if its kind has such a death (P_KillMobj).
 func in_pieces (s) {
-    `:boolean MO($s:int)->health < -MO($s:int)->info->spawnhealth && MO($s:int)->info->xdeathstate`
+    val k = tb.kind(s)
+    (`:number.integer MO($s:int)->health` < -k.health) && (k.rows.xdeath != 0)
 }
 
 ;; THE LIFE

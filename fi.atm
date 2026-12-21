@@ -234,6 +234,7 @@ static void fi_cast_sprite (int st) {
 ```
 
 val patch = import "patch.atm"
+val tb = import "game/table.atm"
 
 func fi_sound (id) {
     `S_StartSound(NULL, a_dbl($id));`
@@ -335,11 +336,20 @@ task FI_Art (episode) {
 ;; walks, attacks, walks again, and dies when a key is pressed. Then the
 ;; next one comes.
 ;;
-;; It follows the table of states of the engine: `st` is a row, which
-;; lasts some tics and names the next row.
+;; It follows the table of the things (game/info.atm): `st` is a row,
+;; which lasts some tics and names the next row.
+
+;; The kind of the monster `num` of the cast (game/info.atm), and the
+;; time of a row.
+func cast_kind (num) {
+    tb.KINDS@(`:number.integer FI_ORDER[$num:int].type`)
+}
+func tics_of (st) {
+    (tb.ROWS@st).tics
+}
 
 func fi_cast_see (num) {
-    `:number mobjinfo[FI_ORDER[(int)a_dbl($num)].type].seestate`
+    cast_kind(num).rows.see
 }
 
 task FI_Cast () {
@@ -373,7 +383,7 @@ task FI_Cast () {
     }
 
     ;; the cast starts inside a tic, which counts for its first row
-    var tics = `:number states[(int)a_dbl($st)].tics` - 1
+    var tics = tics_of(st) - 1
     loop {
         ;; the tics of the row, unless a key kills the monster first
         val done = watching :fi.key while dying {
@@ -382,32 +392,32 @@ task FI_Cast () {
 
         if !done {
             set dying     = true
-            set st        = `:number mobjinfo[FI_ORDER[(int)a_dbl($num)].type].deathstate`
-            set tics      = `:number states[(int)a_dbl($st)].tics`
+            set st        = cast_kind(num).rows.death
+            set tics      = tics_of(st)
             set frames    = 0
             set attacking = false
-            val snd = `:number mobjinfo[FI_ORDER[(int)a_dbl($num)].type].deathsound`
+            val snd = cast_kind(num).sounds.death
             if snd != 0 {
                 fi_sound(snd)
             }
         } else {
             var stop = false    ;; the attack of the player has one row ("gross hack")
 
-            if `:boolean states[(int)a_dbl($st)].tics == -1 || states[(int)a_dbl($st)].nextstate == S_NULL` {
+            if (tics_of(st) == -1) || ((tb.ROWS@st).next == 0) {
                 ;; the last row of a death: the next monster
                 set num   = (num + 1) % (`:number arrlen(FI_ORDER)`)
                 set dying = false
-                val snd = `:number mobjinfo[FI_ORDER[(int)a_dbl($num)].type].seesound`
+                val snd = cast_kind(num).sounds.see
                 if snd != 0 {
                     fi_sound(snd)
                 }
                 set st     = fi_cast_see(num)
                 set frames = 0
             } else {
-                if `:boolean (int)a_dbl($st) == S_PLAY_ATK1` {
+                if st == tb.at(:play.atk.1) {
                     set stop = true
                 } else {
-                    set st = `:number states[(int)a_dbl($st)].nextstate`
+                    set st = (tb.ROWS@st).next
                     set frames += 1
                     val snd = `:number fi_cast_sound(a_dbl($st))`
                     if snd != 0 {
@@ -420,19 +430,11 @@ task FI_Cast () {
                 if frames == 12 {
                     ;; attacks: from close and from far, in turns
                     set attacking = true
-                    set st = if melee {
-                        `:number mobjinfo[FI_ORDER[(int)a_dbl($num)].type].meleestate`
-                    } else {
-                        `:number mobjinfo[FI_ORDER[(int)a_dbl($num)].type].missilestate`
-                    }
+                    set st = if melee => cast_kind(num).rows.melee => cast_kind(num).rows.missile
                     set melee = !melee
-                    if `:boolean (int)a_dbl($st) == S_NULL` {
+                    if st == 0 {
                         ;; it has no such attack: the other one
-                        set st = if melee {
-                            `:number mobjinfo[FI_ORDER[(int)a_dbl($num)].type].meleestate`
-                        } else {
-                            `:number mobjinfo[FI_ORDER[(int)a_dbl($num)].type].missilestate`
-                        }
+                        set st = if melee => cast_kind(num).rows.melee => cast_kind(num).rows.missile
                     }
                 }
                 if attacking {
@@ -449,7 +451,7 @@ task FI_Cast () {
                 set st        = fi_cast_see(num)
             }
 
-            set tics = `:number states[(int)a_dbl($st)].tics`
+            set tics = tics_of(st)
             if tics == -1 {
                 set tics = 15
             }

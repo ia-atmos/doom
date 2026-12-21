@@ -13,10 +13,12 @@
 ;; p_mobj.c: this module does nothing there.
 
 import bit
+import to
 import "thinkers.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
 val rows = import "rows.atm"
+val tb = import "table.atm"
 val motion = import "motion.atm"
 val body = import "monsters/body.atm"
 val kinds = import "monsters/kinds.atm"
@@ -64,22 +66,9 @@ void P_RespawnSpecials (void) {
     doom_fn(TG_RESPAWN, 0);
 }
 
-// The row st that C sets on the monster of slot s (monsters/body.atm),
-// as the event of its life: the pain, the death, the raise of its kind,
-// the gibs of a crushed corpse, and the chase of a monster hurt while it
-// stands (P_DamageMobj). If its own action runs, the event waits for it.
-static void tg_event (int s, int st) {
-    mobj_t* mo = th_ptr(s);
-    const char* e =
-        (st == mo->info->painstate)   ? "mo.pain"  :
-        (st == mo->info->deathstate)  ? "mo.die"   :
-        (st == mo->info->xdeathstate) ? "mo.die"   :
-        (st == mo->info->raisestate)  ? "mo.raise" :
-        (st == S_GIBS)                ? "mo.gibs"  :
-        (st == mo->info->seestate)    ? "mo.wake"  : NULL;
-    if (e == NULL) {
-        I_Error("P_SetMobjState: the row %d of a monster of the program", st);
-    }
+// The event e of the row that C sets on the monster of slot s (`event`,
+// below): if its own action runs, the event waits for it.
+static void tg_event (int s, const char* e) {
     if (bd_running() == s) {
         bd_pend(e);
     } else {
@@ -119,7 +108,7 @@ void thing_end (void* th) {
 static void tg_on (AVal t) { TG_TASK = t; TG_ON = 1; }
 static void tg_off (void) { TG_ON = 0; }
 #else
-static void tg_event (int s, int st) {}
+static void tg_event (int s, const char* e) {}
 // no task, but a slot: the map (map.atm) knows a thing by its slot
 void thing_new (void* th) { th_add(th); }
 void thing_end (void* th) { int s = th_find(th); if (s >= 0) th_del(s); }
@@ -141,24 +130,49 @@ extern int iquehead, iquetail;
 ;; P_SetMobjState: the thing `s` to the row `st`: for a monster that the
 ;; program plays, the event of its life that the row says; the others
 ;; step through the table. False if the thing went.
+;; The row `st` that C sets on the monster `s` (monsters/body.atm), as
+;; the event of its life: the pain, the death, the raise of its kind, the
+;; gibs of a crushed corpse, and the chase of a monster hurt while it
+;; stands (P_DamageMobj).
+func event (s, st) {
+    val r = tb.kind(s).rows
+    ifs {
+        st == r.pain => :mo.pain
+        (st == r.death) || (st == r.xdeath) => :mo.die
+        st == r.raise => :mo.raise
+        st == tb.at(:gibs.1) => :mo.gibs
+        st == r.see => :mo.wake
+        else => `I_Error("P_SetMobjState: the row %d of a monster of the program", $st:int);`
+    }
+}
+
 func set_state (s, st) {
     if `:boolean bd_on($s:int)` {
-        `tg_event($s:int, $st:int);`
+        val e = to.string(event(s, st), true)
+        `tg_event($s:int, $e:text);`
         true
     } else {
         rows.table(s, st)
     }
 }
 
+;; If the things of the kind `k` are born under the ceiling.
+func ceiling (k) {
+    bit.and(k.flags, `:number.integer MF_SPAWNCEILING`) != 0
+}
+
 ;; P_ExplodeMissile: the missile `s` stops, and dies (a few tics sooner,
 ;; by chance), with its sound.
 func explode_missile (s) {
     `MO($s:int)->momx = MO($s:int)->momy = MO($s:int)->momz = 0;`
-    set_state(s, `:number.integer mobjinfo[MO($s:int)->type].deathstate`)
+    set_state(s, tb.kind(s).rows.death)
     `MO($s:int)->tics -= P_Random() & 3;`
     `if (MO($s:int)->tics < 1) MO($s:int)->tics = 1;`
     `MO($s:int)->flags &= ~MF_MISSILE;`
-    `if (MO($s:int)->info->deathsound) S_StartSound(MO($s:int), MO($s:int)->info->deathsound);`
+    val snd = tb.kind(s).sounds.death
+    if snd != 0 {
+        `S_StartSound(MO($s:int), $snd:int);`
+    }
 }
 
 ;; In nightmare, a dead monster with no time comes back, after 12
@@ -181,7 +195,8 @@ func nightmare_respawn (s) {
     if collide.check_position(s, x, y) {
         `S_StartSound(P_SpawnMobj(MO($s:int)->x, MO($s:int)->y, MO($s:int)->subsector->sector->floorheight, MT_TFOG), sfx_telept);`
         `S_StartSound(P_SpawnMobj($x:int, $y:int, R_PointInSubsector($x:int, $y:int)->sector->floorheight, MT_TFOG), sfx_telept);`
-        `{ mobj_t* o = MO($s:int); mobj_t* mo = P_SpawnMobj($x:int, $y:int, (o->info->flags & MF_SPAWNCEILING) ? ONCEILINGZ : ONFLOORZ, o->type);`
+        val z = if ceiling(tb.kind(s)) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
+        `{ mobj_t* o = MO($s:int); mobj_t* mo = P_SpawnMobj($x:int, $y:int, $z:int, o->type);`
         `  mo->spawnpoint = o->spawnpoint; mo->angle = ANG45 * (o->spawnpoint.angle / 45);`
         `  if (o->spawnpoint.options & MTF_AMBUSH) mo->flags |= MF_AMBUSH;`
         `  mo->reactiontime = 18; }`
@@ -196,16 +211,13 @@ func respawn_specials () {
         `{ mapthing_t* mt = &itemrespawnque[iquetail]; fixed_t x = mt->x << FRACBITS, y = mt->y << FRACBITS;`
         `  S_StartSound(P_SpawnMobj(x, y, R_PointInSubsector(x, y)->sector->floorheight, MT_IFOG), sfx_itmbk); }`
         val t = `:number.integer itemrespawnque[iquetail].type`
-        var i = 0
-        loop {
-            until (i == `:number.integer NUMMOBJTYPES`) || `:boolean mobjinfo[$i:int].doomednum == $t:int`
-            set i = i + 1
-        }
-        if i == `:number.integer NUMMOBJTYPES` {
+        val i = tb.DOOMED@t
+        if i == nil {
             `I_Error("P_RespawnSpecials: Failed to find mobj type with doomednum %d when respawning thing. This would cause a buffer overrun in vanilla Doom", $t:int);`
         }
+        val z = if ceiling(tb.KINDS@i) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
         `{ mapthing_t* mt = &itemrespawnque[iquetail]; fixed_t x = mt->x << FRACBITS, y = mt->y << FRACBITS;`
-        `  mobj_t* mo = P_SpawnMobj(x, y, (mobjinfo[$i:int].flags & MF_SPAWNCEILING) ? ONCEILINGZ : ONFLOORZ, $i:int);`
+        `  mobj_t* mo = P_SpawnMobj(x, y, $z:int, $i:int);`
         `  mo->spawnpoint = *mt; mo->angle = ANG45 * (mt->angle / 45); }`
         `iquetail = (iquetail + 1) & (ITEMQUESIZE - 1);`
     }
@@ -265,7 +277,7 @@ task Thing (slot) {
         if `:boolean ((mobj_t*) th_ptr($slot:int))->tics != -1` {
             `((mobj_t*) th_ptr($slot:int))->tics--;`
             if `:boolean !((mobj_t*) th_ptr($slot:int))->tics` {
-                until !rows.table(slot, `:number.integer ((mobj_t*) th_ptr($slot:int))->state->nextstate`)
+                until !rows.table(slot, (tb.ROWS@(tb.state(slot))).next)
             }
         } else {
             nightmare(slot)

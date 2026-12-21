@@ -19,6 +19,7 @@ import "../thinkers.atm"
 val map = import "../map.atm"
 val collide = import "../collide.atm"
 val sight = import "../sight.atm"
+val tb = import "../table.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -141,6 +142,15 @@ func has (fl, f) { bit.and(fl, f) != 0 }
 func abs (v) { if v < 0 => -v => v }
 func random () { `:number.integer P_Random()` }
 
+;; The row `st` of the thing `s` (P_SetMobjState), and its sound `snd`
+;; (0: none).
+func to_row (s, st) { `P_SetMobjState(MO($s:int), $st:int);` }
+func start_sound (s, snd) {
+    if snd != 0 {
+        `S_StartSound(MO($s:int), $snd:int);`
+    }
+}
+
 ;; The flags of the thing `s`, and their change.
 func flags (s) { `:number.integer MO($s:int)->flags` }
 func set_flags (s, f) { `MO($s:int)->flags = $f:int;` }
@@ -203,7 +213,7 @@ func check_melee_range (s) {
         val range = if `:boolean gameversion < exe_doom_1_5` {
             MELEERANGE
         } else {
-            MELEERANGE - (20 * FRACUNIT) + `:number.integer MO($t:int)->info->radius`
+            MELEERANGE - (20 * FRACUNIT) + tb.kind(t).radius
         }
         (dist < range) && sight.check_sight(s, t)
     }
@@ -226,7 +236,7 @@ func check_missile_range (s) {
             val is = \(k) { kind == k }
             var dist = map.aprox_distance(`:number.integer MO($s:int)->x - MO($t:int)->x`,
                                           `:number.integer MO($s:int)->y - MO($t:int)->y`) - (64 * FRACUNIT)
-            if `:boolean !MO($s:int)->info->meleestate` {
+            if tb.kind(s).rows.melee == 0 {
                 set dist = dist - (128 * FRACUNIT)          ;; no melee: fires more
             }
             set dist = bit.shr(dist, FRACBITS)
@@ -276,7 +286,7 @@ func step (s) {
             if (d < 0) || (d >= 8) {
                 `I_Error("Weird actor->movedir!");`
             }
-            val speed = `:number.integer MO($s:int)->info->speed`
+            val speed = tb.kind(s).speed
             val x = `:number.integer MO($s:int)->x` + (speed * XSPEED@d)
             val y = `:number.integer MO($s:int)->y` + (speed * YSPEED@d)
             if collide.try_move(s, x, y) {
@@ -439,7 +449,7 @@ func sees (s) {
         look_for_players(s, false)
     }
     if seen {
-        val see = `:number.integer MO($s:int)->info->seesound`
+        val see = tb.kind(s).sounds.see
         if see != 0 {
             val sound = ifs {
                 (see >= `:number.integer sfx_posit1`) && (see <= `:number.integer sfx_posit3`) => {
@@ -465,7 +475,7 @@ func sees (s) {
 ;; A_Look of the table: a monster that sees goes to its chase.
 func look (s) {
     if sees(s) {
-        `P_SetMobjState(MO($s:int), MO($s:int)->info->seestate);`
+        to_row(s, tb.kind(s).rows.see)
     }
 }
 
@@ -498,11 +508,11 @@ func hunt (s) {
             }
             nil
         }
-        `:boolean MO($s:int)->info->meleestate` && check_melee_range(s) => {
-            `if (MO($s:int)->info->attacksound) S_StartSound(MO($s:int), MO($s:int)->info->attacksound);`
+        (tb.kind(s).rows.melee != 0) && check_melee_range(s) => {
+            start_sound(s, tb.kind(s).sounds.attack)
             :melee
         }
-        `:boolean MO($s:int)->info->missilestate`
+        (tb.kind(s).rows.missile != 0)
             && !(`:boolean gameskill < sk_nightmare && !fastparm && MO($s:int)->movecount`)
             && check_missile_range(s) => {
             set_flags(s, bit.or(flags(s), MF_JUSTATTACKED))
@@ -513,8 +523,8 @@ func hunt (s) {
             if `:boolean --MO($s:int)->movecount < 0` || !step(s) {
                 new_chase_dir(s)
             }
-            if `:boolean MO($s:int)->info->activesound` && (random() < 3) {
-                `S_StartSound(MO($s:int), MO($s:int)->info->activesound);`
+            if (tb.kind(s).sounds.active != 0) && (random() < 3) {
+                start_sound(s, tb.kind(s).sounds.active)
             }
             nil
         }
@@ -524,9 +534,9 @@ func hunt (s) {
 ;; A_Chase of the table: what the chase decided, as the row of the kind.
 func chase (s) {
     match hunt(s) {
-        :lost    => `P_SetMobjState(MO($s:int), MO($s:int)->info->spawnstate);`
-        :melee   => `P_SetMobjState(MO($s:int), MO($s:int)->info->meleestate);`
-        :missile => `P_SetMobjState(MO($s:int), MO($s:int)->info->missilestate);`
+        :lost    => to_row(s, tb.kind(s).rows.spawn)
+        :melee   => to_row(s, tb.kind(s).rows.melee)
+        :missile => to_row(s, tb.kind(s).rows.missile)
         else     => nil
     }
 }
@@ -545,13 +555,13 @@ func face_target (s) {
 
 ;; A_Pain: its cry of pain.
 func pain (s) {
-    `if (MO($s:int)->info->painsound) S_StartSound(MO($s:int), MO($s:int)->info->painsound);`
+    start_sound(s, tb.kind(s).sounds.pain)
 }
 
 ;; A_Scream: its cry of death (one of a few, by chance, for the zombies
 ;; and the imps); the bosses are heard everywhere.
 func scream (s) {
-    val death = `:number.integer MO($s:int)->info->deathsound`
+    val death = tb.kind(s).sounds.death
     if death != 0 {
         val sound = ifs {
             (death >= `:number.integer sfx_podth1`) && (death <= `:number.integer sfx_podth3`) => {

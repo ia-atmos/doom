@@ -19,6 +19,7 @@ val fx = import "../fx.atm"
 import "thinkers.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
+val tb = import "table.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -98,28 +99,51 @@ val ONCEILINGZ = `:number.integer ONCEILINGZ`
 
 func random () { `:number.integer P_Random()` }
 
+;; If the kind `k` has the flag `f`.
+func has (k, f) {
+    bit.and(k.flags, f) != 0
+}
+
+;; The sound `snd` (0: none) of the thing `s`.
+func sound (s, snd) {
+    if snd != 0 {
+        `S_StartSound(MO($s:int), $snd:int);`
+    }
+}
+
 ;; P_SpawnMobj: a thing of the kind `kind` at (x, y, z), z on the floor
 ;; (ONFLOORZ) or under the ceiling (ONCEILINGZ): its slot.
 func spawn_mobj (x, y, z, kind) {
     `NEW = Z_Malloc(sizeof(*NEW), PU_LEVEL, NULL); memset(NEW, 0, sizeof(*NEW));`
+    val k = tb.KINDS@kind
+    val radius = k.radius
+    val height = k.height
+    val flags = k.flags
+    val health = k.health
     `NEW->type = $kind:int; NEW->info = &mobjinfo[$kind:int];`
     `NEW->x = $x:int; NEW->y = $y:int;`
-    `NEW->radius = NEW->info->radius; NEW->height = NEW->info->height;`
-    `NEW->flags = NEW->info->flags; NEW->health = NEW->info->spawnhealth;`
+    `NEW->radius = $radius:int; NEW->height = $height:int;`
+    `NEW->flags = $flags:int; NEW->health = $health:int;`
     if `:boolean gameskill != sk_nightmare` {
-        `NEW->reactiontime = NEW->info->reactiontime;`
+        val reaction = k.reaction
+        `NEW->reactiontime = $reaction:int;`
     }
     val look = random() % `:number.integer MAXPLAYERS`
     `NEW->lastlook = $look:int;`
     ;; its first row, with no action
-    `NEW->state = &states[NEW->info->spawnstate]; NEW->tics = NEW->state->tics;`
-    `NEW->sprite = NEW->state->sprite; NEW->frame = NEW->state->frame;`
+    val st = k.rows.spawn
+    val r = tb.ROWS@st
+    val tics = r.tics
+    val sprite = r.sprite
+    val frame = r.frame
+    `NEW->state = &states[$st:int]; NEW->tics = $tics:int;`
+    `NEW->sprite = $sprite:int; NEW->frame = $frame:int;`
     ;; in its block and its sector, between their heights
     `P_SetThingPosition(NEW);`
     `NEW->floorz = NEW->subsector->sector->floorheight; NEW->ceilingz = NEW->subsector->sector->ceilingheight;`
     ifs {
         z == ONFLOORZ   => { `NEW->z = NEW->floorz;` }
-        z == ONCEILINGZ => { `NEW->z = NEW->ceilingz - NEW->info->height;` }
+        z == ONCEILINGZ => { `NEW->z = NEW->ceilingz - $height:int;` }
         else            => { `NEW->z = $z:int;` }
     }
     `NEW->thinker.function.acp1 = (actionf_p1) P_MobjThinker;`
@@ -130,7 +154,7 @@ func spawn_mobj (x, y, z, kind) {
 ;; The z of a thing of the kind `i` born on the map: on the ceiling, or
 ;; on the floor.
 func map_z (i) {
-    if `:boolean mobjinfo[$i:int].flags & MF_SPAWNCEILING` => ONCEILINGZ => ONFLOORZ
+    if has(tb.KINDS@i, `:number.integer MF_SPAWNCEILING`) => ONCEILINGZ => ONFLOORZ
 }
 
 ;; The angle of a thing of the map, in eighths.
@@ -162,17 +186,13 @@ func spawn_map_thing () {
                 else => `:number.integer (int) (1U << ((gameskill - 1) & 0x1F))`
             }
             if `:boolean MT->options & $skill:int` {
-                var i = 0
-                loop {
-                    until (i == `:number.integer NUMMOBJTYPES`) || `:boolean mobjinfo[$i:int].doomednum == $t:int`
-                    set i = i + 1
-                }
-                if i == `:number.integer NUMMOBJTYPES` {
+                val i = tb.DOOMED@t
+                if i == nil {
                     `I_Error("P_SpawnMapThing: Unknown type %i at (%i, %i)", MT->type, MT->x, MT->y);`
                 }
                 ifs {
-                    `:boolean deathmatch && (mobjinfo[$i:int].flags & MF_NOTDMATCH)` => {}
-                    `:boolean nomonsters && ($i:int == MT_SKULL || (mobjinfo[$i:int].flags & MF_COUNTKILL))` => {}
+                    `:boolean deathmatch` && has(tb.KINDS@i, `:number.integer MF_NOTDMATCH`) => {}
+                    `:boolean nomonsters` && ((i == `:number.integer MT_SKULL`) || has(tb.KINDS@i, `:number.integer MF_COUNTKILL`)) => {}
                     else => {
                         val s = spawn_mobj(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, map_z(i), i)
                         `MO($s:int)->spawnpoint = *MT;`
@@ -271,8 +291,9 @@ func check_missile_spawn (s) {
 func launch (s, an) {
     val a = fx.ushr(an, `:number.integer ANGLETOFINESHIFT`)
     `MO($s:int)->angle = $an:int;`
-    `MO($s:int)->momx = FixedMul(MO($s:int)->info->speed, finecosine[$a:int]);`
-    `MO($s:int)->momy = FixedMul(MO($s:int)->info->speed, finesine[$a:int]);`
+    val speed = tb.kind(s).speed
+    `MO($s:int)->momx = FixedMul($speed:int, finecosine[$a:int]);`
+    `MO($s:int)->momy = FixedMul($speed:int, finesine[$a:int]);`
 }
 
 ;; P_SpawnMissile: the missile `kind` of the monster `src` at `dest`
@@ -280,7 +301,7 @@ func launch (s, an) {
 func spawn_missile (src, dest, kind) {
     val s = spawn_mobj(`:number.integer MO($src:int)->x`, `:number.integer MO($src:int)->y`,
                        `:number.integer MO($src:int)->z + 4*8*FRACUNIT`, kind)
-    `if (MO($s:int)->info->seesound) S_StartSound(MO($s:int), MO($s:int)->info->seesound);`
+    sound(s, tb.kind(s).sounds.see)
     `MO($s:int)->target = MO($src:int);`
     var an = `:number.integer R_PointToAngle2(MO($src:int)->x, MO($src:int)->y, MO($dest:int)->x, MO($dest:int)->y)`
     if `:boolean MO($dest:int)->flags & MF_SHADOW` {
@@ -290,7 +311,7 @@ func spawn_missile (src, dest, kind) {
     launch(s, an)
     var dist = map.aprox_distance(`:number.integer MO($dest:int)->x - MO($src:int)->x`,
                                   `:number.integer MO($dest:int)->y - MO($src:int)->y`)
-    set dist = dist // `:number.integer MO($s:int)->info->speed`
+    set dist = dist // tb.kind(s).speed
     if dist < 1 {
         set dist = 1
     }
@@ -320,10 +341,11 @@ func spawn_player_missile (src, kind) {
     }
     val s = spawn_mobj(`:number.integer MO($src:int)->x`, `:number.integer MO($src:int)->y`,
                        `:number.integer MO($src:int)->z + 4*8*FRACUNIT`, kind)
-    `if (MO($s:int)->info->seesound) S_StartSound(MO($s:int), MO($s:int)->info->seesound);`
+    sound(s, tb.kind(s).sounds.see)
     `MO($s:int)->target = MO($src:int);`
     launch(s, an)
-    `MO($s:int)->momz = FixedMul(MO($s:int)->info->speed, $slope:int);`
+    val speed = tb.kind(s).speed
+    `MO($s:int)->momz = FixedMul($speed:int, $slope:int);`
     check_missile_spawn(s)
 }
 
