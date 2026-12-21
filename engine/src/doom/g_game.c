@@ -1057,6 +1057,7 @@ void G_Ticker (void)
 // Called at the start.
 // Called by the game initialization functions.
 //
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_InitPlayer (int player) 
 {
     // clear everything else to defaults
@@ -1283,6 +1284,7 @@ void G_DoReborn (int playernum)
     {
 	// respawn at the start
 
+
 	// first dissasociate the corpse 
 	players[playernum].mo->player = NULL;   
 		 
@@ -1314,6 +1316,7 @@ void G_DoReborn (int playernum)
 	P_SpawnPlayer (&playerstarts[playernum]); 
     } 
 } 
+#endif
  
  
 void G_ScreenShot (void) 

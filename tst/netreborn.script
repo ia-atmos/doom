@@ -1,0 +1,11 @@
+# A net game of one player, with no monsters but a baron in front of
+# the player, who dies, and is born again at its start (a key), with the
+# fog of a teleport and its corpse in the body queue; twice.
+20  spawn 15 256        # MT_BRUISER, 256 units ahead
+700 shot dead1.ppm
+720 press space         # born again
+760 shot reborn1.ppm
+1500 shot dead2.ppm
+1520 press space
+1560 shot reborn2.ppm
+1700 quit

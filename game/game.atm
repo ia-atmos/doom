@@ -1,0 +1,167 @@
+;; THE GAME
+;;
+;; What g_game.c does for the game as a whole, one part at a time (slice
+;; 6): here, the players between their lives (G_PlayerReborn), at the end
+;; of a level (G_PlayerFinishLevel), and where a player is born again
+;; (G_CheckSpot, G_DeathMatchSpawnPlayer, G_DoReborn): its start, if
+;; nothing stands there, or a spot of deathmatch at random, with the fog
+;; of a teleport and the corpse that stays (the body queue).
+;;
+;; g_game.c is included, with these left out of it (G_GAME_ATM); the rest
+;; of it stays C until its part. The player and its thing are structs of C; a spot is
+;; a pointer to a map thing of C (`:native.pointer`).
+
+import "thinkers.atm"
+val collide = import "collide.atm"
+
+```:prelude.c
+// these six are left out of g_game.c (G_GAME_ATM), for the ones below:
+// g_game.c calls them too (G_Ticker, G_DoCompleted, ...)
+#define G_GAME_ATM
+#include "g_game.c"
+
+#define PL(p) (&players[p])
+#define MT(mt) ((mapthing_t*) (mt))
+
+static AVal GG_FINISH = A_NIL_INIT, GG_REBORN = A_NIL_INIT, GG_DMSPAWN = A_NIL_INIT, GG_DOREBORN = A_NIL_INIT;
+
+void G_InitPlayer (int p)              { G_PlayerReborn(p); }
+void G_PlayerFinishLevel (int p)       { doom_fn(GG_FINISH, 1, p); }
+void G_PlayerReborn (int p)            { doom_start(); doom_fn(GG_REBORN, 1, p); }
+void G_DeathMatchSpawnPlayer (int p)   { doom_fn(GG_DMSPAWN, 1, p); }
+void G_DoReborn (int p)                { doom_fn(GG_DOREBORN, 1, p); }
+```
+
+val FRACBITS = 16
+val MAXPLAYERS = `:number.integer MAXPLAYERS`
+val BODYQUESIZE = `:number.integer BODYQUESIZE`
+
+func random () { `:number.integer P_Random()` }
+
+;; G_PlayerFinishLevel: what a player loses at the end of a level: its
+;; powers, its keys, the flashes of its screen.
+func finish_level (p) {
+    `memset(PL($p:int)->powers, 0, sizeof(PL($p:int)->powers));`
+    `memset(PL($p:int)->cards, 0, sizeof(PL($p:int)->cards));`
+    `PL($p:int)->mo->flags &= ~MF_SHADOW;`        ;; invisible no more
+    `PL($p:int)->extralight = 0;`                 ;; the flashes of the gun
+    `PL($p:int)->fixedcolormap = 0;`              ;; the goggles
+    `PL($p:int)->damagecount = 0; PL($p:int)->bonuscount = 0;`
+}
+
+;; G_PlayerReborn: a new life, with a pistol and some bullets (or what a
+;; dehacked patch says); the player keeps its frags and its counts.
+func reborn (p) {
+    `{ player_t keep = *PL($p:int); memset(PL($p:int), 0, sizeof(player_t));`
+    `  memcpy(PL($p:int)->frags, keep.frags, sizeof(keep.frags));`
+    `  PL($p:int)->killcount = keep.killcount; PL($p:int)->itemcount = keep.itemcount; PL($p:int)->secretcount = keep.secretcount; }`
+    `PL($p:int)->usedown = PL($p:int)->attackdown = true;`      ;; nothing at once
+    `PL($p:int)->playerstate = PST_LIVE;`
+    `PL($p:int)->health = deh_initial_health;`
+    `PL($p:int)->readyweapon = PL($p:int)->pendingweapon = wp_pistol;`
+    `PL($p:int)->weaponowned[wp_fist] = true; PL($p:int)->weaponowned[wp_pistol] = true;`
+    `PL($p:int)->ammo[am_clip] = deh_initial_bullets;`
+    `for (int i = 0; i < NUMAMMO; i++) PL($p:int)->maxammo[i] = maxammo[i];`
+}
+
+;; The offset of the fog of a spot that faces the eighth `an` (a fine
+;; angle), as the original reads it, out of the bounds of its tables for
+;; the four angles below zero.
+func ahead (an) {
+    ifs {
+        an == 4096 => [`:number.integer finetangent[2048]`, `:number.integer finetangent[0]`]
+        an == 5120 => [`:number.integer finetangent[3072]`, `:number.integer finetangent[1024]`]
+        an == 6144 => [`:number.integer finesine[0]`, `:number.integer finetangent[2048]`]
+        an == 7168 => [`:number.integer finesine[1024]`, `:number.integer finetangent[3072]`]
+        (an == 0) || (an == 1024) || (an == 2048) || (an == 3072) => {
+            [`:number.integer finecosine[$an:int]`, `:number.integer finesine[$an:int]`]
+        }
+        else => {
+            `I_Error("G_CheckSpot: unexpected angle %d\n", $an:int);`
+            [0, 0]
+        }
+    }
+}
+
+;; G_CheckSpot: if the player `p` can be born at the spot `mt`. At the
+;; start of a level, a spot that no player before it took; else a spot
+;; where it fits, and its corpse stays in the body queue (the oldest of
+;; them goes), and a fog comes out ahead of the spot.
+func check_spot (p, mt) {
+    val x = `:number.integer MT($mt:pointer)->x << FRACBITS`
+    val y = `:number.integer MT($mt:pointer)->y << FRACBITS`
+    if `:boolean !PL($p:int)->mo` {
+        loop i in p {
+            if `:boolean PL($i:int)->mo->x == $x:int && PL($i:int)->mo->y == $y:int` {
+                return(false)
+            }
+        }
+        return(true)
+    }
+    if !collide.check_position(`:number.integer th_find(PL($p:int)->mo)`, x, y) {
+        return(false)
+    }
+    if `:boolean bodyqueslot >= BODYQUESIZE` {
+        `P_RemoveMobj(bodyque[bodyqueslot % BODYQUESIZE]);`
+    }
+    `bodyque[bodyqueslot % BODYQUESIZE] = PL($p:int)->mo; bodyqueslot++;`
+    val an = `:number.integer (int) (((uint32_t) ANG45 * (uint32_t) ((signed int) MT($mt:pointer)->angle / 45)) >> ANGLETOFINESHIFT)`
+    val a = ahead(an)
+    val xa = a[0]
+    val ya = a[1]
+    `{ mobj_t* fog = P_SpawnMobj((fixed_t) ($x:int + 20 * (int64_t) $xa:int), (fixed_t) ($y:int + 20 * (int64_t) $ya:int), R_PointInSubsector($x:int, $y:int)->sector->floorheight, MT_TFOG);`
+    `  if (players[consoleplayer].viewz != 1) S_StartSound(fog, sfx_telept); }`    ;; not at the first frame
+    true
+}
+
+;; The spot of a start of the map: of a player, or of deathmatch.
+func start (i)    { `:atmos a_ptr(&playerstarts[$i:int])` }
+func dm_start (i) { `:atmos a_ptr(&deathmatchstarts[$i:int])` }
+
+;; G_DeathMatchSpawnPlayer: the player `p` at a spot of deathmatch, one
+;; that fits of 20 at random; else at its start.
+func dm_spawn (p) {
+    val n = `:number.integer deathmatch_p - deathmatchstarts`
+    if n < 4 {
+        `I_Error("Only %i deathmatch spots, 4 required", $n:int);`
+    }
+    loop _ in 20 {
+        val i = random() % n
+        if check_spot(p, dm_start(i)) {
+            `deathmatchstarts[$i:int].type = $p:int + 1; P_SpawnPlayer(&deathmatchstarts[$i:int]);`
+            return(nil)
+        }
+    }
+    `P_SpawnPlayer(&playerstarts[$p:int]);`
+}
+
+;; G_DoReborn: a dead player comes back. Alone, the level starts again;
+;; in a net game, the player is born at its start, or at another start
+;; that fits (as if of that player), or at a spot of deathmatch.
+func do_reborn (p) {
+    if `:boolean !netgame` {
+        `gameaction = ga_loadlevel;`
+        return(nil)
+    }
+    `PL($p:int)->mo->player = NULL;`             ;; its corpse
+    if `:boolean deathmatch` {
+        dm_spawn(p)
+        return(nil)
+    }
+    if check_spot(p, start(p)) {
+        `P_SpawnPlayer(&playerstarts[$p:int]);`
+        return(nil)
+    }
+    loop i in MAXPLAYERS {
+        if check_spot(p, start(i)) {
+            `playerstarts[$i:int].type = $p:int + 1; P_SpawnPlayer(&playerstarts[$i:int]); playerstarts[$i:int].type = $i:int + 1;`
+            return(nil)
+        }
+    }
+    `P_SpawnPlayer(&playerstarts[$p:int]);`
+}
+
+`GG_FINISH   = $finish_level; a_inc(GG_FINISH);`
+`GG_REBORN   = $reborn;       a_inc(GG_REBORN);`
+`GG_DMSPAWN  = $dm_spawn;     a_inc(GG_DMSPAWN);`
+`GG_DOREBORN = $do_reborn;    a_inc(GG_DOREBORN);`

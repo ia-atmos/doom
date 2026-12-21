@@ -114,3 +114,6 @@ no decision needed), **done**, **closed** (settled with no change),
 | 98 | The whole logic in Atmos, frame by frame; a hierarchical save | new goal of the author, 2026-12-16 |
 | 99 | State variables must go: `doc/state.md` | in work |
 | 100 | The implementation plan of the whole logic | written 2026-12-16 |
+| 116 | Slice 3, the player and its weapons | done 2026-12-17 |
+| 117 | Slice 4, the objects and the monsters | done 2026-12-18 |
+| 118 | C files included with renamed functions: their internal calls go to C | open (2026-12-21) |
