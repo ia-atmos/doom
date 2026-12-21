@@ -224,7 +224,7 @@ void P_Init (void) {
 func indices (v) {
     val ix = []
     loop i, x in v {
-        set ix@x = i
+        set ix[x] = i
     }
     ix
 }
@@ -238,12 +238,12 @@ func name (t) {
 val ROW = do {
     val ix = []
     loop i, r in info.rows {
-        set ix@(r.name) = i
+        set ix[r.name] = i
     }
     ix
 }
 func row (t) {
-    if t => ROW@t => 0
+    if t => ROW[t] => 0
 }
 
 ;; The index of the sound of the tag `t` (0, sfx_None, for none).
@@ -257,9 +257,9 @@ func sound (t) {
 
 ;; THE TABLE FOR THE PROGRAM, by the indices of C (the index of a row
 ;; is in the things and the weapons of C, `state`; of a kind, `type`):
-;; ROWS@st is [sprite, frame (lit: + 0x8000), tics, next, act, misc1,
+;; ROWS[st] is [sprite, frame (lit: + 0x8000), tics, next, act, misc1,
 ;; misc2], the next row by its index and the action by its tag (false
-;; for none); KINDS@type is the kind with its flags as bits of C, the
+;; for none); KINDS[type] is the kind with its flags as bits of C, the
 ;; first rows of its phases and its sounds by their indices (0: none).
 ;; Made once by `fill`, from game/info.atm.
 val ROWS  = []
@@ -268,7 +268,7 @@ val DOOMED = []     ;; the first kind of each number of the map (doomednum)
 
 ;; The index of the row of the tag `t` (:poss.stnd.1).
 func at (t) {
-    ROW@t
+    ROW[t]
 }
 
 ;; The row of the thing `s`, by its index.
@@ -278,7 +278,7 @@ func state (s) {
 
 ;; The kind of the thing `s`.
 func kind (s) {
-    KINDS@(`:number.integer MO($s:int)->type`)
+    KINDS[`:number.integer MO($s:int)->type`]
 }
 
 ;; The action of the row `st` on the thing `s`: a function of C (or of
@@ -290,7 +290,7 @@ func act (st, s) {
 ;; Fills the table for the program and the arrays of C: the names of the
 ;; sprites, the rows, the kinds.
 ;; THE PATCH: the fields that it changes, of rows (by their tags) and of
-;; kinds (by their names), [rows=[@(:row)=[...]], kinds=[name=[...]]].
+;; kinds (by their names), [rows=[.[:row]=[...]], kinds=[name=[...]]].
 func patch () {
     val p = `:number.integer M_CheckParmWithArgs("-patch", 1)`
     if p == 0 {
@@ -312,17 +312,17 @@ func over (a, b) {
     }
     val c = []
     loop k, x in a {
-        set c@k = x
+        set c[k] = x
     }
     loop k, x in b {
-        set c@k = x
+        set c[k] = x
     }
     c
 }
 
 ;; A field of a patch `p` (nil: none) of a row, or else `v`.
 func field (p, k, v) {
-    if (p != nil) && (p@k != nil) => p@k => v
+    if (p != nil) && (p[k] != nil) => p[k] => v
 }
 
 func fill () {
@@ -334,18 +334,18 @@ func fill () {
     `sprnames[NUMSPRITES] = NULL;`
     val spr = indices(info.sprites)
     loop i, r0 in info.rows {
-        val pr = pt.rows@(r0.name)
+        val pr = pt.rows[r0.name]
         val r = over(r0, pr)
-        set ROWS@i = [
-            sprite = spr@(r.sprite),
+        set ROWS[i] = [
+            sprite = spr[r.sprite],
             frame  = if r.bright => (r.frame + 0x8000) => r.frame,
             tics   = r.tics,
             next   = row(r.next),
             act    = r.act,
-            misc1  = field(pr, :misc1, if r0.misc => r0.misc@0 => 0),
-            misc2  = field(pr, :misc2, if r0.misc => r0.misc@1 => 0),
+            misc1  = field(pr, :misc1, if r0.misc => r0.misc[0] => 0),
+            misc2  = field(pr, :misc2, if r0.misc => r0.misc[1] => 0),
         ]
-        val x = ROWS@i
+        val x = ROWS[i]
         val sp = x.sprite
         val frame = x.frame
         val tics = x.tics
@@ -356,16 +356,16 @@ func fill () {
         `tb_row($i:int, $sp:int, $frame:int, $tics:int, $a:text, $next:int, $m1:int, $m2:int);`
     }
     loop i, k in info.order {
-        val pk = pt.kinds@k
-        val kd = over(info.kinds@k, pk)
+        val pk = pt.kinds[k]
+        val kd = over(info.kinds[k], pk)
         var flags = 0
         loop _, f in kd.flags {
             val n = name(f)
             set flags = flags + `:number.integer tb_flag($n:text)`
         }
-        val rs = over((info.kinds@k).rows, pk && pk.rows)
-        val ss = over((info.kinds@k).sounds, pk && pk.sounds)
-        set KINDS@i = [
+        val rs = over((info.kinds[k]).rows, pk && pk.rows)
+        val ss = over((info.kinds[k]).sounds, pk && pk.sounds)
+        set KINDS[i] = [
             name = k, doomednum = kd.doomednum, health = kd.health,
             speed = kd.speed, mass = kd.mass, damage = kd.damage,
             radius = kd.radius, height = kd.height, reaction = kd.reaction,
@@ -380,9 +380,9 @@ func fill () {
                 death = sound(ss.death), active = sound(ss.active),
             ],
         ]
-        val x = KINDS@i
-        if DOOMED@(x.doomednum) == nil {
-            set DOOMED@(x.doomednum) = i
+        val x = KINDS[i]
+        if DOOMED[x.doomednum] == nil {
+            set DOOMED[x.doomednum] = i
         }
         ;; the fields of mobjinfo_t, in their order
         val v = [

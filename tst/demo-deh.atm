@@ -1,7 +1,7 @@
 [
     rows = [
-        @(:poss.run.1) = [tics=2],
-        @(:sarg.run.1) = [frame=0, bright=true],
+        .[:poss.run.1] = [tics=2],
+        .[:sarg.run.1] = [frame=0, bright=true],
     ],
     kinds = [
         possessed = [health=10, speed=12, sounds=[see=:bgsit1]],

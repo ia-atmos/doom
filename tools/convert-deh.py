@@ -6,7 +6,7 @@
 #     tools/convert-deh.py mod.deh > mod.atm
 #     doom -patch mod.atm
 #
-# A patch is [rows=[@(:row)=[...]], kinds=[name=[...]]]: only the fields
+# A patch is [rows=[.[:row]=[...]], kinds=[name=[...]]]: only the fields
 # that the .deh changes, by the names of game/info.atm. The sections of
 # the table are converted: Thing, Frame, Pointer. The others (Sound,
 # Ammo, Weapon, Text, Misc, Cheat, ...) are listed on stderr, and left
@@ -143,7 +143,7 @@ def fields(d):
 print("[")
 print("    rows = [")
 for name, d in pr.items():
-    print("        @(%s) = [%s]," % (name, fields(d)))
+    print("        .[%s] = [%s]," % (name, fields(d)))
 print("    ],")
 print("    kinds = [")
 for name, d in pk.items():

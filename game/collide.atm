@@ -648,8 +648,8 @@ func aim_traverse (it) {
             !has(`:number.integer MO($t:int)->flags`, MF_SHOOTABLE) => true
             else => {
                 val sl = thing_slopes(t, it.frac)
-                val top = sl@0
-                val bottom = sl@1
+                val top = sl[0]
+                val bottom = sl[1]
                 ifs {
                     top < bottom_slope => true      ;; over it
                     bottom > top_slope => true      ;; under it
@@ -674,7 +674,7 @@ func aim_line_attack (s, angle, distance) {
     set bottom_slope = `:number.integer -(SCREENHEIGHT/2)*FRACUNIT/(SCREENWIDTH/2)`
     `linetarget = NULL;`
     map.path_traverse(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`,
-        end@0, end@1, `:number.integer PT_ADDLINES|PT_ADDTHINGS`, aim_traverse)
+        end[0], end[1], `:number.integer PT_ADDLINES|PT_ADDTHINGS`, aim_traverse)
     if `:boolean linetarget` => aim_slope => 0
 }
 
@@ -714,9 +714,9 @@ func shoot_traverse (it) {
             true                        ;; the shot goes on
         } else {
             val p = shot_point(it.frac, 4 * FRACUNIT)
-            val x = p@0
-            val y = p@1
-            val z = p@2
+            val x = p[0]
+            val y = p[1]
+            val z = p[2]
             ifs {
                 `:boolean lines[$l:int].frontsector->ceilingpic == skyflatnum` && `:boolean $z:int > lines[$l:int].frontsector->ceilingheight` => false
                 `:boolean lines[$l:int].frontsector->ceilingpic == skyflatnum && lines[$l:int].backsector && lines[$l:int].backsector->ceilingpic == skyflatnum` => false
@@ -734,13 +734,13 @@ func shoot_traverse (it) {
             else => {
                 val sl = thing_slopes(t, it.frac)
                 ifs {
-                    sl@0 < aim_slope => true        ;; over it
-                    sl@1 > aim_slope => true        ;; under it
+                    sl[0] < aim_slope => true        ;; over it
+                    sl[1] > aim_slope => true        ;; under it
                     else => {
                         val p = shot_point(it.frac, 10 * FRACUNIT)
-                        val x = p@0
-                        val y = p@1
-                        val z = p@2
+                        val x = p[0]
+                        val y = p[1]
+                        val z = p[2]
                         val dmg = la_damage
                         if has(`:number.integer MO($t:int)->flags`, MF_NOBLOOD) {
                             `P_SpawnPuff($x:int, $y:int, $z:int);`
@@ -765,7 +765,7 @@ func line_attack (s, angle, distance, slope, damage) {
     set la_damage = damage
     set aim_slope = slope
     map.path_traverse(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`,
-        end@0, end@1, `:number.integer PT_ADDLINES|PT_ADDTHINGS`, shoot_traverse)
+        end[0], end[1], `:number.integer PT_ADDLINES|PT_ADDTHINGS`, shoot_traverse)
 }
 
 ;; P_UseLines: the first special line in front of the player, in range,

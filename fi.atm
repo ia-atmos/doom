@@ -229,7 +229,7 @@ task FI_Text (text) {
         var x = 10
         var y = 10
         loop i in math.min(chars, #text) {
-            val c = text@i
+            val c = text[i]
             if c == 10 {                ;; a new line
                 set x = 10
                 set y += 11
@@ -310,43 +310,43 @@ task FI_Art (episode) {
 ;; The kind of the monster `num` of the cast (game/info.atm), and the
 ;; time of a row.
 func cast_kind (num) {
-    tb.KINDS@(`:number.integer FI_ORDER[$num:int].type`)
+    tb.KINDS[`:number.integer FI_ORDER[$num:int].type`]
 }
 func tics_of (st) {
-    (tb.ROWS@st).tics
+    (tb.ROWS[st]).tics
 }
 
 ;; The sound of a row of the cast, when it enters it (0: none).
 val CAST_SOUNDS = [
-    @(tb.at(:play.atk.1)) = `:number.integer sfx_dshtgn`,
-    @(tb.at(:poss.atk.2)) = `:number.integer sfx_pistol`,
-    @(tb.at(:spos.atk.2)) = `:number.integer sfx_shotgn`,
-    @(tb.at(:vile.atk.2)) = `:number.integer sfx_vilatk`,
-    @(tb.at(:skel.fist.2)) = `:number.integer sfx_skeswg`,
-    @(tb.at(:skel.fist.4)) = `:number.integer sfx_skepch`,
-    @(tb.at(:skel.miss.2)) = `:number.integer sfx_skeatk`,
-    @(tb.at(:fatt.atk.8)) = `:number.integer sfx_firsht`,
-    @(tb.at(:fatt.atk.5)) = `:number.integer sfx_firsht`,
-    @(tb.at(:fatt.atk.2)) = `:number.integer sfx_firsht`,
-    @(tb.at(:cpos.atk.2)) = `:number.integer sfx_shotgn`,
-    @(tb.at(:cpos.atk.3)) = `:number.integer sfx_shotgn`,
-    @(tb.at(:cpos.atk.4)) = `:number.integer sfx_shotgn`,
-    @(tb.at(:troo.atk.3)) = `:number.integer sfx_claw`,
-    @(tb.at(:sarg.atk.2)) = `:number.integer sfx_sgtatk`,
-    @(tb.at(:boss.atk.2)) = `:number.integer sfx_firsht`,
-    @(tb.at(:bos2.atk.2)) = `:number.integer sfx_firsht`,
-    @(tb.at(:head.atk.2)) = `:number.integer sfx_firsht`,
-    @(tb.at(:skull.atk.2)) = `:number.integer sfx_sklatk`,
-    @(tb.at(:spid.atk.2)) = `:number.integer sfx_shotgn`,
-    @(tb.at(:spid.atk.3)) = `:number.integer sfx_shotgn`,
-    @(tb.at(:bspi.atk.2)) = `:number.integer sfx_plasma`,
-    @(tb.at(:cyber.atk.2)) = `:number.integer sfx_rlaunc`,
-    @(tb.at(:cyber.atk.4)) = `:number.integer sfx_rlaunc`,
-    @(tb.at(:cyber.atk.6)) = `:number.integer sfx_rlaunc`,
-    @(tb.at(:pain.atk.3)) = `:number.integer sfx_sklatk`,
+    .[tb.at(:play.atk.1)] = `:number.integer sfx_dshtgn`,
+    .[tb.at(:poss.atk.2)] = `:number.integer sfx_pistol`,
+    .[tb.at(:spos.atk.2)] = `:number.integer sfx_shotgn`,
+    .[tb.at(:vile.atk.2)] = `:number.integer sfx_vilatk`,
+    .[tb.at(:skel.fist.2)] = `:number.integer sfx_skeswg`,
+    .[tb.at(:skel.fist.4)] = `:number.integer sfx_skepch`,
+    .[tb.at(:skel.miss.2)] = `:number.integer sfx_skeatk`,
+    .[tb.at(:fatt.atk.8)] = `:number.integer sfx_firsht`,
+    .[tb.at(:fatt.atk.5)] = `:number.integer sfx_firsht`,
+    .[tb.at(:fatt.atk.2)] = `:number.integer sfx_firsht`,
+    .[tb.at(:cpos.atk.2)] = `:number.integer sfx_shotgn`,
+    .[tb.at(:cpos.atk.3)] = `:number.integer sfx_shotgn`,
+    .[tb.at(:cpos.atk.4)] = `:number.integer sfx_shotgn`,
+    .[tb.at(:troo.atk.3)] = `:number.integer sfx_claw`,
+    .[tb.at(:sarg.atk.2)] = `:number.integer sfx_sgtatk`,
+    .[tb.at(:boss.atk.2)] = `:number.integer sfx_firsht`,
+    .[tb.at(:bos2.atk.2)] = `:number.integer sfx_firsht`,
+    .[tb.at(:head.atk.2)] = `:number.integer sfx_firsht`,
+    .[tb.at(:skull.atk.2)] = `:number.integer sfx_sklatk`,
+    .[tb.at(:spid.atk.2)] = `:number.integer sfx_shotgn`,
+    .[tb.at(:spid.atk.3)] = `:number.integer sfx_shotgn`,
+    .[tb.at(:bspi.atk.2)] = `:number.integer sfx_plasma`,
+    .[tb.at(:cyber.atk.2)] = `:number.integer sfx_rlaunc`,
+    .[tb.at(:cyber.atk.4)] = `:number.integer sfx_rlaunc`,
+    .[tb.at(:cyber.atk.6)] = `:number.integer sfx_rlaunc`,
+    .[tb.at(:pain.atk.3)] = `:number.integer sfx_sklatk`,
 ]
 func cast_sound (st) {
-    CAST_SOUNDS@st || 0
+    CAST_SOUNDS[st] || 0
 }
 
 func fi_cast_see (num) {
@@ -404,7 +404,7 @@ task FI_Cast () {
         } else {
             var stop = false    ;; the attack of the player has one row ("gross hack")
 
-            if (tics_of(st) == -1) || ((tb.ROWS@st).next == 0) {
+            if (tics_of(st) == -1) || ((tb.ROWS[st]).next == 0) {
                 ;; the last row of a death: the next monster
                 set num   = (num + 1) % (`:number arrlen(FI_ORDER)`)
                 set dying = false
@@ -418,7 +418,7 @@ task FI_Cast () {
                 if st == tb.at(:play.atk.1) {
                     set stop = true
                 } else {
-                    set st = (tb.ROWS@st).next
+                    set st = (tb.ROWS[st]).next
                     set frames += 1
                     val snd = cast_sound(st)
                     if snd != 0 {

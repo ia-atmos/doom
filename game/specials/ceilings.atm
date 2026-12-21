@@ -250,7 +250,7 @@ func stop (recs, ceils, t, halt) {
     var n = 0
     val h = if halt => 1 => 0
     loop slot, r in iter.kv(recs) {
-        val p = data.at(ceils@slot)
+        val p = data.at(ceils[slot])
         if (p != nil) && (p != ::done::) && (r.tag == t) && `:boolean ceil_listed($slot:int)`
             && (`:boolean ceil_stopped($slot:int)` != halt)
         {
@@ -274,7 +274,7 @@ spawn {
                     val news = []
                     match tag(e) {
                         :ceil.ev.do => {
-                            val k = KINDS@(e.kind)
+                            val k = KINDS[e.kind]
                             val l = e.line
                             if (k == :fastCrushAndRaise) || (k == :silentCrushAndRaise) || (k == :crushAndRaise) {
                                 stop(recs, ceils, `:number.integer lines[$l:int].tag`, false)
@@ -332,7 +332,7 @@ spawn {
                         ;; a door line on its sector: the struct read as a
                         ;; door, whose direction is the speed of the ceiling
                         :ceil.ev.door => {
-                            val r = recs@(e.slot)
+                            val r = recs[e.slot]
                             ifs {
                                 r.speed == -1 => set r.speed = 1
                                 e.player < 0 => nil
@@ -358,19 +358,19 @@ spawn {
                         }
                     }
                     loop r in iter.v(news) {
-                        set recs@(r.slot) = r
-                        set ceils@(r.slot) = spawn @ts Ceiling(r)
+                        set recs[r.slot] = r
+                        set ceils[r.slot] = spawn @ts Ceiling(r)
                     }
                 }
             } with {
                 loop {
                     val e = await :save.collect
                     loop slot, r in iter.kv(recs) {
-                        val p = data.at(ceils@slot)
+                        val p = data.at(ceils[slot])
                         if (p != nil) && (p != ::done::) {
                             val c = data.copy(r)
                             set c.at = p
-                            set e.out@slot = c
+                            set e.out[slot] = c
                         }
                     }
                 }

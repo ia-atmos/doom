@@ -121,7 +121,7 @@ func sound (s, snd) {
 ;; (ONFLOORZ) or under the ceiling (ONCEILINGZ): its slot.
 func spawn_mobj (x, y, z, kind) {
     `NEW = Z_Malloc(sizeof(*NEW), PU_LEVEL, NULL); memset(NEW, 0, sizeof(*NEW));`
-    val k = tb.KINDS@kind
+    val k = tb.KINDS[kind]
     val radius = k.radius
     val height = k.height
     val flags = k.flags
@@ -138,7 +138,7 @@ func spawn_mobj (x, y, z, kind) {
     `NEW->lastlook = $look:int;`
     ;; its first row, with no action
     val st = k.rows.spawn
-    val r = tb.ROWS@st
+    val r = tb.ROWS[st]
     val tics = r.tics
     val sprite = r.sprite
     val frame = r.frame
@@ -160,7 +160,7 @@ func spawn_mobj (x, y, z, kind) {
 ;; The z of a thing of the kind `i` born on the map: on the ceiling, or
 ;; on the floor.
 func map_z (i) {
-    if has(tb.KINDS@i, `:number.integer MF_SPAWNCEILING`) => ONCEILINGZ => ONFLOORZ
+    if has(tb.KINDS[i], `:number.integer MF_SPAWNCEILING`) => ONCEILINGZ => ONFLOORZ
 }
 
 ;; The angle of a thing of the map, in eighths.
@@ -192,13 +192,13 @@ func spawn_map_thing () {
                 else => `:number.integer (int) (1U << ((gameskill - 1) & 0x1F))`
             }
             if `:boolean MT->options & $skill:int` {
-                val i = tb.DOOMED@t
+                val i = tb.DOOMED[t]
                 if i == nil {
                     `I_Error("P_SpawnMapThing: Unknown type %i at (%i, %i)", MT->type, MT->x, MT->y);`
                 }
                 ifs {
-                    `:boolean deathmatch` && has(tb.KINDS@i, `:number.integer MF_NOTDMATCH`) => {}
-                    `:boolean nomonsters` && ((i == `:number.integer MT_SKULL`) || has(tb.KINDS@i, `:number.integer MF_COUNTKILL`)) => {}
+                    `:boolean deathmatch` && has(tb.KINDS[i], `:number.integer MF_NOTDMATCH`) => {}
+                    `:boolean nomonsters` && ((i == `:number.integer MT_SKULL`) || has(tb.KINDS[i], `:number.integer MF_COUNTKILL`)) => {}
                     else => {
                         val s = spawn_mobj(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, map_z(i), i)
                         `MO($s:int)->spawnpoint = *MT;`

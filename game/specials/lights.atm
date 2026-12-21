@@ -322,12 +322,12 @@ spawn {
                         :light.on  => lights_on(e.tag, e.bright)
                         else => {
                             val r = record(e)
-                            set recs@(r.slot) = r
+                            set recs[r.slot] = r
                             match tag(r) {
                                 :Fire   => spawn @ts Fire(r)
                                 :Flash  => spawn @ts Flash(r)
                                 :Strobe => spawn @ts Strobe(r)
-                                :Glow   => { set glows@(r.slot) = spawn @ts Glow(r) }
+                                :Glow   => { set glows[r.slot] = spawn @ts Glow(r) }
                             }
                         }
                     }
@@ -337,10 +337,10 @@ spawn {
                     val e = await :save.collect
                     loop slot, r in iter.kv(recs) {
                         val c = data.copy(r)
-                        if glows@slot != nil {
-                            set c.at = data.at(glows@slot)
+                        if glows[slot] != nil {
+                            set c.at = data.at(glows[slot])
                         }
-                        set e.out@slot = c
+                        set e.out[slot] = c
                     }
                 }
             }

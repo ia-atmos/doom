@@ -209,31 +209,31 @@ var ACTIONS = nil
 ;; The number of the action of the row `st` (game/info.atm) that this
 ;; module does (WA_ of C), WA_OTHER for a function of C, WA_NONE for none.
 val WA = [
-    @(:weapon_ready) = `:number.integer WA_READY`,
-    @(:re_fire) = `:number.integer WA_REFIRE`,
-    @(:check_reload) = `:number.integer WA_RELOAD`,
-    @(:lower) = `:number.integer WA_LOWER`,
-    @(:raise) = `:number.integer WA_RAISE`,
-    @(:gun_flash) = `:number.integer WA_FLASH`,
-    @(:punch) = `:number.integer WA_PUNCH`,
-    @(:saw) = `:number.integer WA_SAW`,
-    @(:fire_missile) = `:number.integer WA_MISSILE`,
-    @(:fire_bfg) = `:number.integer WA_BFG`,
-    @(:fire_plasma) = `:number.integer WA_PLASMA`,
-    @(:fire_pistol) = `:number.integer WA_PISTOL`,
-    @(:fire_shotgun) = `:number.integer WA_SHOTGUN`,
-    @(:fire_shotgun2) = `:number.integer WA_SHOTGUN2`,
-    @(:fire_c_gun) = `:number.integer WA_CGUN`,
-    @(:light0) = `:number.integer WA_LIGHT0`,
-    @(:light1) = `:number.integer WA_LIGHT1`,
-    @(:light2) = `:number.integer WA_LIGHT2`,
-    @(:bfg_sound) = `:number.integer WA_BFGSOUND`,
+    .[:weapon_ready] = `:number.integer WA_READY`,
+    .[:re_fire] = `:number.integer WA_REFIRE`,
+    .[:check_reload] = `:number.integer WA_RELOAD`,
+    .[:lower] = `:number.integer WA_LOWER`,
+    .[:raise] = `:number.integer WA_RAISE`,
+    .[:gun_flash] = `:number.integer WA_FLASH`,
+    .[:punch] = `:number.integer WA_PUNCH`,
+    .[:saw] = `:number.integer WA_SAW`,
+    .[:fire_missile] = `:number.integer WA_MISSILE`,
+    .[:fire_bfg] = `:number.integer WA_BFG`,
+    .[:fire_plasma] = `:number.integer WA_PLASMA`,
+    .[:fire_pistol] = `:number.integer WA_PISTOL`,
+    .[:fire_shotgun] = `:number.integer WA_SHOTGUN`,
+    .[:fire_shotgun2] = `:number.integer WA_SHOTGUN2`,
+    .[:fire_c_gun] = `:number.integer WA_CGUN`,
+    .[:light0] = `:number.integer WA_LIGHT0`,
+    .[:light1] = `:number.integer WA_LIGHT1`,
+    .[:light2] = `:number.integer WA_LIGHT2`,
+    .[:bfg_sound] = `:number.integer WA_BFGSOUND`,
 ]
 func action (st) {
-    val a = (tb.ROWS@st).act
+    val a = (tb.ROWS[st]).act
     ifs {
         !a => `:number.integer WA_NONE`
-        WA@a != nil => WA@a
+        WA[a] != nil => WA[a]
         else => `:number.integer WA_OTHER`
     }
 }
@@ -257,7 +257,7 @@ func attacking (p) {
 ;; The sprite `k` of `p` enters the row `st`: its time, and its offset if
 ;; the row has one.
 func enter (p, k, st) {
-    val r = tb.ROWS@st
+    val r = tb.ROWS[st]
     val tics = r.tics
     `PS($p:int, $k:int)->state = &states[$st:int]; PS($p:int, $k:int)->tics = $tics:int;`
     if r.misc1 != 0 {
@@ -282,13 +282,13 @@ func set_psprite (p, k, st) {
             if a == `:number.integer WA_OTHER` {
                 `states[$s:int].action.acp2(PL($p:int), PS($p:int, $k:int));`
             } else {
-                ACTIONS@a(p, k)
+                ACTIONS[a](p, k)
             }
             if `:boolean !PS($p:int, $k:int)->state` {
                 break
             }
         }
-        set s = (tb.ROWS@(`:number.integer PS($p:int, $k:int)->state - states`)).next
+        set s = (tb.ROWS[`:number.integer PS($p:int, $k:int)->state - states`]).next
         until `:boolean PS($p:int, $k:int)->tics`
     }
 }
@@ -368,7 +368,7 @@ func flash (p, st) {
 ;; The actions of the rows, by their number (WA_ of C).
 set ACTIONS = [
     ;; A_WeaponReady
-    @(`:number.integer WA_READY`) = \(p, k) {
+    .[`:number.integer WA_READY`] = \(p, k) {
         if attacking(p) {
             to_row(p, :play.1)
         }
@@ -391,7 +391,7 @@ set ACTIONS = [
         `{ int a = (128*leveltime) & FINEMASK; PS($p:int, $k:int)->sx = FRACUNIT + FixedMul(PL($p:int)->bob, finecosine[a]); a &= FINEANGLES/2-1; PS($p:int, $k:int)->sy = WEAPONTOP + FixedMul(PL($p:int)->bob, finesine[a]); }`
     },
     ;; A_ReFire
-    @(`:number.integer WA_REFIRE`) = \(p, k) {
+    .[`:number.integer WA_REFIRE`] = \(p, k) {
         if `:boolean (PL($p:int)->cmd.buttons & BT_ATTACK) && PL($p:int)->pendingweapon == wp_nochange && PL($p:int)->health` {
             `PL($p:int)->refire++;`
             fire(p)
@@ -401,9 +401,9 @@ set ACTIONS = [
         }
     },
     ;; A_CheckReload
-    @(`:number.integer WA_RELOAD`) = \(p, k) { check_ammo(p) },
+    .[`:number.integer WA_RELOAD`] = \(p, k) { check_ammo(p) },
     ;; A_Lower: the weapon goes down; at the bottom, the pending one up
-    @(`:number.integer WA_LOWER`) = \(p, k) {
+    .[`:number.integer WA_LOWER`] = \(p, k) {
         `PS($p:int, $k:int)->sy += LOWERSPEED;`
         if `:boolean PS($p:int, $k:int)->sy < WEAPONBOTTOM` {
             return(nil)
@@ -420,7 +420,7 @@ set ACTIONS = [
         bring_up(p)
     },
     ;; A_Raise: the weapon goes up; at the top, it is ready
-    @(`:number.integer WA_RAISE`) = \(p, k) {
+    .[`:number.integer WA_RAISE`] = \(p, k) {
         `PS($p:int, $k:int)->sy -= RAISESPEED;`
         if `:boolean PS($p:int, $k:int)->sy > WEAPONTOP` {
             return(nil)
@@ -429,12 +429,12 @@ set ACTIONS = [
         set_psprite(p, PS_WEAPON, `:number.integer WI($p:int).readystate`)
     },
     ;; A_GunFlash
-    @(`:number.integer WA_FLASH`) = \(p, k) {
+    .[`:number.integer WA_FLASH`] = \(p, k) {
         to_row(p, :play.atk.2)
         flash(p, `:number.integer WI($p:int).flashstate`)
     },
     ;; A_Punch
-    @(`:number.integer WA_PUNCH`) = \(p, k) {
+    .[`:number.integer WA_PUNCH`] = \(p, k) {
         var damage = bit.shl((random() % 10) + 1, 1)
         if `:boolean PL($p:int)->powers[pw_strength]` {
             set damage = damage * 10
@@ -447,7 +447,7 @@ set ACTIONS = [
         }
     },
     ;; A_Saw: the chainsaw cuts, and turns the player to what it cuts
-    @(`:number.integer WA_SAW`) = \(p, k) {
+    .[`:number.integer WA_SAW`] = \(p, k) {
         val damage = 2 * ((random() % 10) + 1)
         val angle = `:number.integer (int) MO($p:int)->angle` + bit.shl(subrandom(), 18)
         `{ int slope = P_AimLineAttack(MO($p:int), (angle_t) $angle:int, MELEERANGE+1); P_LineAttack(MO($p:int), (angle_t) $angle:int, MELEERANGE+1, slope, $damage:int); }`
@@ -459,23 +459,23 @@ set ACTIONS = [
         `wp_saw_turn($p:int);`
     },
     ;; A_FireMissile
-    @(`:number.integer WA_MISSILE`) = \(p, k) {
+    .[`:number.integer WA_MISSILE`] = \(p, k) {
         ammo_less(p, 1)
         `P_SpawnPlayerMissile(MO($p:int), MT_ROCKET);`
     },
     ;; A_FireBFG
-    @(`:number.integer WA_BFG`) = \(p, k) {
+    .[`:number.integer WA_BFG`] = \(p, k) {
         ammo_less(p, `:number.integer deh_bfg_cells_per_shot`)
         `P_SpawnPlayerMissile(MO($p:int), MT_BFG);`
     },
     ;; A_FirePlasma
-    @(`:number.integer WA_PLASMA`) = \(p, k) {
+    .[`:number.integer WA_PLASMA`] = \(p, k) {
         ammo_less(p, 1)
         flash(p, `:number.integer WI($p:int).flashstate` + bit.and(random(), 1))
         `P_SpawnPlayerMissile(MO($p:int), MT_PLASMA);`
     },
     ;; A_FirePistol
-    @(`:number.integer WA_PISTOL`) = \(p, k) {
+    .[`:number.integer WA_PISTOL`] = \(p, k) {
         `S_StartSound(MO($p:int), sfx_pistol);`
         to_row(p, :play.atk.2)
         ammo_less(p, 1)
@@ -484,7 +484,7 @@ set ACTIONS = [
         gun_shot(p, `:boolean !PL($p:int)->refire`)
     },
     ;; A_FireShotgun: seven shots, none accurate
-    @(`:number.integer WA_SHOTGUN`) = \(p, k) {
+    .[`:number.integer WA_SHOTGUN`] = \(p, k) {
         `S_StartSound(MO($p:int), sfx_shotgn);`
         to_row(p, :play.atk.2)
         ammo_less(p, 1)
@@ -495,7 +495,7 @@ set ACTIONS = [
         }
     },
     ;; A_FireShotgun2: twenty shots, spread up and down too
-    @(`:number.integer WA_SHOTGUN2`) = \(p, k) {
+    .[`:number.integer WA_SHOTGUN2`] = \(p, k) {
         `S_StartSound(MO($p:int), sfx_dshtgn);`
         to_row(p, :play.atk.2)
         ammo_less(p, 2)
@@ -509,7 +509,7 @@ set ACTIONS = [
         }
     },
     ;; A_FireCGun: the flash of the frame of the gun
-    @(`:number.integer WA_CGUN`) = \(p, k) {
+    .[`:number.integer WA_CGUN`] = \(p, k) {
         `S_StartSound(MO($p:int), sfx_pistol);`
         if `:boolean !PL($p:int)->ammo[WI($p:int).ammo]` {
             return(nil)
@@ -520,10 +520,10 @@ set ACTIONS = [
         bullet_slope(p)
         gun_shot(p, `:boolean !PL($p:int)->refire`)
     },
-    @(`:number.integer WA_LIGHT0`) = \(p, k) { `PL($p:int)->extralight = 0;` },
-    @(`:number.integer WA_LIGHT1`) = \(p, k) { `PL($p:int)->extralight = 1;` },
-    @(`:number.integer WA_LIGHT2`) = \(p, k) { `PL($p:int)->extralight = 2;` },
-    @(`:number.integer WA_BFGSOUND`) = \(p, k) { `S_StartSound(MO($p:int), sfx_bfg);` },
+    .[`:number.integer WA_LIGHT0`] = \(p, k) { `PL($p:int)->extralight = 0;` },
+    .[`:number.integer WA_LIGHT1`] = \(p, k) { `PL($p:int)->extralight = 1;` },
+    .[`:number.integer WA_LIGHT2`] = \(p, k) { `PL($p:int)->extralight = 2;` },
+    .[`:number.integer WA_BFGSOUND`] = \(p, k) { `S_StartSound(MO($p:int), sfx_bfg);` },
 ]
 
 ;; THE WEAPON OF A PLAYER, AS TASKS
@@ -587,7 +587,7 @@ func refire (p) {
 func noise (p) { `P_NoiseAlert(MO($p:int), MO($p:int));` }
 
 ;; The actions that do not move the sprite of the weapon, as in C.
-func act (p, a) { ACTIONS@(a)(p, PS_WEAPON) }
+func act (p, a) { ACTIONS[a](p, PS_WEAPON) }
 val A = [
     punch = `:number.integer WA_PUNCH`, saw = `:number.integer WA_SAW`,
     pistol = `:number.integer WA_PISTOL`, shotgun = `:number.integer WA_SHOTGUN`,
@@ -788,23 +788,23 @@ task Saw (p, at) {
 ;; rows, where a save finds the task.
 val ATTACKS = [Fist, Pistol, Shotgun, Chaingun, Missile, Plasma, BFG, Saw, SuperShotgun]
 val ROWS = [
-    @(tb.at(:punch.atk.1)) = ::a::, @(tb.at(:punch.atk.2)) = ::b::, @(tb.at(:punch.atk.3)) = ::c::,
-    @(tb.at(:punch.atk.4)) = ::d::, @(tb.at(:punch.atk.5)) = ::e::,
-    @(tb.at(:pistol.atk.1)) = ::a::, @(tb.at(:pistol.atk.2)) = ::b::,
-    @(tb.at(:pistol.atk.3)) = ::c::, @(tb.at(:pistol.atk.4)) = ::d::,
-    @(tb.at(:sgun.atk.1)) = ::a::, @(tb.at(:sgun.atk.2)) = ::b::, @(tb.at(:sgun.atk.3)) = ::c::,
-    @(tb.at(:sgun.atk.4)) = ::d::, @(tb.at(:sgun.atk.5)) = ::e::, @(tb.at(:sgun.atk.6)) = ::f::,
-    @(tb.at(:sgun.atk.7)) = ::g::, @(tb.at(:sgun.atk.8)) = ::h::, @(tb.at(:sgun.atk.9)) = ::i::,
-    @(tb.at(:dsgun.atk.1)) = ::a::, @(tb.at(:dsgun.atk.2)) = ::b::, @(tb.at(:dsgun.atk.3)) = ::c::,
-    @(tb.at(:dsgun.atk.4)) = ::d::, @(tb.at(:dsgun.atk.5)) = ::e::, @(tb.at(:dsgun.atk.6)) = ::f::,
-    @(tb.at(:dsgun.atk.7)) = ::g::, @(tb.at(:dsgun.atk.8)) = ::h::, @(tb.at(:dsgun.atk.9)) = ::i::,
-    @(tb.at(:dsgun.atk.10)) = ::j::,
-    @(tb.at(:chain.atk.1)) = ::a::, @(tb.at(:chain.atk.2)) = ::b::, @(tb.at(:chain.atk.3)) = ::c::,
-    @(tb.at(:missile.atk.1)) = ::a::, @(tb.at(:missile.atk.2)) = ::b::, @(tb.at(:missile.atk.3)) = ::c::,
-    @(tb.at(:plasma.atk.1)) = ::a::, @(tb.at(:plasma.atk.2)) = ::b::,
-    @(tb.at(:bfg.atk.1)) = ::a::, @(tb.at(:bfg.atk.2)) = ::b::, @(tb.at(:bfg.atk.3)) = ::c::,
-    @(tb.at(:bfg.atk.4)) = ::d::,
-    @(tb.at(:saw.atk.1)) = ::a::, @(tb.at(:saw.atk.2)) = ::b::, @(tb.at(:saw.atk.3)) = ::c::,
+    .[tb.at(:punch.atk.1)] = ::a::, .[tb.at(:punch.atk.2)] = ::b::, .[tb.at(:punch.atk.3)] = ::c::,
+    .[tb.at(:punch.atk.4)] = ::d::, .[tb.at(:punch.atk.5)] = ::e::,
+    .[tb.at(:pistol.atk.1)] = ::a::, .[tb.at(:pistol.atk.2)] = ::b::,
+    .[tb.at(:pistol.atk.3)] = ::c::, .[tb.at(:pistol.atk.4)] = ::d::,
+    .[tb.at(:sgun.atk.1)] = ::a::, .[tb.at(:sgun.atk.2)] = ::b::, .[tb.at(:sgun.atk.3)] = ::c::,
+    .[tb.at(:sgun.atk.4)] = ::d::, .[tb.at(:sgun.atk.5)] = ::e::, .[tb.at(:sgun.atk.6)] = ::f::,
+    .[tb.at(:sgun.atk.7)] = ::g::, .[tb.at(:sgun.atk.8)] = ::h::, .[tb.at(:sgun.atk.9)] = ::i::,
+    .[tb.at(:dsgun.atk.1)] = ::a::, .[tb.at(:dsgun.atk.2)] = ::b::, .[tb.at(:dsgun.atk.3)] = ::c::,
+    .[tb.at(:dsgun.atk.4)] = ::d::, .[tb.at(:dsgun.atk.5)] = ::e::, .[tb.at(:dsgun.atk.6)] = ::f::,
+    .[tb.at(:dsgun.atk.7)] = ::g::, .[tb.at(:dsgun.atk.8)] = ::h::, .[tb.at(:dsgun.atk.9)] = ::i::,
+    .[tb.at(:dsgun.atk.10)] = ::j::,
+    .[tb.at(:chain.atk.1)] = ::a::, .[tb.at(:chain.atk.2)] = ::b::, .[tb.at(:chain.atk.3)] = ::c::,
+    .[tb.at(:missile.atk.1)] = ::a::, .[tb.at(:missile.atk.2)] = ::b::, .[tb.at(:missile.atk.3)] = ::c::,
+    .[tb.at(:plasma.atk.1)] = ::a::, .[tb.at(:plasma.atk.2)] = ::b::,
+    .[tb.at(:bfg.atk.1)] = ::a::, .[tb.at(:bfg.atk.2)] = ::b::, .[tb.at(:bfg.atk.3)] = ::c::,
+    .[tb.at(:bfg.atk.4)] = ::d::,
+    .[tb.at(:saw.atk.1)] = ::a::, .[tb.at(:saw.atk.2)] = ::b::, .[tb.at(:saw.atk.3)] = ::c::,
 ]
 
 ;; A_WeaponReady, at each row of the ready weapon: :drop (another weapon
@@ -867,7 +867,7 @@ task Body (p, at, aat, row) {
         }
         ::readyw::
         await Wait(p)
-        set r = (tb.ROWS@r).next                            ;; the chainsaw: its two rows
+        set r = (tb.ROWS[r]).next                            ;; the chainsaw: its two rows
     }
 
     ::fire::                        ;; P_FireWeapon
@@ -878,7 +878,7 @@ task Body (p, at, aat, row) {
     ::attack::
     do {
         val w = `:number.integer PL($p:int)->readyweapon`
-        set next = await ATTACKS@w(p, a)
+        set next = await ATTACKS[w](p, a)
         set a = nil
     }
     match next {
@@ -942,7 +942,7 @@ func restore (p) {
     val e = ifs {
         st == `:number.integer wp_up($p:int)`   => :gun.start [at = [::up::, [::upw::]]]
         st == `:number.integer wp_down($p:int)` => :gun.start [at = [::drop::, [::dropw::]]]
-        ROWS@st != nil => :gun.start [at = ::attack::, aat = ROWS@st]
+        ROWS[st] != nil => :gun.start [at = ::attack::, aat = ROWS[st]]
         else => :gun.start [at = [::ready::, [::readyw::]], row = st]
     }
     `if (GUN_ON[$p:int]) { a_inc($e); doom_emit_to_v(GUN_TASK[$p:int], $e); }`
@@ -957,7 +957,7 @@ func move_psprites (p) {
     if `:boolean PS($p:int, ps_flash)->state && PS($p:int, ps_flash)->tics != -1` {
         `PS($p:int, ps_flash)->tics--;`
         if `:boolean !PS($p:int, ps_flash)->tics` {
-            set_psprite(p, PS_FLASH, (tb.ROWS@(row_of(p, PS_FLASH))).next)
+            set_psprite(p, PS_FLASH, (tb.ROWS[row_of(p, PS_FLASH)]).next)
         }
     }
     `PS($p:int, ps_flash)->sx = PS($p:int, ps_weapon)->sx; PS($p:int, ps_flash)->sy = PS($p:int, ps_weapon)->sy;`
@@ -970,7 +970,7 @@ spawn {
     loop {
         val e = await :wp
         match tag(e) {
-            :wp.act     => ACTIONS@(e.action)(e.player, e.pos)
+            :wp.act     => ACTIONS[e.action](e.player, e.pos)
             :wp.restore => {
                 loop p in `:number.integer MAXPLAYERS` {
                     if `:boolean playeringame[$p:int]` {

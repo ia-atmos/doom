@@ -371,7 +371,7 @@ spawn {
                                 else => true
                             })
                             if ok {
-                                val k = KINDS@(e.kind)
+                                val k = KINDS[e.kind]
                                 var s = tagged(e.tag, -1)
                                 loop {
                                     until s < 0
@@ -467,19 +467,19 @@ spawn {
                         }
                     }
                     loop r in iter.v(news) {
-                        set recs@(r.slot) = r
-                        set doors@(r.slot) = spawn @ts Door(r)
+                        set recs[r.slot] = r
+                        set doors[r.slot] = spawn @ts Door(r)
                     }
                 }
             } with {
                 loop {
                     val e = await :save.collect
                     loop slot, r in iter.kv(recs) {
-                        val p = data.at(doors@slot)
+                        val p = data.at(doors[slot])
                         if (p != nil) && (p != ::done::) {
                             val c = data.copy(r)
                             set c.at = p
-                            set e.out@slot = c
+                            set e.out[slot] = c
                         }
                     }
                 }

@@ -351,7 +351,7 @@ var ics = []                            ;; [frac, line] or [frac, thing]
 
 func add_intercept (frac, line, thing) {
     val n = #ics
-    set ics@+ = [frac=frac, line=line, thing=thing]
+    set ics[+] = [frac=frac, line=line, thing=thing]
     if n > `:number.integer MAXINTERCEPTS_ORIGINAL` {
         if line {
             `mp_overrun($n:int, $frac:int, 1, $line:int);`
@@ -452,7 +452,7 @@ func traverse_intercepts (f, maxfrac) {
         var dist = INT_MAX
         var it = nil
         loop i in #ics {
-            val sc = ics@i
+            val sc = ics[i]
             if sc.frac < dist {
                 set dist = sc.frac
                 set it = sc

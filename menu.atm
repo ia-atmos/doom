@@ -412,7 +412,7 @@ func m_message (text) {
     val lines = vector.slices(text, "\n")
     var y = 100 - ((h * #lines) // 2)
     loop _, line in lines {
-        val l = line@(0, math.min(79, #line))
+        val l = line[0, math.min(79, #line)]
         m_text(160 - (patch.font_width(l) // 2), y, l)
         set y += h
     }
@@ -437,7 +437,7 @@ func m_slots (menu) {
             patch.draw(menu.x + (j * 8), y + 7, "M_LSCNTR")
         }
         patch.draw(menu.x + (24 * 8), y + 7, "M_LSRGHT")
-        m_text(menu.x, y, M.saves@i || "empty slot")     ;; nil: an empty slot
+        m_text(menu.x, y, M.saves[i] || "empty slot")     ;; nil: an empty slot
     }
 }
 
@@ -599,14 +599,14 @@ func close () {
 func read_saves () {
     loop i in 6 {
         val name = `:bytes m_save_name((int) a_dbl($i))`
-        set M.saves@i = if name => name => nil           ;; an empty slot
-        val it = LOAD.items@i
+        set M.saves[i] = if name => name => nil           ;; an empty slot
+        val it = LOAD.items[i]
         set it.kind = if name => 1 => 0
     }
 }
 
 func do_save (slot) {
-    val name = M.saves@slot
+    val name = M.saves[slot]
     `G_SaveGame((int) a_dbl($slot), $name:text);`
     close()
     if M.quick == -2 {          ;; the quick save picks its slot
@@ -642,9 +642,9 @@ task SaveGame (choice) {
 ;; if the name is not empty) or escape (the old name is back). It takes
 ;; the keys from the menus.
 task SaveSelect (choice) {
-    val old = M.saves@choice
+    val old = M.saves[choice]
     if old == nil {
-        set M.saves@choice = if `:boolean m_joypad_save` {
+        set M.saves[choice] = if `:boolean m_joypad_save` {
             `m_joypad_save = false;`
             `:bytes m_default_name()`
         } else {
@@ -659,17 +659,17 @@ task SaveSelect (choice) {
         solo :m.key {
             loop on :m.key {
                 val k = `:number m_key`
-                val name = M.saves@choice
+                val name = M.saves[choice]
                 ifs {
                     k == K.backspace => {
                         if #name > 0 {
                             val s = name ++ ""
-                            set s@# = nil
-                            set M.saves@choice = s
+                            set s[#] = nil
+                            set M.saves[choice] = s
                         }
                     }
                     k == K.escape => {
-                        set M.saves@choice = old
+                        set M.saves[choice] = old
                         break
                     }
                     k == K.enter => {
@@ -683,8 +683,8 @@ task SaveSelect (choice) {
                         val fits = (c >= 32) && (c <= 127) && (#name < 23) && (patch.font_width(name) < 176)
                         if fits && ((c == 32) || patch.font(c)) {
                             val s = name ++ ""
-                            set s@+ = c
-                            set M.saves@choice = s
+                            set s[+] = c
+                            set M.saves[choice] = s
                         }
                     }
                 }
@@ -695,7 +695,7 @@ task SaveSelect (choice) {
         loop on :m.draw {
             if `:boolean menuactive` && (M.cur == SAVE) {
                 val cy = M.cur.y + (LINEHEIGHT * choice)
-                m_text(M.cur.x + patch.font_width(M.saves@choice), cy, "_")
+                m_text(M.cur.x + patch.font_width(M.saves[choice]), cy, "_")
             }
         }
     }
@@ -714,7 +714,7 @@ task QuickSave () {
             set M.quick = -2
         }
         else => {
-            val text = to.stringf(deh(`:bytes QSPROMPT`), M.saves@(M.quick))
+            val text = to.stringf(deh(`:bytes QSPROMPT`), M.saves[M.quick])
             val answer = await Ask(text, true, false)
             if answer == K.confirm {
                 do_save(M.quick)
@@ -729,7 +729,7 @@ task QuickLoad () {
         `:boolean netgame` => await Ask(deh(`:bytes QLOADNET`), false, false)
         M.quick < 0        => await Ask(deh(`:bytes QSAVESPOT`), false, false)
         else => {
-            val text = to.stringf(deh(`:bytes QLPROMPT`), M.saves@(M.quick))
+            val text = to.stringf(deh(`:bytes QLPROMPT`), M.saves[M.quick])
             val answer = await Ask(text, true, false)
             if answer == K.confirm {
                 load_select(M.quick)
@@ -807,7 +807,7 @@ task QuitDOOM (choice) {
     if answer == K.confirm {
         if !`:boolean netgame` {
             val i = bit.and(bit.shr(`:number gametic`, 2), 7)
-            sound(if `:boolean gamemode == commercial` => QUIT_SOUNDS2@i => QUIT_SOUNDS@i)
+            sound(if `:boolean gamemode == commercial` => QUIT_SOUNDS2[i] => QUIT_SOUNDS[i])
             `I_WaitVBL(105);`
         }
         `I_Quit();`
@@ -904,7 +904,7 @@ set SAVE.items = [
 ;; 2 no episodes, and the versions before the Ultimate three episodes.
 func versions () {
     if `:boolean gameversion >= exe_ultimate` {
-        val it = MAIN.items@4
+        val it = MAIN.items[4]
         set it.act = \{ setup(READ2) }
         set READ2.prev = nil
     }
@@ -915,7 +915,7 @@ func versions () {
         }
     }
     if `:boolean gamemode == commercial` {
-        set MAIN.items = [MAIN.items@0, MAIN.items@1, MAIN.items@2, MAIN.items@3, MAIN.items@5]
+        set MAIN.items = [MAIN.items[0], MAIN.items[1], MAIN.items[2], MAIN.items[3], MAIN.items[5]]
         set MAIN.y += 8
         set SKILL.prev = MAIN
         set READ1.draw = \{
@@ -924,15 +924,15 @@ func versions () {
         }
         set READ1.x = 330
         set READ1.y = 165
-        val it = READ1.items@0
+        val it = READ1.items[0]
         set it.act = \{ setup(MAIN) }
     }
     ifs {
         `:boolean gameversion < exe_ultimate` => {
-            set EPISODE.items = [EPISODE.items@0, EPISODE.items@1, EPISODE.items@2]
+            set EPISODE.items = [EPISODE.items[0], EPISODE.items[1], EPISODE.items[2]]
         }
         `:boolean gameversion == exe_chex` => {
-            set EPISODE.items = [EPISODE.items@0]
+            set EPISODE.items = [EPISODE.items[0]]
         }
     }
 }
@@ -1063,7 +1063,7 @@ task Open () {
         val ch   = `:number m_ch`
         val menu = M.cur
         val n    = #menu.items
-        val it   = menu.items@(M.item)
+        val it   = menu.items[M.item]
         ifs {
             shot(k) => `G_ScreenShot();`
             (k == K.down) || (k == K.up) => {
@@ -1071,7 +1071,7 @@ task Open () {
                 loop {
                     set M.item = (M.item + d) % n
                     sound(SFX.pstop)
-                    while (menu.items@(M.item)).kind == -1
+                    while (menu.items[M.item]).kind == -1
                 }
             }
             (k == K.left) || (k == K.right) => {
@@ -1107,7 +1107,7 @@ task Open () {
                 ;; around (Vanilla jumps to the holes with some keys: kept)
                 val found = loop j in (1, n + 1) {
                     val i = (M.item + j) % n
-                    until (menu.items@i).key == ch, i
+                    until (menu.items[i]).key == ch, i
                 }
                 if found == nil {
                     `m_eat = false;`

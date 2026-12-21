@@ -164,84 +164,84 @@ val P = [perpetual=`:number.integer perpetualRaise`, dwus=`:number.integer downW
           nearest=`:number.integer raiseToNearestAndChange`, blaze=`:number.integer blazeDWUS`]
 
 val CROSS = [
-    @2   = [true,  \(l, sd) { door(l, D.open) }],
-    @3   = [true,  \(l, sd) { door(l, D.close) }],
-    @4   = [true,  \(l, sd) { door(l, D.normal) }],
-    @5   = [true,  \(l, sd) { flr(l, F.raise) }],
-    @6   = [true,  \(l, sd) { ceil(l, C.fast) }],
-    @8   = [true,  \(l, sd) { `EV_BuildStairs(&lines[$l:int], build8);` }],
-    @10  = [true,  \(l, sd) { `EV_DoPlat(&lines[$l:int], downWaitUpStay, 0);` }],
-    @12  = [true,  \(l, sd) { light(l, 0) }],
-    @13  = [true,  \(l, sd) { light(l, 255) }],
-    @16  = [true,  \(l, sd) { door(l, D.close30) }],
-    @17  = [true,  \(l, sd) { `EV_StartLightStrobing(&lines[$l:int]);` }],
-    @19  = [true,  \(l, sd) { flr(l, F.lower) }],
-    @22  = [true,  \(l, sd) { plat(l, P.nearest) }],
-    @25  = [true,  \(l, sd) { ceil(l, C.crushRaise) }],
-    @30  = [true,  \(l, sd) { flr(l, F.texture) }],
-    @35  = [true,  \(l, sd) { light(l, 35) }],
-    @36  = [true,  \(l, sd) { flr(l, F.turbo) }],
-    @37  = [true,  \(l, sd) { flr(l, F.change) }],
-    @38  = [true,  \(l, sd) { flr(l, F.lowest) }],
-    @39  = [true,  \(l, sd) { tele(l, sd) }],
-    @40  = [true,  \(l, sd) {
+    .[2]   = [true,  \(l, sd) { door(l, D.open) }],
+    .[3]   = [true,  \(l, sd) { door(l, D.close) }],
+    .[4]   = [true,  \(l, sd) { door(l, D.normal) }],
+    .[5]   = [true,  \(l, sd) { flr(l, F.raise) }],
+    .[6]   = [true,  \(l, sd) { ceil(l, C.fast) }],
+    .[8]   = [true,  \(l, sd) { `EV_BuildStairs(&lines[$l:int], build8);` }],
+    .[10]  = [true,  \(l, sd) { `EV_DoPlat(&lines[$l:int], downWaitUpStay, 0);` }],
+    .[12]  = [true,  \(l, sd) { light(l, 0) }],
+    .[13]  = [true,  \(l, sd) { light(l, 255) }],
+    .[16]  = [true,  \(l, sd) { door(l, D.close30) }],
+    .[17]  = [true,  \(l, sd) { `EV_StartLightStrobing(&lines[$l:int]);` }],
+    .[19]  = [true,  \(l, sd) { flr(l, F.lower) }],
+    .[22]  = [true,  \(l, sd) { plat(l, P.nearest) }],
+    .[25]  = [true,  \(l, sd) { ceil(l, C.crushRaise) }],
+    .[30]  = [true,  \(l, sd) { flr(l, F.texture) }],
+    .[35]  = [true,  \(l, sd) { light(l, 35) }],
+    .[36]  = [true,  \(l, sd) { flr(l, F.turbo) }],
+    .[37]  = [true,  \(l, sd) { flr(l, F.change) }],
+    .[38]  = [true,  \(l, sd) { flr(l, F.lowest) }],
+    .[39]  = [true,  \(l, sd) { tele(l, sd) }],
+    .[40]  = [true,  \(l, sd) {
         ceil(l, C.highest)
         flr(l, F.lowest)
     }],
-    @44  = [true,  \(l, sd) { ceil(l, C.crush) }],
-    @52  = [false, \(l, sd) { `G_ExitLevel();` }],
-    @53  = [true,  \(l, sd) { plat(l, P.perpetual) }],
-    @54  = [true,  \(l, sd) { `EV_StopPlat(&lines[$l:int]);` }],
-    @56  = [true,  \(l, sd) { flr(l, F.crush) }],
-    @57  = [true,  \(l, sd) { `EV_CeilingCrushStop(&lines[$l:int]);` }],
-    @58  = [true,  \(l, sd) { flr(l, F.r24) }],
-    @59  = [true,  \(l, sd) { flr(l, F.r24change) }],
-    @104 = [true,  \(l, sd) { `EV_TurnTagLightsOff(&lines[$l:int]);` }],
-    @108 = [true,  \(l, sd) { door(l, D.blazeRaise) }],
-    @109 = [true,  \(l, sd) { door(l, D.blazeOpen) }],
-    @100 = [true,  \(l, sd) { `EV_BuildStairs(&lines[$l:int], turbo16);` }],
-    @110 = [true,  \(l, sd) { door(l, D.blazeClose) }],
-    @119 = [true,  \(l, sd) { flr(l, F.nearest) }],
-    @121 = [true,  \(l, sd) { plat(l, P.blaze) }],
-    @124 = [false, \(l, sd) { `G_SecretExitLevel();` }],
-    @130 = [true,  \(l, sd) { flr(l, F.rturbo) }],
-    @141 = [true,  \(l, sd) { ceil(l, C.silent) }],
-    @72  = [false, \(l, sd) { ceil(l, C.crush) }],
-    @73  = [false, \(l, sd) { ceil(l, C.crushRaise) }],
-    @74  = [false, \(l, sd) { `EV_CeilingCrushStop(&lines[$l:int]);` }],
-    @75  = [false, \(l, sd) { door(l, D.close) }],
-    @76  = [false, \(l, sd) { door(l, D.close30) }],
-    @77  = [false, \(l, sd) { ceil(l, C.fast) }],
-    @79  = [false, \(l, sd) { light(l, 35) }],
-    @80  = [false, \(l, sd) { light(l, 0) }],
-    @81  = [false, \(l, sd) { light(l, 255) }],
-    @82  = [false, \(l, sd) { flr(l, F.lowest) }],
-    @83  = [false, \(l, sd) { flr(l, F.lower) }],
-    @84  = [false, \(l, sd) { flr(l, F.change) }],
-    @86  = [false, \(l, sd) { door(l, D.open) }],
-    @87  = [false, \(l, sd) { plat(l, P.perpetual) }],
-    @88  = [false, \(l, sd) { plat(l, P.dwus) }],
-    @89  = [false, \(l, sd) { `EV_StopPlat(&lines[$l:int]);` }],
-    @90  = [false, \(l, sd) { door(l, D.normal) }],
-    @91  = [false, \(l, sd) { flr(l, F.raise) }],
-    @92  = [false, \(l, sd) { flr(l, F.r24) }],
-    @93  = [false, \(l, sd) { flr(l, F.r24change) }],
-    @94  = [false, \(l, sd) { flr(l, F.crush) }],
-    @95  = [false, \(l, sd) { plat(l, P.nearest) }],
-    @96  = [false, \(l, sd) { flr(l, F.texture) }],
-    @97  = [false, \(l, sd) { tele(l, sd) }],
-    @98  = [false, \(l, sd) { flr(l, F.turbo) }],
-    @105 = [false, \(l, sd) { door(l, D.blazeRaise) }],
-    @106 = [false, \(l, sd) { door(l, D.blazeOpen) }],
-    @107 = [false, \(l, sd) { door(l, D.blazeClose) }],
-    @120 = [false, \(l, sd) { plat(l, P.blaze) }],
-    @128 = [false, \(l, sd) { flr(l, F.nearest) }],
-    @129 = [false, \(l, sd) { flr(l, F.rturbo) }],
+    .[44]  = [true,  \(l, sd) { ceil(l, C.crush) }],
+    .[52]  = [false, \(l, sd) { `G_ExitLevel();` }],
+    .[53]  = [true,  \(l, sd) { plat(l, P.perpetual) }],
+    .[54]  = [true,  \(l, sd) { `EV_StopPlat(&lines[$l:int]);` }],
+    .[56]  = [true,  \(l, sd) { flr(l, F.crush) }],
+    .[57]  = [true,  \(l, sd) { `EV_CeilingCrushStop(&lines[$l:int]);` }],
+    .[58]  = [true,  \(l, sd) { flr(l, F.r24) }],
+    .[59]  = [true,  \(l, sd) { flr(l, F.r24change) }],
+    .[104] = [true,  \(l, sd) { `EV_TurnTagLightsOff(&lines[$l:int]);` }],
+    .[108] = [true,  \(l, sd) { door(l, D.blazeRaise) }],
+    .[109] = [true,  \(l, sd) { door(l, D.blazeOpen) }],
+    .[100] = [true,  \(l, sd) { `EV_BuildStairs(&lines[$l:int], turbo16);` }],
+    .[110] = [true,  \(l, sd) { door(l, D.blazeClose) }],
+    .[119] = [true,  \(l, sd) { flr(l, F.nearest) }],
+    .[121] = [true,  \(l, sd) { plat(l, P.blaze) }],
+    .[124] = [false, \(l, sd) { `G_SecretExitLevel();` }],
+    .[130] = [true,  \(l, sd) { flr(l, F.rturbo) }],
+    .[141] = [true,  \(l, sd) { ceil(l, C.silent) }],
+    .[72]  = [false, \(l, sd) { ceil(l, C.crush) }],
+    .[73]  = [false, \(l, sd) { ceil(l, C.crushRaise) }],
+    .[74]  = [false, \(l, sd) { `EV_CeilingCrushStop(&lines[$l:int]);` }],
+    .[75]  = [false, \(l, sd) { door(l, D.close) }],
+    .[76]  = [false, \(l, sd) { door(l, D.close30) }],
+    .[77]  = [false, \(l, sd) { ceil(l, C.fast) }],
+    .[79]  = [false, \(l, sd) { light(l, 35) }],
+    .[80]  = [false, \(l, sd) { light(l, 0) }],
+    .[81]  = [false, \(l, sd) { light(l, 255) }],
+    .[82]  = [false, \(l, sd) { flr(l, F.lowest) }],
+    .[83]  = [false, \(l, sd) { flr(l, F.lower) }],
+    .[84]  = [false, \(l, sd) { flr(l, F.change) }],
+    .[86]  = [false, \(l, sd) { door(l, D.open) }],
+    .[87]  = [false, \(l, sd) { plat(l, P.perpetual) }],
+    .[88]  = [false, \(l, sd) { plat(l, P.dwus) }],
+    .[89]  = [false, \(l, sd) { `EV_StopPlat(&lines[$l:int]);` }],
+    .[90]  = [false, \(l, sd) { door(l, D.normal) }],
+    .[91]  = [false, \(l, sd) { flr(l, F.raise) }],
+    .[92]  = [false, \(l, sd) { flr(l, F.r24) }],
+    .[93]  = [false, \(l, sd) { flr(l, F.r24change) }],
+    .[94]  = [false, \(l, sd) { flr(l, F.crush) }],
+    .[95]  = [false, \(l, sd) { plat(l, P.nearest) }],
+    .[96]  = [false, \(l, sd) { flr(l, F.texture) }],
+    .[97]  = [false, \(l, sd) { tele(l, sd) }],
+    .[98]  = [false, \(l, sd) { flr(l, F.turbo) }],
+    .[105] = [false, \(l, sd) { door(l, D.blazeRaise) }],
+    .[106] = [false, \(l, sd) { door(l, D.blazeOpen) }],
+    .[107] = [false, \(l, sd) { door(l, D.blazeClose) }],
+    .[120] = [false, \(l, sd) { plat(l, P.blaze) }],
+    .[128] = [false, \(l, sd) { flr(l, F.nearest) }],
+    .[129] = [false, \(l, sd) { flr(l, F.rturbo) }],
 ]
 
 ;; The specials that a monster may cross; the projectiles that cross
 ;; none.
-val MONSTER = &[@39=true, @97=true, @125=true, @126=true, @4=true, @10=true, @88=true]
+val MONSTER = &[.[39]=true, .[97]=true, .[125]=true, .[126]=true, .[4]=true, .[10]=true, .[88]=true]
 val SHOTS = &[`:number.integer MT_ROCKET`, `:number.integer MT_PLASMA`, `:number.integer MT_BFG`,
               `:number.integer MT_TROOPSHOT`, `:number.integer MT_HEADSHOT`, `:number.integer MT_BRUISERSHOT`]
 
@@ -253,12 +253,12 @@ func cross (l, sd, player, kind) {
     }
     if !old && !player {
         loop i in #SHOTS {
-            if SHOTS@i == kind {
+            if SHOTS[i] == kind {
                 return(nil)
             }
         }
     }
-    if !player && !MONSTER@sp {
+    if !player && !MONSTER[sp] {
         return(nil)
     }
     ifs {
@@ -274,10 +274,10 @@ func cross (l, sd, player, kind) {
             }
         }
         else => {
-            val c = CROSS@sp
+            val c = CROSS[sp]
             if c != nil {
-                c@1(l, sd)
-                if c@0 {
+                c[1](l, sd)
+                if c[0] {
                     unspecial(l)
                 }
             }

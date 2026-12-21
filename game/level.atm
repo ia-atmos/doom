@@ -58,7 +58,7 @@ val MAXPLAYERS = `:number.integer MAXPLAYERS`
 ;; arachnotron, the arch-vile, the boss brain and its shooter, the hell
 ;; knight, the mancubus, the pain elemental, the commando, the revenant,
 ;; the SS.
-val DOOM2 = [@(68)=true, @(64)=true, @(88)=true, @(89)=true, @(69)=true, @(67)=true, @(71)=true, @(65)=true, @(66)=true, @(84)=true]
+val DOOM2 = [.[68]=true, .[64]=true, .[88]=true, .[89]=true, .[69]=true, .[67]=true, .[71]=true, .[65]=true, .[66]=true, .[84]=true]
 
 ;; The things of the lump `lump`: a vector of [x, y, angle, kind, options].
 func things (lump) {
@@ -66,7 +66,7 @@ func things (lump) {
     val n = `:number.integer W_LumpLength($lump:int) / sizeof(mapthing_t)`
     val v = []
     loop i in n {
-        set v@+ = [
+        set v[+] = [
             x       = `:number.integer SHORT(LV_MT[$i:int].x)`,
             y       = `:number.integer SHORT(LV_MT[$i:int].y)`,
             angle   = `:number.integer SHORT(LV_MT[$i:int].angle)`,
@@ -84,7 +84,7 @@ func things (lump) {
 func spawn_things (lump) {
     val doom2 = `:boolean gamemode == commercial`
     loop _, t in things(lump) {
-        if !doom2 && (DOOM2@(t.kind) != nil) {
+        if !doom2 && (DOOM2[t.kind] != nil) {
             break
         }
         val x = t.x

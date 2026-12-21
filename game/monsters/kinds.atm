@@ -30,7 +30,7 @@ val no     = false
 func times (f, n) {
     val v = []
     loop i in n {
-        set v@+ = f
+        set v[+] = f
     }
     v
 }

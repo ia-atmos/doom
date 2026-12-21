@@ -251,7 +251,7 @@ func hu_maps () {
     val from = \(n, f) {
         val t = []
         loop i in n {
-            set t@+ = f(i)
+            set t[+] = f(i)
         }
         t
     }
@@ -267,17 +267,17 @@ func hu_title () {
     val m = H.maps
     val epi = `:number gameepisode`
     val map = `:number gamemap`
-    val doom = m.doom@(((epi - 1) * 9) + map - 1)
+    val doom = m.doom[((epi - 1) * 9) + map - 1]
     val name = ifs {
         `:boolean logical_gamemission == doom && gameversion == exe_chex` =>
-            m.chex@(((epi - 1) * 9) + map - 1)
+            m.chex[((epi - 1) * 9) + map - 1]
         `:boolean logical_gamemission == doom` => doom
         `:boolean logical_gamemission == doom2` => {
             ;; before Final Doom, the maps 33 to 35 have no name
-            if `:boolean gameversion <= exe_doom_1_9` && (map >= 33) => "" => m.commercial@(map - 1)
+            if `:boolean gameversion <= exe_doom_1_9` && (map >= 33) => "" => m.commercial[map - 1]
         }
-        `:boolean logical_gamemission == pack_plut` => m.commercial@(map - 1 + 32)
-        `:boolean logical_gamemission == pack_tnt`  => m.commercial@(map - 1 + 64)
+        `:boolean logical_gamemission == pack_plut` => m.commercial[map - 1 + 32]
+        `:boolean logical_gamemission == pack_tnt`  => m.commercial[map - 1 + 64]
         else => "Unknown level"
     }
     `:bytes DEH_String($name:text)`

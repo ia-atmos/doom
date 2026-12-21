@@ -415,11 +415,11 @@ void P_InitThinkers (void) {
 var order = []
 
 func add (th) {
-    set order@+ = th
+    set order[+] = th
 }
 
 func at (i) {
-    order@i
+    order[i]
 }
 
 func reset () {
@@ -432,11 +432,11 @@ func run () {
         if i >= #order {
             break
         }
-        val th = order@i
+        val th = order[i]
         if `:boolean th_removed($th:pointer)` {
             `Z_Free($th:pointer);`
         } else {
-            set kept@+ = th
+            set kept[+] = th
             `th_run($th:pointer);`
         }
     }

@@ -131,8 +131,8 @@ task Rows (s, ph, again) {
     loop {
         if !cur {
             rows.enter(s, ph.first + i)
-            if ph.acts@i {
-                val r = act(s, ph.acts@i)
+            if ph.acts[i] {
+                val r = act(s, ph.acts[i])
                 if r != nil {
                     return(r)
                 }

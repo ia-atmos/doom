@@ -172,21 +172,21 @@ pin var KEYS_DOWN = nil
 pin var KEYS_UP   = nil
 func am_keys () {
     set KEYS_DOWN = [
-        @(`:number key_map_clearmark`) = \{
+        .[`:number key_map_clearmark`] = \{
             `AM_clearMarks();`
             say(`:bytes AMSTR_MARKSCLEARED`)
         },
-        @(`:number key_map_mark`)    = \{ `am_mark();` },
-        @(`:number key_map_grid`)    = \{
+        .[`:number key_map_mark`]    = \{ `am_mark();` },
+        .[`:number key_map_grid`]    = \{
             `grid = !grid;`
             say(if `:boolean grid` => `:bytes AMSTR_GRIDON` => `:bytes AMSTR_GRIDOFF`)
         },
-        @(`:number key_map_follow`)  = \{
+        .[`:number key_map_follow`]  = \{
             `followplayer = !followplayer;`
             `f_oldloc.x = INT_MAX;`
             say(if `:boolean followplayer` => `:bytes AMSTR_FOLLOWON` => `:bytes AMSTR_FOLLOWOFF`)
         },
-        @(`:number key_map_maxzoom`) = \{
+        .[`:number key_map_maxzoom`] = \{
             set A.big = !A.big
             if A.big {
                 `AM_saveScaleAndLoc(); AM_minOutWindowScale();`
@@ -194,20 +194,20 @@ func am_keys () {
                 `AM_restoreScaleAndLoc();`
             }
         },
-        @(`:number key_map_zoomin`)  = \{ zoom(:in) },
-        @(`:number key_map_zoomout`) = \{ zoom(:out) },
-        @(`:number key_map_south`)   = \{ pan(:y, -1) },
-        @(`:number key_map_north`)   = \{ pan(:y,  1) },
-        @(`:number key_map_west`)    = \{ pan(:x, -1) },
-        @(`:number key_map_east`)    = \{ pan(:x,  1) },
+        .[`:number key_map_zoomin`]  = \{ zoom(:in) },
+        .[`:number key_map_zoomout`] = \{ zoom(:out) },
+        .[`:number key_map_south`]   = \{ pan(:y, -1) },
+        .[`:number key_map_north`]   = \{ pan(:y,  1) },
+        .[`:number key_map_west`]    = \{ pan(:x, -1) },
+        .[`:number key_map_east`]    = \{ pan(:x,  1) },
     ]
     set KEYS_UP = [
-        @(`:number key_map_zoomin`)  = \{ zoom(:none) },
-        @(`:number key_map_zoomout`) = \{ zoom(:none) },
-        @(`:number key_map_south`)   = \{ if !`:boolean followplayer` { `m_paninc.y = 0;` } },
-        @(`:number key_map_north`)   = \{ if !`:boolean followplayer` { `m_paninc.y = 0;` } },
-        @(`:number key_map_west`)    = \{ if !`:boolean followplayer` { `m_paninc.x = 0;` } },
-        @(`:number key_map_east`)    = \{ if !`:boolean followplayer` { `m_paninc.x = 0;` } },
+        .[`:number key_map_zoomin`]  = \{ zoom(:none) },
+        .[`:number key_map_zoomout`] = \{ zoom(:none) },
+        .[`:number key_map_south`]   = \{ if !`:boolean followplayer` { `m_paninc.y = 0;` } },
+        .[`:number key_map_north`]   = \{ if !`:boolean followplayer` { `m_paninc.y = 0;` } },
+        .[`:number key_map_west`]    = \{ if !`:boolean followplayer` { `m_paninc.x = 0;` } },
+        .[`:number key_map_east`]    = \{ if !`:boolean followplayer` { `m_paninc.x = 0;` } },
     ]
 }
 
@@ -248,7 +248,7 @@ task Automap () {
                             break
                         }
                         `:boolean am_ev->type == ev_keydown` => {
-                            val f = KEYS_DOWN@(`:number am_ev->data1`)
+                            val f = KEYS_DOWN[`:number am_ev->data1`]
                             if f {
                                 `am_eat = true;`
                                 f()
@@ -256,7 +256,7 @@ task Automap () {
                             `am_cheat();`
                         }
                         `:boolean am_ev->type == ev_keyup` => {
-                            val f = KEYS_UP@(`:number am_ev->data1`)
+                            val f = KEYS_UP[`:number am_ev->data1`]
                             if f {
                                 f()
                             }

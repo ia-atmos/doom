@@ -102,13 +102,13 @@ The file, written by `data.dump`, read by `data.load`:
     sectors = [[floor, ceiling, floorpic, ceilingpic, light, special,
                 tag, soundtraversed, soundtarget, things=[...]], ...],
     sides   = [...], lines = [...], scrollers = [...],
-    blocks  = [@cell = [things...]],        ;; the order of each list
+    blocks  = [.[cell] = [things...]],        ;; the order of each list
     thinkers = [                            ;; the order of C, of P_Random
         :Mobj [type, x, y, z, angle, ..., target=7, tracer=-1],
         :Door [sector=12, kind=:normal, ..., state=:waiting [true, true]],
         ...
     ],
-    players = [@0 = :Player [mo=3, health, ammo=[...], psprites=[...]]],
+    players = [.[0] = :Player [mo=3, health, ammo=[...], psprites=[...]]],
     buttons = [...],
 ]
 ```

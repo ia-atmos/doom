@@ -5,9 +5,9 @@ loop {
     val l = io.read()
     until l == nil
     val w = vector.slices(l, " ")
-    val a = to.number(w@0, :number.integer)
-    val b = to.number(w@1, :number.integer)
-    val n = to.number(w@2, :number.integer)
+    val a = to.number(w[0], :number.integer)
+    val b = to.number(w[1], :number.integer)
+    val n = to.number(w[2], :number.integer)
     print(to.stringf("%d %d %d %d",
         if b == 0 => 0 => fx.mul(a, b),
         if b == 0 => 0 => fx.div(a, b),

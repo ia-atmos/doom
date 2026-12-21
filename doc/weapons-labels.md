@@ -37,7 +37,7 @@ task Body (p, at, aat, row) {
     ::fire::
     if !has_ammo(p) { goto ::drop:: }
     ::attack::
-    do { ... set next = await ATTACKS@w(p, a) }
+    do { ... set next = await ATTACKS[w](p, a) }
     match next { :fire => goto ::fire:: ; :drop => goto ::drop:: ; else => goto ::ready:: }
     ::drop::
     loop { ... ; if bottom { ... goto ::bring:: } ; ::dropw:: ; await Wait(p) }

@@ -37,9 +37,9 @@ task Door (d) {
 }
 
 val args = [...]
-val mode = args@0
-val arg2 = args@1
-val arg3 = args@2
+val mode = args[0]
+val arg2 = args[1]
+val arg3 = args[2]
 var save
 ifs {
     mode ?? ("load") => {               ;; idiom-ok tag-not-string: an argument of the command line
@@ -51,7 +51,7 @@ ifs {
         set save = :Save [
             tic = 505,
             sectors = [
-                @4 = [ door = :Door [
+                .[4] = [ door = :Door [
                     speed = 2 * FRACUNIT, top = 68 * FRACUNIT,
                     floor = 0, ceiling = 0,
                 ] ],
@@ -61,7 +61,7 @@ ifs {
 }
 
 val stop = (mode ?? ("save")) && to.number(arg2)   ;; idiom-ok tag-not-string: an argument of the command line
-val door = save.sectors@4.door
+val door = save.sectors[4].door
 pin t = spawn Door(door)
 loop {
     until data.at(t) == ::done::       ;; ended: P_RemoveThinker

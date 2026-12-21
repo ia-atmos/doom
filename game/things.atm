@@ -211,11 +211,11 @@ func respawn_specials () {
         `{ mapthing_t* mt = &itemrespawnque[iquetail]; fixed_t x = mt->x << FRACBITS, y = mt->y << FRACBITS;`
         `  S_StartSound(P_SpawnMobj(x, y, R_PointInSubsector(x, y)->sector->floorheight, MT_IFOG), sfx_itmbk); }`
         val t = `:number.integer itemrespawnque[iquetail].type`
-        val i = tb.DOOMED@t
+        val i = tb.DOOMED[t]
         if i == nil {
             `I_Error("P_RespawnSpecials: Failed to find mobj type with doomednum %d when respawning thing. This would cause a buffer overrun in vanilla Doom", $t:int);`
         }
-        val z = if ceiling(tb.KINDS@i) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
+        val z = if ceiling(tb.KINDS[i]) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
         `{ mapthing_t* mt = &itemrespawnque[iquetail]; fixed_t x = mt->x << FRACBITS, y = mt->y << FRACBITS;`
         `  mobj_t* mo = P_SpawnMobj(x, y, $z:int, $i:int);`
         `  mo->spawnpoint = *mt; mo->angle = ANG45 * (mt->angle / 45); }`
@@ -277,7 +277,7 @@ task Thing (slot) {
         if `:boolean ((mobj_t*) th_ptr($slot:int))->tics != -1` {
             `((mobj_t*) th_ptr($slot:int))->tics--;`
             if `:boolean !((mobj_t*) th_ptr($slot:int))->tics` {
-                until !rows.table(slot, (tb.ROWS@(tb.state(slot))).next)
+                until !rows.table(slot, (tb.ROWS[tb.state(slot)]).next)
             }
         } else {
             nightmare(slot)

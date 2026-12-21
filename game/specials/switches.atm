@@ -110,7 +110,7 @@ func set_texture (l, w, t) { `*sw_texture($l:int, $w:int) = $t:int;` }
 val BUTTONS = []
 
 func mirror (i) {
-    val b = BUTTONS@i
+    val b = BUTTONS[i]
     if !b {
         `sw_button($i:int, -1, 0, 0, 0);`
     } else {
@@ -125,13 +125,13 @@ func mirror (i) {
 ;; P_StartButton: none twice for a line.
 func button (l, w, tex, time) {
     loop i in MAXBUTTONS {
-        if BUTTONS@i && (BUTTONS@i.line == l) {
+        if BUTTONS[i] && (BUTTONS[i].line == l) {
             return(nil)
         }
     }
     loop i in MAXBUTTONS {
-        if !BUTTONS@i {
-            set BUTTONS@i = [line=l, where=w, texture=tex, timer=time]
+        if !BUTTONS[i] {
+            set BUTTONS[i] = [line=l, where=w, texture=tex, timer=time]
             mirror(i)
             return(nil)
         }
@@ -168,68 +168,68 @@ func change (l, again) {
 ;; switch changes.
 func ev (f) { f != 0 }
 val USE = [
-    @7   = [false, \(l) { ev(`:number.integer EV_BuildStairs(&lines[$l:int], build8)`) }],
-    @9   = [false, \(l) { ev(`:number.integer EV_DoDonut(&lines[$l:int])`) }],
-    @14  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 32)`) }],
-    @15  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 24)`) }],
-    @18  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorToNearest)`) }],
-    @20  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseToNearestAndChange, 0)`) }],
-    @21  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], downWaitUpStay, 0)`) }],
-    @23  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloorToLowest)`) }],
-    @29  = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_normal)`) }],
-    @41  = [false, \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], lowerToFloor)`) }],
-    @71  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], turboLower)`) }],
-    @49  = [false, \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], crushAndRaise)`) }],
-    @50  = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_close)`) }],
-    @55  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorCrush)`) }],
-    @101 = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor)`) }],
-    @102 = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloor)`) }],
-    @103 = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_open)`) }],
-    @111 = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeRaise)`) }],
-    @112 = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeOpen)`) }],
-    @113 = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeClose)`) }],
-    @122 = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], blazeDWUS, 0)`) }],
-    @127 = [false, \(l) { ev(`:number.integer EV_BuildStairs(&lines[$l:int], turbo16)`) }],
-    @131 = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorTurbo)`) }],
-    @133 = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    @135 = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    @137 = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    @140 = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor512)`) }],
-    @42  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_close)`) }],
-    @43  = [true,  \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], lowerToFloor)`) }],
-    @45  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloor)`) }],
-    @60  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloorToLowest)`) }],
-    @61  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_open)`) }],
-    @62  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], downWaitUpStay, 1)`) }],
-    @63  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_normal)`) }],
-    @64  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor)`) }],
-    @66  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 24)`) }],
-    @67  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 32)`) }],
-    @65  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorCrush)`) }],
-    @68  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseToNearestAndChange, 0)`) }],
-    @69  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorToNearest)`) }],
-    @70  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], turboLower)`) }],
-    @114 = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeRaise)`) }],
-    @115 = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeOpen)`) }],
-    @116 = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeClose)`) }],
-    @123 = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], blazeDWUS, 0)`) }],
-    @132 = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorTurbo)`) }],
-    @99  = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    @134 = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    @136 = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    @138 = [true,  \(l) {
+    .[7]   = [false, \(l) { ev(`:number.integer EV_BuildStairs(&lines[$l:int], build8)`) }],
+    .[9]   = [false, \(l) { ev(`:number.integer EV_DoDonut(&lines[$l:int])`) }],
+    .[14]  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 32)`) }],
+    .[15]  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 24)`) }],
+    .[18]  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorToNearest)`) }],
+    .[20]  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseToNearestAndChange, 0)`) }],
+    .[21]  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], downWaitUpStay, 0)`) }],
+    .[23]  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloorToLowest)`) }],
+    .[29]  = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_normal)`) }],
+    .[41]  = [false, \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], lowerToFloor)`) }],
+    .[71]  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], turboLower)`) }],
+    .[49]  = [false, \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], crushAndRaise)`) }],
+    .[50]  = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_close)`) }],
+    .[55]  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorCrush)`) }],
+    .[101] = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor)`) }],
+    .[102] = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloor)`) }],
+    .[103] = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_open)`) }],
+    .[111] = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeRaise)`) }],
+    .[112] = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeOpen)`) }],
+    .[113] = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeClose)`) }],
+    .[122] = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], blazeDWUS, 0)`) }],
+    .[127] = [false, \(l) { ev(`:number.integer EV_BuildStairs(&lines[$l:int], turbo16)`) }],
+    .[131] = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorTurbo)`) }],
+    .[133] = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    .[135] = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    .[137] = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    .[140] = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor512)`) }],
+    .[42]  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_close)`) }],
+    .[43]  = [true,  \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], lowerToFloor)`) }],
+    .[45]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloor)`) }],
+    .[60]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloorToLowest)`) }],
+    .[61]  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_open)`) }],
+    .[62]  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], downWaitUpStay, 1)`) }],
+    .[63]  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_normal)`) }],
+    .[64]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor)`) }],
+    .[66]  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 24)`) }],
+    .[67]  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 32)`) }],
+    .[65]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorCrush)`) }],
+    .[68]  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseToNearestAndChange, 0)`) }],
+    .[69]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorToNearest)`) }],
+    .[70]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], turboLower)`) }],
+    .[114] = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeRaise)`) }],
+    .[115] = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeOpen)`) }],
+    .[116] = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeClose)`) }],
+    .[123] = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], blazeDWUS, 0)`) }],
+    .[132] = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorTurbo)`) }],
+    .[99]  = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    .[134] = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    .[136] = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
+    .[138] = [true,  \(l) {
         `EV_LightTurnOn(&lines[$l:int], 255);`
         true
     }],
-    @139 = [true,  \(l) {
+    .[139] = [true,  \(l) {
         `EV_LightTurnOn(&lines[$l:int], 35);`
         true
     }],
 ]
 
 ;; The doors that a thing opens by hand.
-val DOORS = &[@1=true, @26=true, @27=true, @28=true, @31=true, @32=true,
-              @33=true, @34=true, @117=true, @118=true]
+val DOORS = &[.[1]=true, .[26]=true, .[27]=true, .[28]=true, .[31]=true, .[32]=true,
+              .[33]=true, .[34]=true, .[117]=true, .[118]=true]
 
 ;; P_UseSpecialLine: false if the line does nothing for that thing.
 func use (l, player, side) {
@@ -237,7 +237,7 @@ func use (l, player, side) {
     ifs {
         (side != 0) && (sp != 124) => false
         !player && (`:boolean lines[$l:int].flags & ML_SECRET` || !((sp == 1) || (sp == 32) || (sp == 33) || (sp == 34))) => false
-        DOORS@sp => {
+        DOORS[sp] => {
             `EV_VerticalDoor(&lines[$l:int], sw_thing);`
             true
         }
@@ -252,9 +252,9 @@ func use (l, player, side) {
             true
         }
         else => {
-            val u = USE@sp
-            if (u != nil) && u@1(l) {
-                change(l, u@0)
+            val u = USE[sp]
+            if (u != nil) && u[1](l) {
+                change(l, u[0])
             }
             true
         }
@@ -279,14 +279,14 @@ func update () {
     }
     ;; the buttons that come back
     loop i in MAXBUTTONS {
-        val b = BUTTONS@i
+        val b = BUTTONS[i]
         if b {
             set b.timer = b.timer - 1
             mirror(i)
             if b.timer == 0 {
                 set_texture(b.line, b.where, b.texture)
                 `S_StartSound(&buttonlist[$i:int].soundorg, sfx_swtchn);`
-                set BUTTONS@i = false
+                set BUTTONS[i] = false
                 mirror(i)
             }
         }
@@ -305,13 +305,13 @@ spawn {
                 ;; a level starts or a game is loaded: P_SpawnSpecials
                 ;; clears buttonlist (a button is not saved)
                 loop i in MAXBUTTONS {
-                    set BUTTONS@i = false
+                    set BUTTONS[i] = false
                 }
             }
             :switch.ev.restore => {                ;; the buttons of a save
                 loop i in MAXBUTTONS {
-                    val b = e.buttons@i
-                    set BUTTONS@i = if !b => false => data.copy(b)
+                    val b = e.buttons[i]
+                    set BUTTONS[i] = if !b => false => data.copy(b)
                     mirror(i)
                 }
             }

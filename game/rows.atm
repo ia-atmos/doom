@@ -32,7 +32,7 @@ val NULL = tb.at(:null)       ;; the row that removes a thing
 ;; Enters the row `st` of the thing `s` (game/info.atm): what the
 ;; renderer and the engine read.
 func enter (s, st) {
-    val r = tb.ROWS@st
+    val r = tb.ROWS[st]
     val tics = r.tics
     val sprite = r.sprite
     val frame = r.frame
@@ -57,7 +57,7 @@ func table (s, st0) {
             enter(s, st)
             tb.act(st, s)
             set alive = `:boolean th_ptr($s:int) != NULL && th_gen($s:int) == $gen:int`
-            set st = (tb.ROWS@st).next
+            set st = (tb.ROWS[st]).next
             set n = n + 1
             if n > 1000000 {
                 `I_Error("P_SetMobjState: Infinite state cycle detected!");`

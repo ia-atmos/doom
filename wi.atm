@@ -227,18 +227,18 @@ func wi_init () {
     set WI.map = (!WI.commercial) && (WI.epsd <= 2)
 
     ;; the players in the game, for the statistics of a net game:
-    ;; `frags@j` are the kills of the player `j`, and `total` is their
+    ;; `frags[j]` are the kills of the player `j`, and `total` is their
     ;; sum, less the times that the player killed itself
     set WI.me = `:number WI_WBS->pnum`
     set WI.players = []
     loop i in 4 {
         if `:boolean playeringame[(int)a_dbl($i)]` {
-            set WI.players@(#WI.players) = do {
+            set WI.players[#WI.players] = do {
                 val frags = []
                 var total = 0
                 loop j in 4 {
                     val n = `:number WI_WBS->plyr[(int)a_dbl($i)].frags[(int)a_dbl($j)]`
-                    set frags@j = n
+                    set frags[j] = n
                     if j == i {
                         set total -= n
                     } else {
@@ -291,7 +291,7 @@ task WI_Anim_Draw (an) {
 }
 
 task WI_Anim (i, a, stats) {
-    val kind, period, frames, x, y, level = a@0, a@1, a@2, a@3, a@4, a@5
+    val kind, period, frames, x, y, level = a[0], a[1], a[2], a[3], a[4], a[5]
     ;; the animation 8 of the episode 1 has the graphics of the 4
     pin an = [x=x, y=y, j=(if (WI.epsd == 1) && (i == 8) => 4 => i), frame=0]
 
@@ -326,7 +326,7 @@ task WI_Anim (i, a, stats) {
 ;; All the animations of the episode, into the pool `as`.
 func wi_anims (as, stats) {
     if WI.map {
-        loop i, a in WI_ANIMS@(WI.epsd) {
+        loop i, a in WI_ANIMS[WI.epsd] {
             spawn @as WI_Anim(i, a, stats)
         }
     }
@@ -352,11 +352,11 @@ func wi_draw_finished () {
 ;; A counter in percent runs up to `max`, 2 at each tic, with shots.
 task WI_Count (cnt, key, max) {
     loop on :wi.tic {
-        set cnt@key += 2
+        set cnt[key] += 2
         wi_sound_count()
-        until cnt@key >= max
+        until cnt[key] >= max
     }
-    set cnt@key = max
+    set cnt[key] = max
     wi_sound(`:number sfx_barexp`)
 }
 
@@ -440,10 +440,10 @@ task WI_Count_All (cnts, key, max, step, sound) {
         wi_sound_count()
         var ticking = false
         loop _, p in WI.players {
-            val cnt = cnts@(p.i)
-            set cnt@key += step
-            if cnt@key >= p@max {
-                set cnt@key = p@max
+            val cnt = cnts[p.i]
+            set cnt[key] += step
+            if cnt[key] >= p[max] {
+                set cnt[key] = p[max]
             } else {
                 set ticking = true
             }
@@ -456,7 +456,7 @@ task WI_Count_All (cnts, key, max, step, sound) {
 task WI_Stats_Net () {
     pin cnts = []
     loop _, p in WI.players {
-        set cnts@(p.i) = [kills=0, items=0, secret=0, frags=0]
+        set cnts[p.i] = [kills=0, items=0, secret=0, frags=0]
         if p.total != 0 {
             set WI_FRAGS = true
         }
@@ -483,7 +483,7 @@ task WI_Stats_Net () {
 
             var y = 50 + patch.height("WIOSTK")
             loop _, p in WI.players {
-                val cnt  = cnts@(p.i)
+                val cnt  = cnts[p.i]
                 val face = to.stringf("STPB%d", p.i)
                 patch.draw(x0 - patch.width(face), y, face)
                 if p.i == WI.me {
@@ -517,7 +517,7 @@ task WI_Stats_Net () {
 
     if !done {
         loop _, p in WI.players {
-            val cnt = cnts@(p.i)
+            val cnt = cnts[p.i]
             set cnt.kills  = p.kills
             set cnt.items  = p.items
             set cnt.secret = p.secret
@@ -536,11 +536,11 @@ task WI_Stats_Net () {
 ;; other, and the totals. All the numbers run together, 1 at each tic,
 ;; and stop at 99.
 task WI_Stats_Deathmatch () {
-    pin cnts   = []         ;; cnts@i@j: the kills of `i` over `j`
+    pin cnts   = []         ;; cnts[i][j]: the kills of `i` over `j`
     pin totals = []
     loop _, p in WI.players {
-        set cnts@(p.i)   = [0, 0, 0, 0]
-        set totals@(p.i) = 0
+        set cnts[p.i]   = [0, 0, 0, 0]
+        set totals[p.i] = 0
     }
 
     pin as = tasks()
@@ -571,9 +571,9 @@ task WI_Stats_Deathmatch () {
             loop _, p in WI.players {
                 val y = 68 + 10 + (33 * p.i)
                 loop _, q in WI.players {
-                    wi_draw_num(42 + 40 + (40 * q.i) + w, y, cnts@(p.i)@(q.i), 2)
+                    wi_draw_num(42 + 40 + (40 * q.i) + w, y, cnts[p.i][q.i], 2)
                 }
-                wi_draw_num(269 + w, y, totals@(p.i), 2)
+                wi_draw_num(269 + w, y, totals[p.i], 2)
             }
         }
     }
@@ -584,16 +584,16 @@ task WI_Stats_Deathmatch () {
             wi_sound_count()
             var ticking = false
             loop _, p in WI.players {
-                val cnt = cnts@(p.i)
+                val cnt = cnts[p.i]
                 loop _, q in WI.players {
-                    val max = p.frags@(q.i)
-                    if cnt@(q.i) != max {
-                        val v = cnt@(q.i) + (if max < 0 => -1 => 1)
-                        set cnt@(q.i) = math.max(-99, math.min(99, v))
+                    val max = p.frags[q.i]
+                    if cnt[q.i] != max {
+                        val v = cnt[q.i] + (if max < 0 => -1 => 1)
+                        set cnt[q.i] = math.max(-99, math.min(99, v))
                         set ticking = true
                     }
                 }
-                set totals@(p.i) = math.max(-99, math.min(99, p.total))
+                set totals[p.i] = math.max(-99, math.min(99, p.total))
             }
             until !ticking
         }
@@ -604,9 +604,9 @@ task WI_Stats_Deathmatch () {
     if !done {
         loop _, p in WI.players {
             loop _, q in WI.players {
-                set cnts@(p.i)@(q.i) = p.frags@(q.i)
+                set cnts[p.i][q.i] = p.frags[q.i]
             }
-            set totals@(p.i) = p.total
+            set totals[p.i] = p.total
         }
         wi_sound(`:number sfx_barexp`)
     }
@@ -624,14 +624,14 @@ task WI_Stats_Deathmatch () {
 ;; Draws the first of the graphics that fits in the screen, on the place
 ;; of the level `n`.
 func wi_draw_place (n, names) {
-    val place = WI_PLACES@(WI.epsd)@n
+    val place = WI_PLACES[WI.epsd][n]
     val ok = loop _, name in names {
-        val left = place@0 - patch.left(name)
-        val top  = place@1 - patch.top(name)
+        val left = place[0] - patch.left(name)
+        val top  = place[1] - patch.top(name)
         val right  = left + patch.width(name)
         val bottom = top  + patch.height(name)
         if (left >= 0) && (right < 320) && (top >= 0) && (bottom < 200) {
-            patch.draw(place@0, place@1, name)
+            patch.draw(place[0], place[1], name)
             break true
         }
     }

@@ -242,7 +242,7 @@ task Plat (r) {
 func stop (recs, plats, t, halt) {
     val n = if halt => 1 => 0
     loop slot, r in iter.kv(recs) {
-        val p = data.at(plats@slot)
+        val p = data.at(plats[slot])
         val live = (p != nil) && (p != ::done::)
         if live && (r.tag == t) && (`:boolean plat_stopped($slot:int)` != halt) {
             `plat_stop($slot:int, $n:int);`
@@ -264,7 +264,7 @@ spawn {
                     val news = []       ;; the records to spawn, in order
                     match tag(e) {
                         :plat.ev.do => {
-                            val k = KINDS@(e.kind)
+                            val k = KINDS[e.kind]
                             val l = e.line
                             if k == :perpetualRaise {
                                 stop(recs, plats, `:number.integer lines[$l:int].tag`, false)
@@ -310,7 +310,7 @@ spawn {
                                             set r.low = math.min(lowest(s), floor(s))
                                             set r.high = math.max(highest(s), floor(s))
                                             set r.wait = WAIT
-                                            set r.at = STATUS@(bit.and(random(), 1))
+                                            set r.at = STATUS[bit.and(random(), 1)]
                                             sound(s, SFX.start)
                                         }
                                     }
@@ -326,7 +326,7 @@ spawn {
                         ;; a door line on its sector: the struct read as a
                         ;; door, whose direction is the count of the lift
                         :plat.ev.door => {
-                            val r = recs@(e.slot)
+                            val r = recs[e.slot]
                             val slot = e.slot
                             ifs {
                                 r.count == -1 => set r.count = 1
@@ -354,19 +354,19 @@ spawn {
                         }
                     }
                     loop r in iter.v(news) {
-                        set recs@(r.slot) = r
-                        set plats@(r.slot) = spawn @ts Plat(r)
+                        set recs[r.slot] = r
+                        set plats[r.slot] = spawn @ts Plat(r)
                     }
                 }
             } with {
                 loop {
                     val e = await :save.collect
                     loop slot, r in iter.kv(recs) {
-                        val p = data.at(plats@slot)
+                        val p = data.at(plats[slot])
                         if (p != nil) && (p != ::done::) {
                             val c = data.copy(r)
                             set c.at = p
-                            set e.out@slot = c
+                            set e.out[slot] = c
                         }
                     }
                 }

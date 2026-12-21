@@ -86,10 +86,10 @@ val PW_INFRARED        = `:number.integer pw_infrared`
 
 ;; The tics of the powers that run out; the others last.
 val TICS = [
-    @(PW_INVULNERABILITY) = `:number.integer INVULNTICS`,
-    @(PW_INVISIBILITY)    = `:number.integer INVISTICS`,
-    @(PW_INFRARED)        = `:number.integer INFRATICS`,
-    @(PW_IRONFEET)        = `:number.integer IRONTICS`,
+    .[PW_INVULNERABILITY] = `:number.integer INVULNTICS`,
+    .[PW_INVISIBILITY]    = `:number.integer INVISTICS`,
+    .[PW_INFRARED]        = `:number.integer INFRATICS`,
+    .[PW_IRONFEET]        = `:number.integer IRONTICS`,
 ]
 
 func ready (p) { `:number.integer PL($p:int)->readyweapon` }
@@ -211,7 +211,7 @@ func give_card (p, card) {
 ;; P_GivePower: the power `power`; the berserk heals too. A power that
 ;; runs out starts again; the others (the berserk aside) are taken once.
 func give_power (p, power) {
-    val tics = TICS@power
+    val tics = TICS[power]
     ifs {
         tics != nil => {
             `PL($p:int)->powers[$power:int] = $tics:int;`
@@ -235,42 +235,42 @@ func give_power (p, power) {
 ;; `w`, `drop`: less ammo if dropped by a monster). A power-up sounds as such after version 1.2, a weapon as a
 ;; weapon; the others as an item.
 val ITEMS = [
-    @(`:number.integer SPR_ARM1`) = [give=:armor, n=:green],
-    @(`:number.integer SPR_ARM2`) = [give=:armor, n=:blue],
-    @(`:number.integer SPR_BON1`) = [give=:bonus],
-    @(`:number.integer SPR_BON2`) = [give=:plating],
-    @(`:number.integer SPR_SOUL`) = [give=:soul, pow=true],
-    @(`:number.integer SPR_MEGA`) = [give=:mega, pow=true],
-    @(`:number.integer SPR_BKEY`) = [give=:key, n=`:number.integer it_bluecard`],
-    @(`:number.integer SPR_YKEY`) = [give=:key, n=`:number.integer it_yellowcard`],
-    @(`:number.integer SPR_RKEY`) = [give=:key, n=`:number.integer it_redcard`],
-    @(`:number.integer SPR_BSKU`) = [give=:key, n=`:number.integer it_blueskull`],
-    @(`:number.integer SPR_YSKU`) = [give=:key, n=`:number.integer it_yellowskull`],
-    @(`:number.integer SPR_RSKU`) = [give=:key, n=`:number.integer it_redskull`],
-    @(`:number.integer SPR_STIM`) = [give=:body, n=10],
-    @(`:number.integer SPR_MEDI`) = [give=:medikit, n=25],
-    @(`:number.integer SPR_PINV`) = [give=:power, n=PW_INVULNERABILITY, pow=true],
-    @(`:number.integer SPR_PSTR`) = [give=:power, n=PW_STRENGTH, pow=true],
-    @(`:number.integer SPR_PINS`) = [give=:power, n=PW_INVISIBILITY, pow=true],
-    @(`:number.integer SPR_SUIT`) = [give=:power, n=PW_IRONFEET, pow=true],
-    @(`:number.integer SPR_PMAP`) = [give=:power, n=PW_ALLMAP, pow=true],
-    @(`:number.integer SPR_PVIS`) = [give=:power, n=PW_INFRARED, pow=true],
-    @(`:number.integer SPR_CLIP`) = [give=:clip, n=AM_CLIP],
-    @(`:number.integer SPR_AMMO`) = [give=:ammo, n=AM_CLIP, w=5],
-    @(`:number.integer SPR_ROCK`) = [give=:ammo, n=AM_MISL, w=1],
-    @(`:number.integer SPR_BROK`) = [give=:ammo, n=AM_MISL, w=5],
-    @(`:number.integer SPR_CELL`) = [give=:ammo, n=AM_CELL, w=1],
-    @(`:number.integer SPR_CELP`) = [give=:ammo, n=AM_CELL, w=5],
-    @(`:number.integer SPR_SHEL`) = [give=:ammo, n=AM_SHELL, w=1],
-    @(`:number.integer SPR_SBOX`) = [give=:ammo, n=AM_SHELL, w=5],
-    @(`:number.integer SPR_BPAK`) = [give=:backpack],
-    @(`:number.integer SPR_BFUG`) = [give=:weapon, w=`:number.integer wp_bfg`],
-    @(`:number.integer SPR_MGUN`) = [give=:weapon, w=WP_CHAINGUN, drop=true],
-    @(`:number.integer SPR_CSAW`) = [give=:weapon, w=`:number.integer wp_chainsaw`],
-    @(`:number.integer SPR_LAUN`) = [give=:weapon, w=WP_MISSILE],
-    @(`:number.integer SPR_PLAS`) = [give=:weapon, w=WP_PLASMA],
-    @(`:number.integer SPR_SHOT`) = [give=:weapon, w=WP_SHOTGUN, drop=true],
-    @(`:number.integer SPR_SGN2`) = [give=:weapon, w=`:number.integer wp_supershotgun`, drop=true],
+    .[`:number.integer SPR_ARM1`] = [give=:armor, n=:green],
+    .[`:number.integer SPR_ARM2`] = [give=:armor, n=:blue],
+    .[`:number.integer SPR_BON1`] = [give=:bonus],
+    .[`:number.integer SPR_BON2`] = [give=:plating],
+    .[`:number.integer SPR_SOUL`] = [give=:soul, pow=true],
+    .[`:number.integer SPR_MEGA`] = [give=:mega, pow=true],
+    .[`:number.integer SPR_BKEY`] = [give=:key, n=`:number.integer it_bluecard`],
+    .[`:number.integer SPR_YKEY`] = [give=:key, n=`:number.integer it_yellowcard`],
+    .[`:number.integer SPR_RKEY`] = [give=:key, n=`:number.integer it_redcard`],
+    .[`:number.integer SPR_BSKU`] = [give=:key, n=`:number.integer it_blueskull`],
+    .[`:number.integer SPR_YSKU`] = [give=:key, n=`:number.integer it_yellowskull`],
+    .[`:number.integer SPR_RSKU`] = [give=:key, n=`:number.integer it_redskull`],
+    .[`:number.integer SPR_STIM`] = [give=:body, n=10],
+    .[`:number.integer SPR_MEDI`] = [give=:medikit, n=25],
+    .[`:number.integer SPR_PINV`] = [give=:power, n=PW_INVULNERABILITY, pow=true],
+    .[`:number.integer SPR_PSTR`] = [give=:power, n=PW_STRENGTH, pow=true],
+    .[`:number.integer SPR_PINS`] = [give=:power, n=PW_INVISIBILITY, pow=true],
+    .[`:number.integer SPR_SUIT`] = [give=:power, n=PW_IRONFEET, pow=true],
+    .[`:number.integer SPR_PMAP`] = [give=:power, n=PW_ALLMAP, pow=true],
+    .[`:number.integer SPR_PVIS`] = [give=:power, n=PW_INFRARED, pow=true],
+    .[`:number.integer SPR_CLIP`] = [give=:clip, n=AM_CLIP],
+    .[`:number.integer SPR_AMMO`] = [give=:ammo, n=AM_CLIP, w=5],
+    .[`:number.integer SPR_ROCK`] = [give=:ammo, n=AM_MISL, w=1],
+    .[`:number.integer SPR_BROK`] = [give=:ammo, n=AM_MISL, w=5],
+    .[`:number.integer SPR_CELL`] = [give=:ammo, n=AM_CELL, w=1],
+    .[`:number.integer SPR_CELP`] = [give=:ammo, n=AM_CELL, w=5],
+    .[`:number.integer SPR_SHEL`] = [give=:ammo, n=AM_SHELL, w=1],
+    .[`:number.integer SPR_SBOX`] = [give=:ammo, n=AM_SHELL, w=5],
+    .[`:number.integer SPR_BPAK`] = [give=:backpack],
+    .[`:number.integer SPR_BFUG`] = [give=:weapon, w=`:number.integer wp_bfg`],
+    .[`:number.integer SPR_MGUN`] = [give=:weapon, w=WP_CHAINGUN, drop=true],
+    .[`:number.integer SPR_CSAW`] = [give=:weapon, w=`:number.integer wp_chainsaw`],
+    .[`:number.integer SPR_LAUN`] = [give=:weapon, w=WP_MISSILE],
+    .[`:number.integer SPR_PLAS`] = [give=:weapon, w=WP_PLASMA],
+    .[`:number.integer SPR_SHOT`] = [give=:weapon, w=WP_SHOTGUN, drop=true],
+    .[`:number.integer SPR_SGN2`] = [give=:weapon, w=`:number.integer wp_supershotgun`, drop=true],
 ]
 
 ;; What the item `it` (of sprite `spr`, the thing `s`) gives the player
@@ -366,7 +366,7 @@ func touch (s, t) {
     }
     val p = `:number.integer MO($t:int)->player - players`
     val spr = `:number.integer MO($s:int)->sprite`
-    val it = ITEMS@spr
+    val it = ITEMS[spr]
     if it == nil {
         `I_Error("P_SpecialThing: Unknown gettable thing");`
     }

@@ -318,7 +318,7 @@ spawn {
                     val news = []
                     match tag(e) {
                         :floor.ev.do => {
-                            val k = KINDS@(e.kind)
+                            val k = KINDS[e.kind]
                             var s = tagged(e.tag, -1)
                             loop {
                                 until s < 0
@@ -381,7 +381,7 @@ spawn {
                         ;; door, whose direction is the texture and the 16
                         ;; bits after it
                         :floor.ev.door => {
-                            val r = recs@(e.slot)
+                            val r = recs[e.slot]
                             ifs {
                                 (r.texture == -1) && r.high => {
                                     set r.texture = 1
@@ -407,7 +407,7 @@ spawn {
                         ;; a struct of C (the donut, in lines.atm)
                         :floor.ev.load => {
                             vector.insert(news, :Floor [
-                                slot = e.slot, sector = e.sector, kind = KINDS@(e.kind),
+                                slot = e.slot, sector = e.sector, kind = KINDS[e.kind],
                                 crush = e.crush, direction = e.direction,
                                 newspecial = e.newspecial, texture = e.texture,
                                 high = e.high != 0,
@@ -416,19 +416,19 @@ spawn {
                         }
                     }
                     loop r in iter.v(news) {
-                        set recs@(r.slot) = r
-                        set flrs@(r.slot) = spawn @ts Floor(r)
+                        set recs[r.slot] = r
+                        set flrs[r.slot] = spawn @ts Floor(r)
                     }
                 }
             } with {
                 loop {
                     val e = await :save.collect
                     loop slot, r in iter.kv(recs) {
-                        val p = data.at(flrs@slot)
+                        val p = data.at(flrs[slot])
                         if (p != nil) && (p != ::done::) {
                             val c = data.copy(r)
                             set c.at = p
-                            set e.out@slot = c
+                            set e.out[slot] = c
                         }
                     }
                 }

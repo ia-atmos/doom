@@ -287,8 +287,8 @@ func step (s) {
                 `I_Error("Weird actor->movedir!");`
             }
             val speed = tb.kind(s).speed
-            val x = `:number.integer MO($s:int)->x` + (speed * XSPEED@d)
-            val y = `:number.integer MO($s:int)->y` + (speed * YSPEED@d)
+            val x = `:number.integer MO($s:int)->x` + (speed * XSPEED[d])
+            val y = `:number.integer MO($s:int)->y` + (speed * YSPEED[d])
             if collide.try_move(s, x, y) {
                 set_flags(s, bit.and(flags(s), bit.not(MF_INFLOAT)))
                 if !has(flags(s), MF_FLOAT) {
@@ -346,7 +346,7 @@ func new_chase_dir (s) {
         `I_Error("P_NewChaseDir: called with no target");`
     }
     val olddir = movedir(s)
-    val turnaround = OPPOSITE@olddir
+    val turnaround = OPPOSITE[olddir]
     val dx = `:number.integer MO($t:int)->x - MO($s:int)->x`
     val dy = `:number.integer MO($t:int)->y - MO($s:int)->y`
     var d1 = ifs { dx > (10 * FRACUNIT) => 0 ; dx < (-10 * FRACUNIT) => 4 ; else => DI_NODIR }
@@ -355,7 +355,7 @@ func new_chase_dir (s) {
 
     ;; the diagonal
     if (d1 != DI_NODIR) && (d2 != DI_NODIR) {
-        val d = DIAGS@((if dy < 0 => 2 => 0) + (if dx > 0 => 1 => 0))
+        val d = DIAGS[(if dy < 0 => 2 => 0) + (if dx > 0 => 1 => 0)]
         set_movedir(s, d)
         set walked = (d != turnaround) && try_walk(s)
     }
@@ -378,7 +378,7 @@ func new_chase_dir (s) {
     if !walked {
         val dirs = if bit.and(random(), 1) != 0 => [0, 1, 2, 3, 4, 5, 6, 7] => [7, 6, 5, 4, 3, 2, 1, 0]
         loop i in 8 {
-            val d = dirs@i
+            val d = dirs[i]
             if d != turnaround {
                 set walked = walk_to(s, d)
             }
