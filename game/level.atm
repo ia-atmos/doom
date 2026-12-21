@@ -10,16 +10,19 @@
 ;; The geometry of the map stays in the structs of C, which the renderer
 ;; reads and the natives of the logic too (the author, 2026-12-21): its
 ;; loaders are p_setup.c's, included with P_SetupLevel and P_LoadThings
-;; renamed. g_game.c calls P_SetupLevel, which calls `setup` by doom_fn.
+;; renamed (and P_Init, which game/table.atm defines). g_game.c calls
+;; P_SetupLevel, which calls `setup` by doom_fn.
 
 import "thinkers.atm"
 
 ```:prelude.c
 #define P_SetupLevel P_SetupLevel_C
 #define P_LoadThings P_LoadThings_C
+#define P_Init       P_Init_C
 #include "p_setup.c"
 #undef P_SetupLevel
 #undef P_LoadThings
+#undef P_Init
 
 #include "r_data.h"
 
@@ -150,6 +153,7 @@ func setup (episode, map) {
     if `:boolean precache` {
         `R_PrecacheLevel();`
     }
+    `doom_emit("g.level");`                 ;; a game the engine started (flow.atm)
 }
 
 `LV_SETUP = $setup; a_inc(LV_SETUP);`

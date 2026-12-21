@@ -146,6 +146,7 @@ import "game/things.atm"
 import "game/pickups.atm"
 import "game/damage.atm"
 import "game/level.atm"
+import "game/table.atm"
 import "game/player.atm"
 import "game/save.atm"
 

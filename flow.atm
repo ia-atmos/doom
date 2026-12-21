@@ -256,12 +256,13 @@ spawn {
 }
 
 spawn {
-    ;; a game that the engine started before this program (-warp): the
-    ;; view is only active after a level starts
-    var start = if `:boolean viewactive` => :g.warp => nil
+    ;; a level that starts with no game is a game that the engine started
+    ;; by itself (-warp, -record, a net game): :g.level, game/level.atm
+    var start = nil
     loop {
         if start == nil {
-            set start = await <:g.newgame || :g.loadgame || :g.playdemo>
+            val e = await <:g.newgame || :g.loadgame || :g.playdemo || :g.level>
+            set start = if e == :g.level => :g.warp => e
         }
         ;; a new game (or the title) ends the one that runs
         val _, then = watching <:g.newgame || :g.loadgame || :g.playdemo || :title.start> {
