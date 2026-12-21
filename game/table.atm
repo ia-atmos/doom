@@ -7,9 +7,11 @@
 ;; P_Init, before the sprites load; info.c leaves the build.
 ;;
 ;; A DeHackEd patch, which C applies before P_Init, no longer changes the
-;; table: its rows and kinds come from game/info.atm.
+;; table: its rows and kinds come from game/info.atm, and from a patch
+;; of Atmos data over it (-patch file.atm), which tools/convert-deh.py
+;; makes from a .deh.
 
-import to
+import to, data, io
 import "thinkers.atm"
 val info = import "info.atm"
 
@@ -20,6 +22,7 @@ val info = import "info.atm"
 #include "sounds.h"
 #include "p_mobj.h"
 #include "i_system.h"
+#include "m_argv.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
 
 state_t states[NUMSTATES];
@@ -131,23 +134,34 @@ static const struct { const char* name; void (*f)(); } TB_ACTS[] = {
 
 // The flags of the kinds, by the names of their tags.
 static const struct { const char* name; int bit; } TB_FLAGS[] = {
-    {"countitem", MF_COUNTITEM},
-    {"countkill", MF_COUNTKILL},
-    {"dropoff", MF_DROPOFF},
-    {"float", MF_FLOAT},
-    {"missile", MF_MISSILE},
-    {"noblockmap", MF_NOBLOCKMAP},
-    {"noblood", MF_NOBLOOD},
-    {"noclip", MF_NOCLIP},
-    {"nogravity", MF_NOGRAVITY},
-    {"nosector", MF_NOSECTOR},
-    {"notdmatch", MF_NOTDMATCH},
-    {"pickup", MF_PICKUP},
-    {"shadow", MF_SHADOW},
-    {"shootable", MF_SHOOTABLE},
+    {"special", MF_SPECIAL},
     {"solid", MF_SOLID},
+    {"shootable", MF_SHOOTABLE},
+    {"nosector", MF_NOSECTOR},
+    {"noblockmap", MF_NOBLOCKMAP},
+    {"ambush", MF_AMBUSH},
+    {"justhit", MF_JUSTHIT},
+    {"justattacked", MF_JUSTATTACKED},
     {"spawnceiling", MF_SPAWNCEILING},
-    {"special", MF_SPECIAL}
+    {"nogravity", MF_NOGRAVITY},
+    {"dropoff", MF_DROPOFF},
+    {"pickup", MF_PICKUP},
+    {"noclip", MF_NOCLIP},
+    {"slide", MF_SLIDE},
+    {"float", MF_FLOAT},
+    {"teleport", MF_TELEPORT},
+    {"missile", MF_MISSILE},
+    {"dropped", MF_DROPPED},
+    {"shadow", MF_SHADOW},
+    {"noblood", MF_NOBLOOD},
+    {"corpse", MF_CORPSE},
+    {"infloat", MF_INFLOAT},
+    {"countkill", MF_COUNTKILL},
+    {"countitem", MF_COUNTITEM},
+    {"skullfly", MF_SKULLFLY},
+    {"notdmatch", MF_NOTDMATCH},
+    {"translation.1", 0x4000000},
+    {"translation.2", 0x8000000}
 };
 
 static void tb_sprite (int i, const char* name) {
@@ -275,22 +289,61 @@ func act (st, s) {
 
 ;; Fills the table for the program and the arrays of C: the names of the
 ;; sprites, the rows, the kinds.
+;; THE PATCH: the fields that it changes, of rows (by their tags) and of
+;; kinds (by their names), [rows=[@(:row)=[...]], kinds=[name=[...]]].
+func patch () {
+    val p = `:number.integer M_CheckParmWithArgs("-patch", 1)`
+    if p == 0 {
+        return([rows=[], kinds=[]])
+    }
+    val path = `:bytes myargv[$p:int + 1]`
+    val f = io.open(path)
+    if f == nil {
+        `I_Error("-patch: no file %s", myargv[$p:int + 1]);`
+    }
+    val v = data.load(io.read(f, :all))
+    [rows = v.rows || [], kinds = v.kinds || []]
+}
+
+;; The table `a` with the fields of `b` (nil: none) over it.
+func over (a, b) {
+    if b == nil {
+        return(a)
+    }
+    val c = []
+    loop k, x in a {
+        set c@k = x
+    }
+    loop k, x in b {
+        set c@k = x
+    }
+    c
+}
+
+;; A field of a patch `p` (nil: none) of a row, or else `v`.
+func field (p, k, v) {
+    if (p != nil) && (p@k != nil) => p@k => v
+}
+
 func fill () {
+    val pt = patch()
     loop i, s in info.sprites {
         val n = name(s)
         `tb_sprite($i:int, $n:text);`
     }
     `sprnames[NUMSPRITES] = NULL;`
     val spr = indices(info.sprites)
-    loop i, r in info.rows {
+    loop i, r0 in info.rows {
+        val pr = pt.rows@(r0.name)
+        val r = over(r0, pr)
         set ROWS@i = [
             sprite = spr@(r.sprite),
             frame  = if r.bright => (r.frame + 0x8000) => r.frame,
             tics   = r.tics,
             next   = row(r.next),
             act    = r.act,
-            misc1  = if r.misc => r.misc@0 => 0,
-            misc2  = if r.misc => r.misc@1 => 0,
+            misc1  = field(pr, :misc1, if r0.misc => r0.misc@0 => 0),
+            misc2  = field(pr, :misc2, if r0.misc => r0.misc@1 => 0),
         ]
         val x = ROWS@i
         val sp = x.sprite
@@ -303,14 +356,15 @@ func fill () {
         `tb_row($i:int, $sp:int, $frame:int, $tics:int, $a:text, $next:int, $m1:int, $m2:int);`
     }
     loop i, k in info.order {
-        val kd = info.kinds@k
+        val pk = pt.kinds@k
+        val kd = over(info.kinds@k, pk)
         var flags = 0
         loop _, f in kd.flags {
             val n = name(f)
             set flags = flags + `:number.integer tb_flag($n:text)`
         }
-        val rs = kd.rows
-        val ss = kd.sounds
+        val rs = over((info.kinds@k).rows, pk && pk.rows)
+        val ss = over((info.kinds@k).sounds, pk && pk.sounds)
         set KINDS@i = [
             name = k, doomednum = kd.doomednum, health = kd.health,
             speed = kd.speed, mass = kd.mass, damage = kd.damage,

@@ -1,0 +1,1 @@
+-deh @TST@/demo-deh.deh -patch @TST@/demo-deh.atm -playdemo demo1

@@ -304,3 +304,13 @@ where the loop of C took a few.
 | demo1, rendering | 5868.6 | 25588.1 | 4.36 |
 | demo2, rendering | 4375.0 | 18819.3 | 4.30 |
 | demo3, rendering | 2539.6 | 12102.5 | 4.77 |
+
+## The table read from game/info.atm (I4.1)
+
+On 2026-12-21, after `68d5e23` (the program reads the rows and the kinds
+from `game/table.atm`, made from `game/info.atm`, not from the arrays of
+C), by `tst/count.sh`, millions of instructions: demo1 with no
+rendering 19,466 (from 19,875), demo2 14,319, demo3 9,479; with
+rendering 25,177, 18,594, 11,951. A record of Atmos read by a field
+costs less than the natives that it replaced (each a call into C and a
+conversion). The start costs 62 M (from 28): the table made at `P_Init`.

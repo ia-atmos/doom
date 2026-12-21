@@ -1,0 +1,23 @@
+Patch File for DeHackEd v3.0
+# The patch of the test `demo-deh`: the same game with tools/convert-deh.py
+# (demo-deh.atm, -patch) and with DeHackEd in C (-deh), in both builds.
+Doom version = 21
+Patch format = 6
+
+Thing 2 (Trooper)
+Hit points = 10
+Speed = 12
+Alert sound = 39
+
+Thing 3 (Sargeant)
+Bits = 4456454
+
+Thing 12 (Imp)
+Hit points = 30
+Pain chance = 255
+
+Frame 176
+Duration = 2
+
+Frame 477
+Sprite subnumber = 32768

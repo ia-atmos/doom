@@ -9,7 +9,8 @@
 #
 # A test <name> is:
 #
-#     tst/<name>.args      the arguments of the engine (one line)
+#     tst/<name>.args      the arguments of the engine (one line; @TST@ is
+#                          this directory)
 #     tst/<name>.script    the input (optional; see tst/i_video.c)
 #     tst/<name>.trace     the expected trace, one line per frame
 #     tst/<name>.c.trace   the expected trace of the engine all in C, if
@@ -55,7 +56,7 @@ for name in "$@"; do
         HOME=$DIR "$BIN" -iwad "$WAD" -nosound \
             -config "$DIR/default.cfg" -extraconfig "$DIR/extra.cfg" \
             -savedir "$DIR/" \
-            $(cat "$TST/$name.args") $SCRIPT -tst-trace "$DIR/trace" \
+            $(sed "s|@TST@|$TST|g" "$TST/$name.args") $SCRIPT -tst-trace "$DIR/trace" \
             > "$DIR/out" 2>&1
     )
     RC=$?
