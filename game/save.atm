@@ -81,13 +81,13 @@ static unsigned sv_hash (const void* p) {
 
 static void sv_index (void) {
     SV_N = 0;
-    for (thinker_t* th = thinkercap.next; th != &thinkercap; th = th->next) {
+    for (thinker_t* th = P_FirstThinker(); th != NULL; th = P_NextThinker(th)) {
         if (th->function.acv == (actionf_v) (-1)) continue;     // removed
         SV_N++;
     }
     SV_TH = realloc(SV_TH, (SV_N + 1) * sizeof(*SV_TH));
     int i = 0;
-    for (thinker_t* th = thinkercap.next; th != &thinkercap; th = th->next) {
+    for (thinker_t* th = P_FirstThinker(); th != NULL; th = P_NextThinker(th)) {
         if (th->function.acv == (actionf_v) (-1)) continue;
         SV_TH[i++] = th;
     }
@@ -385,9 +385,9 @@ static mobj_t* sv_thing (long i) {
 // of the specials, at :thinkers.reset), the links of the things, the
 // arrays of C of the specials.
 static void sv_clear (int n) {
-    thinker_t* th = thinkercap.next;
-    while (th != &thinkercap) {
-        thinker_t* next = th->next;
+    thinker_t* th = P_FirstThinker();
+    while (th != NULL) {
+        thinker_t* next = P_NextThinker(th);
         Z_Free(th);
         th = next;
     }

@@ -82,6 +82,16 @@ void P_RemoveThinker (thinker_t* thinker)
 // P_AllocateThinker
 // Allocates memory and adds a new thinker at the end of the list.
 //
+thinker_t* P_FirstThinker (void)
+{
+    return (thinkercap.next == &thinkercap) ? NULL : thinkercap.next;
+}
+
+thinker_t* P_NextThinker (thinker_t* th)
+{
+    return (th->next == &thinkercap) ? NULL : th->next;
+}
+
 void P_AllocateThinker (thinker_t*	thinker)
 {
 }

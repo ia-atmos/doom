@@ -69,6 +69,11 @@ extern	thinker_t	thinkercap;
 
 void P_InitThinkers (void);
 void P_AddThinker (thinker_t* thinker);
+
+// The walk of the thinkers, in their order (the list of p_tick.c, or the
+// program's): the first, and the one after `th`; NULL at the end.
+thinker_t* P_FirstThinker (void);
+thinker_t* P_NextThinker (thinker_t* th);
 void P_RemoveThinker (thinker_t* thinker);
 
 
