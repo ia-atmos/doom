@@ -162,9 +162,10 @@ compiler session before going on.
 mutation of each passes): the skills (double ammo, half damage), the
 weapon that the first clip brings up, the fall forward of a small
 damage from far below, the reaction time that a damage clears. `p_setup.c`
-(534): the map loaded into tables of Atmos (the renderer keeps its C
-structs: say which side owns each field). The simulation checksum of
-the test platform then reads the tables.
+(534). Done 2026-12-21 (`game/level.atm`): the author chose that the
+geometry stays in the structs of C (the renderer and the natives of
+the logic read it; the checksum too); the start of a level, its order,
+and the things of the map as a vector of Atmos are the program's.
 
 ## I6. The game (slice 6)
 

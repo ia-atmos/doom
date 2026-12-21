@@ -1,0 +1,155 @@
+;; THE LEVEL
+;;
+;; How a level starts (p_setup.c): the counts of the intermission and of
+;; the players cleared, the sounds stopped, the memory of the last level
+;; freed, the thinkers emptied; then the map of the WAD loaded, in an
+;; order that matters; the things of the map, as data, spawned in order
+;; (the shareware stops at the first monster of Doom 2, as the original);
+;; the players of deathmatch at random starts; the specials.
+;;
+;; The geometry of the map stays in the structs of C, which the renderer
+;; reads and the natives of the logic too (the author, 2026-12-21): its
+;; loaders are p_setup.c's, included with P_SetupLevel and P_LoadThings
+;; renamed. g_game.c calls P_SetupLevel, which calls `setup` by doom_fn.
+
+import "thinkers.atm"
+
+```:prelude.c
+#define P_SetupLevel P_SetupLevel_C
+#define P_LoadThings P_LoadThings_C
+#include "p_setup.c"
+#undef P_SetupLevel
+#undef P_LoadThings
+
+#include "r_data.h"
+
+static AVal LV_SETUP = A_NIL_INIT;
+
+// The program may not have started yet (a -warp loads the level in
+// D_DoomMain).
+void P_SetupLevel (int episode, int map, int playermask, skill_t skill) {
+    doom_start();
+    doom_fn(LV_SETUP, 2, episode, map);
+}
+
+// The lump of the map, by its name in the WAD (E1M1, or MAP01 in Doom 2).
+static int lv_lump (int episode, int map) {
+    char name[9];
+    if (gamemode == commercial) {
+        if (map < 10) DEH_snprintf(name, 9, "map0%i", map);
+        else          DEH_snprintf(name, 9, "map%i", map);
+    } else {
+        name[0] = 'E'; name[1] = '0' + episode; name[2] = 'M'; name[3] = '0' + map; name[4] = 0;
+    }
+    return W_GetNumForName(name);
+}
+
+// The lump of the things being read, and a thing of the map to spawn.
+static mapthing_t* LV_MT;
+static mapthing_t LV_SPAWN;
+```
+
+val MAXPLAYERS = `:number.integer MAXPLAYERS`
+
+;; The kinds of Doom 2 that the shareware and Doom 1 do not spawn: the
+;; arachnotron, the arch-vile, the boss brain and its shooter, the hell
+;; knight, the mancubus, the pain elemental, the commando, the revenant,
+;; the SS.
+val DOOM2 = [@(68)=true, @(64)=true, @(88)=true, @(89)=true, @(69)=true, @(67)=true, @(71)=true, @(65)=true, @(66)=true, @(84)=true]
+
+;; The things of the lump `lump`: a vector of [x, y, angle, kind, options].
+func things (lump) {
+    `LV_MT = W_CacheLumpNum($lump:int, PU_STATIC);`
+    val n = `:number.integer W_LumpLength($lump:int) / sizeof(mapthing_t)`
+    val v = []
+    loop i in n {
+        set v@+ = [
+            x       = `:number.integer SHORT(LV_MT[$i:int].x)`,
+            y       = `:number.integer SHORT(LV_MT[$i:int].y)`,
+            angle   = `:number.integer SHORT(LV_MT[$i:int].angle)`,
+            kind    = `:number.integer SHORT(LV_MT[$i:int].type)`,
+            options = `:number.integer SHORT(LV_MT[$i:int].options)`,
+        ]
+    }
+    `W_ReleaseLumpNum($lump:int);`
+    v
+}
+
+;; P_LoadThings: spawns the things of the map, in order; in Doom 1, up to
+;; the first of Doom 2 (a `break` of the original). Each player in game
+;; must have its start, but in deathmatch.
+func spawn_things (lump) {
+    val doom2 = `:boolean gamemode == commercial`
+    loop _, t in things(lump) {
+        if !doom2 && (DOOM2@(t.kind) != nil) {
+            break
+        }
+        val x = t.x
+        val y = t.y
+        val angle = t.angle
+        val kind = t.kind
+        val options = t.options
+        `LV_SPAWN.x = $x:int; LV_SPAWN.y = $y:int; LV_SPAWN.angle = $angle:int;`
+        `LV_SPAWN.type = $kind:int; LV_SPAWN.options = $options:int;`
+        `P_SpawnMapThing(&LV_SPAWN);`
+    }
+    if !`:boolean deathmatch` {
+        loop i in MAXPLAYERS {
+            if `:boolean playeringame[$i:int] && !playerstartsingame[$i:int]` {
+                `I_Error("P_LoadThings: Player %d start missing (vanilla crashes here)", $i:int + 1);`
+            }
+            `playerstartsingame[$i:int] = false;`
+        }
+    }
+}
+
+;; P_SetupLevel: the level `map` of the episode `episode`.
+func setup (episode, map) {
+    `totalkills = totalitems = totalsecret = wminfo.maxfrags = 0;`
+    `wminfo.partime = 180;`
+    loop i in MAXPLAYERS {
+        `players[$i:int].killcount = players[$i:int].secretcount = players[$i:int].itemcount = 0;`
+    }
+    `players[consoleplayer].viewz = 1;`     ;; the player's think sets it
+    `S_Start();`                            ;; before the memory goes
+    `Z_FreeTags(PU_LEVEL, PU_PURGELEVEL-1);`
+    `P_InitThinkers();`
+    `W_Reload();`                           ;; a map in development
+
+    val lump = `:number.integer lv_lump($episode:int, $map:int)`
+    `maplumpinfo = lumpinfo[$lump:int];`
+    `leveltime = 0;`
+
+    ;; the geometry, in this order
+    `P_LoadBlockMap($lump:int + ML_BLOCKMAP);`
+    `P_LoadVertexes($lump:int + ML_VERTEXES);`
+    `P_LoadSectors($lump:int + ML_SECTORS);`
+    `P_LoadSideDefs($lump:int + ML_SIDEDEFS);`
+    `P_LoadLineDefs($lump:int + ML_LINEDEFS);`
+    `P_LoadSubsectors($lump:int + ML_SSECTORS);`
+    `P_LoadNodes($lump:int + ML_NODES);`
+    `P_LoadSegs($lump:int + ML_SEGS);`
+    `P_GroupLines();`
+    `P_LoadReject($lump:int + ML_REJECT);`
+
+    ;; the things, and the players of deathmatch at random starts
+    `bodyqueslot = 0;`
+    `deathmatch_p = deathmatchstarts;`
+    spawn_things(`:number.integer $lump:int + ML_THINGS`)
+    if `:boolean deathmatch` {
+        loop i in MAXPLAYERS {
+            if `:boolean playeringame[$i:int]` {
+                `players[$i:int].mo = NULL;`
+                `G_DeathMatchSpawnPlayer($i:int);`
+            }
+        }
+    }
+
+    `iquehead = iquetail = 0;`              ;; the items to respawn
+    `P_SpawnSpecials();`
+    if `:boolean precache` {
+        `R_PrecacheLevel();`
+    }
+}
+
+`LV_SETUP = $setup; a_inc(LV_SETUP);`
