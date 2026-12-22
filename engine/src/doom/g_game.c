@@ -913,6 +913,7 @@ void G_DoActions (void);
 // G_Ticker
 // Make ticcmd_ts for the players.
 //
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_Ticker (void) 
 { 
     int		i;
@@ -1049,6 +1050,7 @@ void G_Ticker (void)
 	break;
     }        
 } 
+#endif
  
  
 //
@@ -2208,6 +2210,7 @@ static const char *DemoVersionDescription(int version)
     }
 }
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_DoPlayDemo (void)
 {
     skill_t skill;
@@ -2293,6 +2296,7 @@ void G_DoPlayDemo (void)
     usergame = false; 
     demoplayback = true; 
 } 
+#endif
 
 //
 // G_TimeDemo 

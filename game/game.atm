@@ -140,6 +140,14 @@ static int gg_weapon_key (void) {
     return -1;
 }
 
+static AVal GG_TICKER = A_NIL_INIT, GG_PLAYDEMO = A_NIL_INIT;
+
+void G_Ticker (void)      { doom_fn(GG_TICKER, 0); }
+void G_DoPlayDemo (void)  { doom_fn(GG_PLAYDEMO, 0); }
+
+// A byte of the demo being played.
+static int gg_demo_byte (void) { return *demo_p++; }
+
 // The par time of MAP33 of Doom 2, read past the end of its table as
 // the original does: the first bytes of a text.
 static int gg_par33 (void) {
@@ -800,6 +808,138 @@ func responder () {
     }
 }
 
+
+;; 4. THE PLAYBACK OF A DEMO (doc/ticcmd-labels.md, 4, approved): its
+;; header read and its game started (G_DoPlayDemo); then a task that
+;; reads, at each tic, the command of each player in game, until the
+;; marker of the end. The end itself (the options back, the next page of
+;; the title, or the quit) is G_CheckDemoStatus, from the tic (`ticker`),
+;; as the original. A demo that a new game or a load interrupts stays
+;; until the next demo, which ends it (its number).
+
+pin demos = tasks()
+var demo_n = 0
+
+val DEMOMARKER = 0x80
+
+;; G_DoPlayDemo: the header of the demo (defdemoname): its version, the
+;; skill, the level, the options, the players; then the game.
+func play_demo () {
+    `{ int lump = W_GetNumForName(defdemoname); gameaction = ga_nothing; demobuffer = W_CacheLumpNum(lump, PU_STATIC); demo_p = demobuffer; }`
+    var version = `:number.integer gg_demo_byte()`
+    val old = (version >= 0) && (version <= 4)            ;; of before 1.4: no version
+    if old {
+        `demo_p--;`
+    }
+    `longtics = false;`
+    if `:boolean D_NonVanillaPlayback($version:int == DOOM_191_VERSION, W_GetNumForName(defdemoname), "Doom 1.91 demo format")` {
+        `longtics = true;`
+    } else {
+        if (version != `:number.integer G_VanillaVersionCode()`) && !(`:boolean gameversion <= exe_doom_1_2` && old) {
+            `I_Error("Demo is from a different game version!\n(read %i, should be %i)\n\n*** You may need to upgrade your version of Doom to v1.9. ***\n    See: https://www.doomworld.com/classicdoom/info/patches.php\n    This appears to be %s.", $version:int, G_VanillaVersionCode(), DemoVersionDescription($version:int));`
+        }
+    }
+    val skill = `:number.integer gg_demo_byte()`
+    val episode = `:number.integer gg_demo_byte()`
+    val map = `:number.integer gg_demo_byte()`
+    if old {
+        `deathmatch = 0; respawnparm = 0; fastparm = 0; nomonsters = 0; consoleplayer = 0;`
+    } else {
+        `deathmatch = gg_demo_byte(); respawnparm = gg_demo_byte(); fastparm = gg_demo_byte(); nomonsters = gg_demo_byte(); consoleplayer = gg_demo_byte();`
+    }
+    loop i in MAXPLAYERS {
+        `playeringame[$i:int] = gg_demo_byte();`
+    }
+    if `:boolean playeringame[1] || M_CheckParm("-solo-net") > 0 || M_CheckParm("-netdemo") > 0` {
+        `netgame = true; netdemo = true;`
+    }
+    `precache = false; G_InitNew($skill:int, $episode:int, $map:int); precache = true;`
+    `starttime = I_GetTime(); usergame = false; demoplayback = true;`
+    set demo_n = demo_n + 1
+    spawn @demos Playback(demo_n)
+}
+
+;; The playback of the demo `n`: for each player in game at each tic,
+;; its command (G_ReadDemoTiccmd), until the marker (`e.ended`). A demo
+;; that a new game or a load interrupted ends when another starts.
+task Playback (n) {
+    loop {
+        val e = await :demo.cmd
+        until n != demo_n
+        if `:boolean *demo_p == DEMOMARKER` {
+            set e.ended = true
+        } else {
+            val i = e.player
+            `G_ReadDemoTiccmd(&players[$i:int].cmd);`       ;; its bytes (g_game.c)
+        }
+        until e.ended
+    }
+}
+
+;; G_Ticker: a tic of the game. The dead come back; the actions of the
+;; game (flow.atm); the command of each player (from the net, from the
+;; demo, to the demo being recorded), with its checks; a pause or a save
+;; that a command sends; then the tic of the screen of the game.
+func ticker () {
+    loop i in MAXPLAYERS {
+        if `:boolean playeringame[$i:int] && players[$i:int].playerstate == PST_REBORN` {
+            do_reborn(i)
+        }
+    }
+    `G_DoActions();`
+    val buf = `:number.integer (gametic / ticdup) % BACKUPTICS`
+    loop i in MAXPLAYERS {
+        if `:boolean playeringame[$i:int]` {
+            `memcpy(&players[$i:int].cmd, &netcmds[$i:int], sizeof(ticcmd_t));`
+            if `:boolean demoplayback` {
+                val e = :demo.cmd [player = i, ended = false]
+                emit @demos e
+                if e.ended {
+                    `G_CheckDemoStatus();`          ;; the end of the demo
+                }
+            }
+            `if (demorecording) G_WriteDemoTiccmd(&players[$i:int].cmd);`
+            `if (players[$i:int].cmd.forwardmove > TURBOTHRESHOLD) turbodetected[$i:int] = true;`
+            if `:boolean (gametic & 31) == 0 && ((gametic >> 5) % MAXPLAYERS) == $i:int && turbodetected[$i:int]` {
+                `{ static char turbomessage[80]; M_snprintf(turbomessage, sizeof(turbomessage), "%s is turbo!", player_names[$i:int]); players[consoleplayer].message = turbomessage; turbodetected[$i:int] = false; }`
+            }
+            if `:boolean netgame && !netdemo && !(gametic % ticdup)` {
+                if `:boolean gametic > BACKUPTICS && consistancy[$i:int][$buf:int] != players[$i:int].cmd.consistancy` {
+                    `I_Error("consistency failure (%i should be %i)", players[$i:int].cmd.consistancy, consistancy[$i:int][$buf:int]);`
+                }
+                `consistancy[$i:int][$buf:int] = players[$i:int].mo ? players[$i:int].mo->x : rndindex;`
+            }
+        }
+    }
+    ;; a pause or a save, that a command sends
+    loop i in MAXPLAYERS {
+        if `:boolean playeringame[$i:int] && (players[$i:int].cmd.buttons & BT_SPECIAL)` {
+            val what = `:number.integer players[$i:int].cmd.buttons & BT_SPECIALMASK`
+            ifs {
+                what == `:number.integer BTS_PAUSE` => {
+                    `paused ^= 1; if (paused) S_PauseSound(); else S_ResumeSound();`
+                }
+                what == `:number.integer BTS_SAVEGAME` => {
+                    `if (!savedescription[0]) M_StringCopy(savedescription, "NET GAME", sizeof(savedescription));`
+                    `savegameslot = (players[$i:int].cmd.buttons & BTS_SAVEMASK) >> BTS_SAVESHIFT; gameaction = ga_savegame;`
+                }
+                else => nil
+            }
+        }
+    }
+    `if (oldgamestate == GS_INTERMISSION && gamestate != GS_INTERMISSION) WI_End();`
+    `oldgamestate = gamestate;`
+    match `:number.integer gamestate` {
+        `:number.integer GS_LEVEL` => {
+            `P_Ticker(); ST_Ticker(); AM_Ticker(); HU_Ticker();`
+        }
+        `:number.integer GS_INTERMISSION` => `WI_Ticker();`
+        `:number.integer GS_FINALE`       => `F_Ticker();`
+        `:number.integer GS_DEMOSCREEN`   => `D_PageTicker();`
+        else => nil
+    }
+}
+
 `GG_FINISH   = $finish_level; a_inc(GG_FINISH);`
 `GG_REBORN   = $reborn;       a_inc(GG_REBORN);`
 `GG_DMSPAWN  = $dm_spawn;     a_inc(GG_DMSPAWN);`
@@ -810,3 +950,5 @@ func responder () {
 `GG_DOWORLDDONE = $do_world_done; a_inc(GG_DOWORLDDONE);`
 `GG_RESPONDER   = $responder;     a_inc(GG_RESPONDER);`
 `GG_LOADLEVEL   = $load_level;    a_inc(GG_LOADLEVEL);`
+`GG_TICKER      = $ticker;        a_inc(GG_TICKER);`
+`GG_PLAYDEMO    = $play_demo;     a_inc(GG_PLAYDEMO);`
