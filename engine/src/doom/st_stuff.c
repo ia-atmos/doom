@@ -366,6 +366,7 @@ void ST_refreshBackground(void)
 
 // Respond to keyboard input events,
 //  intercept cheats.
+#ifndef ST_ATM   // these are st.atm's in the program
 boolean
 ST_Responder (event_t* ev)
 {
@@ -606,11 +607,13 @@ ST_Responder (event_t* ev)
   }
   return false;
 }
+#endif
 
 
 
 void ST_updateFaceWidget(void);
 
+#ifndef ST_ATM   // these are st.atm's in the program
 void ST_updateWidgets(void)
 {
     static int	largeammo = 1994; // means "n/a"
@@ -683,9 +686,11 @@ void ST_Ticker (void)
     st_oldhealth = plyr->health;
 
 }
+#endif
 
 static int st_palette = 0;
 
+#ifndef ST_ATM   // these are st.atm's in the program
 void ST_doPaletteStuff(void)
 {
 
@@ -750,6 +755,7 @@ void ST_doPaletteStuff(void)
     }
 
 }
+#endif
 
 void ST_drawWidgets(boolean refresh)
 {

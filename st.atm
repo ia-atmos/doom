@@ -1,12 +1,13 @@
-;; THE FACE OF THE STATUS BAR
+;; THE STATUS BAR
 ;;
 ;; The face of the player, in the middle of the status bar: it looks
 ;; around, turns to who hurts it, grins at a new weapon, rages when it
-;; fires for long, and shows god mode and death.
-;;
-;; In the engine, it was ST_updateFaceWidget and ST_calcPainOffset, of
-;; engine/src/doom/st_stuff.c. The rest of the status bar stays there:
-;; it draws the face that this program chooses (`st_faceindex`).
+;; fires for long, and shows god mode and death (ST_updateFaceWidget and
+;; ST_calcPainOffset, of engine/src/doom/st_stuff.c). And the rest of its
+;; logic (slice 6): the cheats (ST_Responder), what its widgets show at
+;; each tic (ST_updateWidgets, ST_Ticker), the color of the screen
+;; (ST_doPaletteStuff). The drawing stays C: st_stuff.c is included with
+;; these left out (ST_ATM), and st_lib.c draws.
 ;;
 ;; The engine emits:
 ;;
@@ -14,6 +15,7 @@
 ;;                      Face only
 
 import math
+import "game/thinkers.atm"
 
 ```:prelude.c
 #include "doomdef.h"
@@ -28,6 +30,26 @@ extern int st_oldhealth;
 extern boolean oldweaponsowned[NUMWEAPONS];
 extern int st_faceindex;
 extern int st_randomnumber;
+
+// The rest of st_stuff.c: the drawing, the widgets, the graphics.
+#define ST_ATM
+#include "st_stuff.c"
+
+static AVal ST_RESPONDER = A_NIL_INIT, ST_TICKER = A_NIL_INIT, ST_PALETTE = A_NIL_INIT;
+static event_t* ST_EV;
+
+boolean ST_Responder (event_t* ev) { ST_EV = ev; return doom_fn(ST_RESPONDER, 0); }
+void ST_Ticker (void)              { doom_fn(ST_TICKER, 0); }
+void ST_doPaletteStuff (void)      { doom_fn(ST_PALETTE, 0); }
+
+// The ammo of a weapon with none: "n/a" (the original's number).
+static int st_largeammo = 1994;
+
+// The two digits of idclev, of idmus.
+static char ST_CLEV[3], ST_MUS[3];
+
+// A cheat of the keys (m_cheat.c follows each, a key at a time).
+#define ST_CHEAT(c) cht_CheckCheat(&(c), ST_EV->data2)
 
 // The task Face, which alone awaits :st.face. It lives as long as the
 // program, so it is kept here with no reference of its own.
@@ -181,5 +203,205 @@ task Face () {
 }
 
 spawn Face()
+
+;; THE CHEATS (ST_Responder): a key of a cheat that ends it. Alone, not
+;; in nightmare: god, all weapons and ammo (and keys), a music, no clip,
+;; a power (or none again), the chainsaw, the position; and the change
+;; of level (also in nightmare). The map that opens refreshes the bar.
+func st_responder () {
+    val keyup = `:boolean ST_EV->type == ev_keyup`
+    if keyup && `:boolean (ST_EV->data1 & 0xffff0000) == AM_MSGHEADER` {
+        if `:boolean ST_EV->data1 == AM_MSGENTERED` {
+            `st_firsttime = true;`
+        }
+        return(false)
+    }
+    if !`:boolean ST_EV->type == ev_keydown` {
+        return(false)
+    }
+    if `:boolean !netgame && gameskill != sk_nightmare` {
+        ifs {
+            `:boolean ST_CHEAT(cheat_god)` => {
+                `plyr->cheats ^= CF_GODMODE;`
+                if `:boolean plyr->cheats & CF_GODMODE` {
+                    `if (plyr->mo) plyr->mo->health = deh_god_mode_health;`
+                    `plyr->health = deh_god_mode_health; plyr->message = DEH_String(STSTR_DQDON);`
+                } else {
+                    `plyr->message = DEH_String(STSTR_DQDOFF);`
+                }
+            }
+            `:boolean ST_CHEAT(cheat_ammonokey)` => {
+                `plyr->armorpoints = deh_idfa_armor; plyr->armortype = deh_idfa_armor_class;`
+                `for (int i = 0; i < NUMWEAPONS; i++) plyr->weaponowned[i] = true;`
+                `for (int i = 0; i < NUMAMMO; i++) plyr->ammo[i] = plyr->maxammo[i];`
+                `plyr->message = DEH_String(STSTR_FAADDED);`
+            }
+            `:boolean ST_CHEAT(cheat_ammo)` => {
+                `plyr->armorpoints = deh_idkfa_armor; plyr->armortype = deh_idkfa_armor_class;`
+                `for (int i = 0; i < NUMWEAPONS; i++) plyr->weaponowned[i] = true;`
+                `for (int i = 0; i < NUMAMMO; i++) plyr->ammo[i] = plyr->maxammo[i];`
+                `for (int i = 0; i < NUMCARDS; i++) plyr->cards[i] = true;`
+                `plyr->message = DEH_String(STSTR_KFAADDED);`
+            }
+            `:boolean ST_CHEAT(cheat_mus)` => {
+                `plyr->message = DEH_String(STSTR_MUS);`
+                `cht_GetParam(&cheat_mus, ST_MUS);`
+                st_music(`:number.integer ST_MUS[0]`, `:number.integer ST_MUS[1]`)
+            }
+            `:boolean (logical_gamemission == doom && ST_CHEAT(cheat_noclip)) || (logical_gamemission != doom && ST_CHEAT(cheat_commercial_noclip))` => {
+                `plyr->cheats ^= CF_NOCLIP;`
+                if `:boolean plyr->cheats & CF_NOCLIP` {
+                    `plyr->message = DEH_String(STSTR_NCON);`
+                } else {
+                    `plyr->message = DEH_String(STSTR_NCOFF);`
+                }
+            }
+            else => nil
+        }
+        ;; the powers: a power, or none again (the berserk to nothing)
+        loop i in 6 {
+            if `:boolean ST_CHEAT(cheat_powerup[$i:int])` {
+                ifs {
+                    `:boolean !plyr->powers[$i:int]` => `P_GivePower(plyr, $i:int);`
+                    i != `:number.integer pw_strength` => `plyr->powers[$i:int] = 1;`
+                    else => `plyr->powers[$i:int] = 0;`
+                }
+                `plyr->message = DEH_String(STSTR_BEHOLDX);`
+            }
+        }
+        ifs {
+            `:boolean ST_CHEAT(cheat_powerup[6])` => `plyr->message = DEH_String(STSTR_BEHOLD);`
+            `:boolean ST_CHEAT(cheat_choppers)` => {
+                `plyr->weaponowned[wp_chainsaw] = true; plyr->powers[pw_invulnerability] = true;`
+                `plyr->message = DEH_String(STSTR_CHOPPERS);`
+            }
+            `:boolean ST_CHEAT(cheat_mypos)` => {
+                `{ static char buf[ST_MSGWIDTH]; M_snprintf(buf, sizeof(buf), "ang=0x%x;x,y=(0x%x,0x%x)", players[consoleplayer].mo->angle, players[consoleplayer].mo->x, players[consoleplayer].mo->y); plyr->message = buf; }`
+            }
+            else => nil
+        }
+    }
+    if `:boolean !netgame && ST_CHEAT(cheat_clev)` {
+        `cht_GetParam(&cheat_clev, ST_CLEV);`
+        st_clev()
+    }
+    false
+}
+
+;; idmus: the music of the two digits `a` and `b` (characters): by the
+;; number of a map in Doom 2 and before the Ultimate Doom, else by the
+;; episode and the map.
+func st_music (a, b) {
+    val zero = `:number.integer '0'`
+    val one = `:number.integer '1'`
+    if `:boolean gamemode == commercial || gameversion < exe_ultimate` {
+        val n = ((a - zero) * 10) + (b - zero)
+        if (n > 35) && `:boolean gameversion >= exe_doom_1_8` {
+            `plyr->message = DEH_String(STSTR_NOMUS);`
+        } else {
+            `S_ChangeMusic(mus_runnin + $n:int - 1, 1);`
+        }
+    } else {
+        val n = ((a - one) * 9) + (b - one)
+        if n > 31 {
+            `plyr->message = DEH_String(STSTR_NOMUS);`
+        } else {
+            `S_ChangeMusic(mus_e1m1 + $n:int, 1);`
+        }
+    }
+}
+
+;; idclev: the level of the two digits (ST_CLEV), if it is one: the
+;; episode and the map, or the map of Doom 2 (Chex Quest: E1M1 to E1M5).
+func st_clev () {
+    val a = `:number.integer ST_CLEV[0] - '0'`
+    val b = `:number.integer ST_CLEV[1] - '0'`
+    var epsd = a
+    var map = b
+    if `:boolean gamemode == commercial` {
+        set epsd = 0
+        set map = (a * 10) + b
+    } else {
+        if `:boolean gameversion == exe_chex` {
+            if epsd > 1 { set epsd = 1 }
+            if map > 5 { set map = 5 }
+        }
+    }
+    val ok = if `:boolean gamemode != commercial` {
+        (epsd >= 1) && (epsd <= 4) && !((epsd == 4) && `:boolean gameversion < exe_ultimate`) && (map >= 1) && (map <= 9)
+    } else {
+        (map >= 1) && (map <= 40)
+    }
+    if ok {
+        `plyr->message = DEH_String(STSTR_CLEV);`
+        `G_DeferedInitNew(gameskill, $epsd:int, $map:int);`
+    }
+}
+
+;; ST_Ticker: a random number for the face, what the widgets show (the
+;; ammo of the weapon, the keys, the face, the frags), the health of
+;; before.
+func st_ticker () {
+    `st_randomnumber = M_Random();`
+    `w_ready.num = (weaponinfo[plyr->readyweapon].ammo == am_noammo) ? &st_largeammo : &plyr->ammo[weaponinfo[plyr->readyweapon].ammo];`
+    `w_ready.data = plyr->readyweapon;`
+    ;; a key: its card, else its skull
+    loop i in 3 {
+        `keyboxes[$i:int] = plyr->cards[$i:int] ? $i:int : -1;`
+        `if (plyr->cards[$i:int + 3]) keyboxes[$i:int] = $i:int + 3;`
+    }
+    `ST_updateFaceWidget();`
+    `st_notdeathmatch = !deathmatch; st_armson = st_statusbaron && !deathmatch; st_fragson = deathmatch && st_statusbaron;`
+    ;; the frags: of the others, less of itself
+    var frags = 0
+    loop i in `:number.integer MAXPLAYERS` {
+        val f = `:number.integer plyr->frags[$i:int]`
+        set frags = if i == `:number.integer consoleplayer` => (frags - f) => (frags + f)
+    }
+    `st_fragscount = $frags:int;`
+    `if (!--st_msgcounter) st_chat = st_oldchat;`
+    `st_oldhealth = plyr->health;`
+}
+
+;; ST_doPaletteStuff: the color of the screen: red by the damage (or the
+;; berserk, which fades), else gold by an item taken, else green in the
+;; suit (blinking at its end); in Chex Quest, green for red. Set when it
+;; changes.
+func st_palette () {
+    var cnt = `:number.integer plyr->damagecount`
+    if `:boolean plyr->powers[pw_strength]` {
+        val bzc = 12 - `:number.integer (plyr->powers[pw_strength] >> 6)`
+        if bzc > cnt {
+            set cnt = bzc
+        }
+    }
+    val red = `:number.integer STARTREDPALS`
+    val nred = `:number.integer NUMREDPALS`
+    val bonus = `:number.integer plyr->bonuscount`
+    var palette = ifs {
+        cnt != 0 => {
+            val p = `:number.integer ($cnt:int + 7) >> 3`
+            (if p >= nred => (nred - 1) => p) + red
+        }
+        bonus != 0 => {
+            val p = `:number.integer ($bonus:int + 7) >> 3`
+            val n = `:number.integer NUMBONUSPALS`
+            (if p >= n => (n - 1) => p) + `:number.integer STARTBONUSPALS`
+        }
+        `:boolean plyr->powers[pw_ironfeet] > 4*32 || plyr->powers[pw_ironfeet] & 8` => `:number.integer RADIATIONPAL`
+        else => 0
+    }
+    if `:boolean gameversion == exe_chex` && (palette >= red) && (palette < (red + nred)) {
+        set palette = `:number.integer RADIATIONPAL`
+    }
+    if palette != `:number.integer st_palette` {
+        `st_palette = $palette:int; I_SetPalette((byte*) W_CacheLumpNum(lu_palette, PU_CACHE) + $palette:int * 768);`
+    }
+}
+
+`ST_RESPONDER = $st_responder; a_inc(ST_RESPONDER);`
+`ST_TICKER    = $st_ticker;    a_inc(ST_TICKER);`
+`ST_PALETTE   = $st_palette;   a_inc(ST_PALETTE);`
+
 
 []
