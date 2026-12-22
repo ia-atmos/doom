@@ -314,3 +314,23 @@ rendering 19,466 (from 19,875), demo2 14,319, demo3 9,479; with
 rendering 25,177, 18,594, 11,951. A record of Atmos read by a field
 costs less than the natives that it replaced (each a call into C and a
 conversion). The start costs 62 M (from 28): the table made at `P_Init`.
+
+## The end of slice 6
+
+On 2026-12-22, after `75bd0f1` (the game, the status bar and the sound
+in Atmos), by `tst/count.sh`, millions of instructions. The start costs
+65 M (from 62: the modules of slice 6).
+
+| Demo | C | Slice 5 (`6638a73`) | Now | Now / C |
+|------|---|---------------------|-----|---------|
+| demo1, no rendering | 208.0 | 19466.4 | 19697.5 | 94.7 |
+| demo2, no rendering | 144.9 | 14319.2 | 14490.2 | 100.0 |
+| demo3, no rendering | 105.2 | 9479.0 | 9579.1 | 91.1 |
+| demo1, rendering | 5868.6 | 25177.4 | 25419.2 | 4.33 |
+| demo2, rendering | 4375.0 | 18593.5 | 18773.4 | 4.29 |
+| demo3, rendering | 2539.6 | 11951.4 | 12057.0 | 4.75 |
+
+Slice 6 adds about 1.2%: the tic of the game, the commands (a directed
+emit to the task of the commands at each tic, and its five branches),
+the sound (a call of the program for each sound and for each frame).
+The things still dominate (doc/bench.md, slice 4).

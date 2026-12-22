@@ -11,7 +11,9 @@
 ;; The things are structs of C still: a thing is its slot, a sector its
 ;; index. The table of states calls the actions by their names in C,
 ;; which call these by doom_fn. p_enemy.c is included below, with these
-;; renamed away.
+;; left out by a guard (P_ENEMY_ATM): the actions of Doom 2 that stay in
+;; it call these (A_FaceTarget, A_Chase, A_Fall, P_CheckMeleeRange,
+;; P_LookForPlayers), not copies of C.
 
 import bit
 val fx = import "../../fx.atm"
@@ -28,49 +30,11 @@ val tb = import "../table.atm"
 #include "s_sound.h"
 #include "m_random.h"
 
-#define P_NoiseAlert        P_NoiseAlert_C
-#define P_RecursiveSound    P_RecursiveSound_C
-#define P_CheckMeleeRange   P_CheckMeleeRange_C
-#define P_CheckMissileRange P_CheckMissileRange_C
-#define P_Move              P_Move_C
-#define P_TryWalk           P_TryWalk_C
-#define P_NewChaseDir       P_NewChaseDir_C
-#define P_LookForPlayers    P_LookForPlayers_C
-#define A_Look              A_Look_C
-#define A_Chase             A_Chase_C
-#define A_FaceTarget        A_FaceTarget_C
-#define A_PosAttack         A_PosAttack_C
-#define A_SPosAttack        A_SPosAttack_C
-#define A_TroopAttack       A_TroopAttack_C
-#define A_SargAttack        A_SargAttack_C
-#define A_HeadAttack        A_HeadAttack_C
-#define A_BruisAttack       A_BruisAttack_C
-#define A_Pain              A_Pain_C
-#define A_Scream            A_Scream_C
-#define A_XScream           A_XScream_C
-#define A_Fall              A_Fall_C
+// p_enemy.c, with the noise, the look, the walk, the ranges and the
+// actions that the program has left out (P_ENEMY_ATM, a guard in the
+// file): the actions of Doom 2 still in it call the program's.
+#define P_ENEMY_ATM
 #include "p_enemy.c"
-#undef P_NoiseAlert
-#undef P_RecursiveSound
-#undef P_CheckMeleeRange
-#undef P_CheckMissileRange
-#undef P_Move
-#undef P_TryWalk
-#undef P_NewChaseDir
-#undef P_LookForPlayers
-#undef A_Look
-#undef A_Chase
-#undef A_FaceTarget
-#undef A_PosAttack
-#undef A_SPosAttack
-#undef A_TroopAttack
-#undef A_SargAttack
-#undef A_HeadAttack
-#undef A_BruisAttack
-#undef A_Pain
-#undef A_Scream
-#undef A_XScream
-#undef A_Fall
 
 #define MO(s) ((mobj_t*) th_ptr(s))
 
@@ -97,6 +61,14 @@ void A_Pain (mobj_t* actor)    { doom_fn(EN_PAIN, 1, th_find(actor)); }
 void A_Scream (mobj_t* actor)  { doom_fn(EN_SCREAM, 1, th_find(actor)); }
 void A_XScream (mobj_t* actor) { doom_fn(EN_XSCREAM, 1, th_find(actor)); }
 void A_Fall (mobj_t* actor)    { doom_fn(EN_FALL, 1, th_find(actor)); }
+
+// What the actions of Doom 2, still C, ask: the reach of a melee, a
+// player to chase.
+static AVal EN_MELEE = A_NIL_INIT, EN_PLAYERS = A_NIL_INIT;
+boolean P_CheckMeleeRange (mobj_t* actor) { return doom_fn(EN_MELEE, 1, th_find(actor)); }
+boolean P_LookForPlayers (mobj_t* actor, boolean allaround) {
+    return doom_fn(EN_PLAYERS, 2, th_find(actor), allaround ? 1 : 0);
+}
 
 // The thing that a noise wakes the monsters for (soundtarget).
 static mobj_t* en_noise_of;
@@ -594,6 +566,10 @@ func fall (s) {
 `EN_SCREAM  = $scream;  a_inc(EN_SCREAM);`
 `EN_XSCREAM = $xscream; a_inc(EN_XSCREAM);`
 `EN_FALL    = $fall;    a_inc(EN_FALL);`
+`EN_MELEE   = $check_melee_range; a_inc(EN_MELEE);`
+;; allaround is 0 or 1, from C
+val look_for_players_c = func (s, allaround) { look_for_players(s, allaround == 1) }
+`EN_PLAYERS = $look_for_players_c; a_inc(EN_PLAYERS);`
 `EN_NOISE = $noise_alert;  a_inc(EN_NOISE);`
 `EN_LOOK  = $look;         a_inc(EN_LOOK);`
 `EN_CHASE = $chase;        a_inc(EN_CHASE);`
