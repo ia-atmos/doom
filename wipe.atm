@@ -10,6 +10,7 @@
 ;; D_RunFrame, of d_main.c.
 
 import math
+val rnd = import "game/random.atm"
 
 ```:prelude.c
 #include "i_timer.h"
@@ -94,10 +95,10 @@ task Wipe () {
     ;; to 15 steps. The original draws them for 320 columns and uses 160:
     ;; the other 160 numbers are still taken from the generator.
     pin cols = tasks()
-    var wait = `:number M_Random()` % 16
+    var wait = rnd.rest() % 16
     spawn @cols Column(0, wait)
     loop col in (1, 2*WIPE_COLS) {
-        val r = (`:number M_Random()` % 3) - 1
+        val r = (rnd.rest() % 3) - 1
         set wait = math.max(0, math.min(15, wait-r))
         if col < WIPE_COLS {
             spawn @cols Column(col, wait)

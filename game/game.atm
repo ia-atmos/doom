@@ -15,6 +15,7 @@
 
 import bit
 import "thinkers.atm"
+val rnd = import "random.atm"
 val collide = import "collide.atm"
 val tb = import "table.atm"
 
@@ -192,7 +193,7 @@ val FRACBITS = 16
 val MAXPLAYERS = `:number.integer MAXPLAYERS`
 val BODYQUESIZE = `:number.integer BODYQUESIZE`
 
-func random () { `:number.integer P_Random()` }
+func random () { rnd.play() }
 
 ;; G_PlayerFinishLevel: what a player loses at the end of a level: its
 ;; powers, its keys, the flashes of its screen.
@@ -1111,7 +1112,7 @@ func init_new (skill0, episode0, map0) {
     if (map > 9) && !commercial() {
         set map = 9
     }
-    `M_ClearRandom();`
+    rnd.clear()
     if (skill == nightmare) || `:boolean respawnparm` {
         `respawnmonsters = true;`
     } else {

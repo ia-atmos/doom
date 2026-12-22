@@ -18,6 +18,7 @@
 import bit
 val fx = import "../../fx.atm"
 import "../thinkers.atm"
+val rnd = import "../random.atm"
 val map = import "../map.atm"
 val collide = import "../collide.atm"
 val sight = import "../sight.atm"
@@ -112,7 +113,7 @@ val MF_INFLOAT       = `:number.integer MF_INFLOAT`
 
 func has (fl, f) { bit.and(fl, f) != 0 }
 func abs (v) { if v < 0 => -v => v }
-func random () { `:number.integer P_Random()` }
+func random () { rnd.play() }
 
 ;; The row `st` of the thing `s` (P_SetMobjState), and its sound `snd`
 ;; (0: none).
@@ -295,7 +296,8 @@ func step (s) {
 ;; P_TryWalk: a step, and a count of steps before the next choice.
 func try_walk (s) {
     if step(s) {
-        `MO($s:int)->movecount = P_Random() & 15;`
+        val n = bit.and(random(), 15)
+        `MO($s:int)->movecount = $n:int;`
         true
     } else {
         false
@@ -520,7 +522,8 @@ func face_target (s) {
         set_flags(s, bit.and(flags(s), bit.not(MF_AMBUSH)))
         `MO($s:int)->angle = R_PointToAngle2(MO($s:int)->x, MO($s:int)->y, MO($s:int)->target->x, MO($s:int)->target->y);`
         if `:boolean MO($s:int)->target->flags & MF_SHADOW` {
-            `MO($s:int)->angle += P_SubRandom() << 21;`
+            val turn = bit.shl(rnd.sub(), 21)
+            `MO($s:int)->angle += $turn:int;`
         }
     }
 }

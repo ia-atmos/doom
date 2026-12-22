@@ -13,7 +13,9 @@
 ;; call these by the glue below; a source is a pointer (`:native.pointer`,
 ;; nil for none).
 
+import bit
 import "thinkers.atm"
+val rnd = import "random.atm"
 
 ```:prelude.c
 #include "i_sound.h"
@@ -272,10 +274,10 @@ func start_sound (o, s) {
     }
     ifs {
         (s >= `:number.integer sfx_sawup`) && (s <= `:number.integer sfx_sawhit`) => {
-            set pitch = pitch + 8 - `:number.integer (M_Random() & 15)`
+            set pitch = pitch + 8 - bit.and(rnd.rest(), 15)
         }
         (s != `:number.integer sfx_itemup`) && (s != `:number.integer sfx_tink`) => {
-            set pitch = pitch + 16 - `:number.integer (M_Random() & 31)`
+            set pitch = pitch + 16 - bit.and(rnd.rest(), 31)
         }
         else => nil
     }

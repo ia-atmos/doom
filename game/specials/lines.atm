@@ -15,6 +15,7 @@
 
 import vector
 import "../thinkers.atm"
+val rnd = import "../random.atm"
 val sectors = import "sectors.atm"
 val teleport = import "teleport.atm"
 
@@ -328,7 +329,7 @@ func sector (p) {
             if !suit && every { damage(p, 5) }
         }
         (sp == 16) || (sp == 4) => {
-            if (!suit || (`:number.integer P_Random()` < 5)) && every {
+            if (!suit || (rnd.play() < 5)) && every {
                 damage(p, 20)
             }
         }

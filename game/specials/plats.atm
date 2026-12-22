@@ -23,6 +23,7 @@
 
 import iter, bit, vector, math, data
 import "../thinkers.atm"
+val rnd = import "../random.atm"
 val sectors = import "sectors.atm"
 
 ```:prelude.c
@@ -153,7 +154,7 @@ val SFX = &[
 func floor (s)       { `:number.integer sectors[$s:int].floorheight` }
 func sound (s, sfx)  { `S_StartSound(&sectors[$s:int].soundorg, $sfx:int);` }
 func busy (s)        { `:boolean sectors[$s:int].specialdata != NULL` }
-func random ()       { `:number.integer P_Random()` }
+func random ()       { rnd.play() }
 
 ;; The lift goes to the height `dest`: :ok, :crushed or :pastdest.
 func plane (r, dest, crush, dir) {

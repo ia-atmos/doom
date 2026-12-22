@@ -7,6 +7,7 @@
 ;; each a call by doom_fn.
 
 import "../thinkers.atm"
+val rnd = import "../random.atm"
 val collide = import "../collide.atm"
 val ai = import "ai.atm"
 
@@ -30,12 +31,12 @@ void A_BruisAttack (mobj_t* a) { doom_fn(AT_BRUIS, 1, th_find(a)); }
 val MISSILERANGE = `:number.integer MISSILERANGE`
 val MELEERANGE   = `:number.integer MELEERANGE`
 
-func random () { `:number.integer P_Random()` }
+func random () { rnd.play() }
 
 ;; The angle of the monster `s` turned by a random error, wrapping as the
 ;; angles of C.
 func spread (angle) {
-    val r = `:number.integer P_SubRandom()`
+    val r = rnd.sub()
     `:number.integer (int32_t) ((uint32_t) $angle:int + ((uint32_t) $r:int << 20))`
 }
 

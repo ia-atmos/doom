@@ -20,6 +20,7 @@
 
 import bit, iter, data
 import "../thinkers.atm"
+val rnd = import "../random.atm"
 val sectors = import "sectors.atm"
 
 ```:prelude.c
@@ -127,7 +128,7 @@ func stag (s)         { `:number.integer sectors[$s:int].tag` }
 func lines (s)        { `:number.integer sectors[$s:int].linecount` }
 func nsectors ()      { `:number.integer numsectors` }
 
-func random () { `:number.integer P_Random()` }
+func random () { rnd.play() }
 
 ;; A light runs its tic only when its stub calls (`:tic` to its task).
 task Tics (r) {

@@ -16,6 +16,7 @@ import bit
 val fx = import "../fx.atm"
 val tb = import "table.atm"
 import "thinkers.atm"
+val rnd = import "random.atm"
 
 ```:prelude.c
 #include "doomstat.h"
@@ -290,8 +291,8 @@ func ammo_less (p, n) {
     `if ($a:int < NUMAMMO) PL($p:int)->ammo[$a:int] -= $n:int; else PL($p:int)->maxammo[$a:int - NUMAMMO] -= $n:int;`
 }
 
-func random () { `:number.integer P_Random()` }
-func subrandom () { `:number.integer P_SubRandom()` }
+func random () { rnd.play() }
+func subrandom () { rnd.sub() }
 
 ;; P_BulletSlope: the slope to a target ahead, or a little to a side.
 func bullet_slope (p) {

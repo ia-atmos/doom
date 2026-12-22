@@ -83,6 +83,7 @@ static int wi_accel (void) {
 ```
 
 val patch = import "patch.atm"
+val rnd = import "game/random.atm"
 
 ;; DRAWING
 
@@ -297,7 +298,7 @@ task WI_Anim (i, a, stats) {
 
     ;; it draws from its first frame on
     if kind == :always {
-        await :wi.tic -> drop(`:number M_Random()` % period)
+        await :wi.tic -> drop(rnd.rest() % period)
         par {
             loop {
                 await :wi.tic -> drop(period - 1)

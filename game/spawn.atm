@@ -17,6 +17,7 @@
 import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
+val rnd = import "random.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
 val tb = import "table.atm"
@@ -97,7 +98,7 @@ val FRACUNIT = fx.unit
 val ONFLOORZ   = `:number.integer ONFLOORZ`
 val ONCEILINGZ = `:number.integer ONCEILINGZ`
 
-func random () { `:number.integer P_Random()` }
+func random () { rnd.play() }
 
 ;; The thing `s` goes to the row of the tag `t`.
 func to_row (s, t) {
@@ -248,12 +249,13 @@ func spawn_player () {
 
 ;; The z of a puff or of blood: a bit up or down, by chance.
 func splash_z (z) {
-    z + `:number.integer P_SubRandom() << 10`
+    z + bit.shl(rnd.sub(), 10)
 }
 
 ;; The time of a new puff or blood, a few tics less, by chance.
 func shorter (s) {
-    `MO($s:int)->tics -= P_Random() & 3;`
+    val n = bit.and(random(), 3)
+    `MO($s:int)->tics -= $n:int;`
     `if (MO($s:int)->tics < 1) MO($s:int)->tics = 1;`
 }
 
@@ -311,7 +313,7 @@ func spawn_missile (src, dest, kind) {
     `MO($s:int)->target = MO($src:int);`
     var an = `:number.integer R_PointToAngle2(MO($src:int)->x, MO($src:int)->y, MO($dest:int)->x, MO($dest:int)->y)`
     if `:boolean MO($dest:int)->flags & MF_SHADOW` {
-        val r = `:number.integer P_SubRandom()`
+        val r = rnd.sub()
         set an = `:number.integer (int32_t) ((uint32_t) $an:int + ((uint32_t) $r:int << 20))`
     }
     launch(s, an)

@@ -14,6 +14,7 @@
 ;; monsters (things.atm) take as their events: pain, death, wake.
 
 import "thinkers.atm"
+val rnd = import "random.atm"
 val tb = import "table.atm"
 
 ```:prelude.c
@@ -40,7 +41,7 @@ void P_DamageMobj (mobj_t* target, mobj_t* inflictor, mobj_t* source, int damage
 val FRACUNIT = `:number.integer FRACUNIT`
 val BASETHRESHOLD = `:number.integer BASETHRESHOLD`
 
-func random () { `:number.integer P_Random()` }
+func random () { rnd.play() }
 func flags (s, f) { `:boolean MO($s:int)->flags & $f:int` }
 func player (s) { `:boolean MO($s:int)->player != NULL` }
 

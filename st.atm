@@ -16,6 +16,7 @@
 
 import math
 import "game/thinkers.atm"
+val rnd = import "game/random.atm"
 
 ```:prelude.c
 #include "doomdef.h"
@@ -342,7 +343,8 @@ func st_clev () {
 ;; ammo of the weapon, the keys, the face, the frags), the health of
 ;; before.
 func st_ticker () {
-    `st_randomnumber = M_Random();`
+    val n = rnd.rest()
+    `st_randomnumber = $n:int;`
     `w_ready.num = (weaponinfo[plyr->readyweapon].ammo == am_noammo) ? &st_largeammo : &plyr->ammo[weaponinfo[plyr->readyweapon].ammo];`
     `w_ready.data = plyr->readyweapon;`
     ;; a key: its card, else its skull

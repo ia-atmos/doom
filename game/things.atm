@@ -15,6 +15,7 @@
 import bit
 import to
 import "thinkers.atm"
+val rnd = import "random.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
 val rows = import "rows.atm"
@@ -166,7 +167,8 @@ func ceiling (k) {
 func explode_missile (s) {
     `MO($s:int)->momx = MO($s:int)->momy = MO($s:int)->momz = 0;`
     set_state(s, tb.kind(s).rows.death)
-    `MO($s:int)->tics -= P_Random() & 3;`
+    val n = bit.and(rnd.play(), 3)
+    `MO($s:int)->tics -= $n:int;`
     `if (MO($s:int)->tics < 1) MO($s:int)->tics = 1;`
     `MO($s:int)->flags &= ~MF_MISSILE;`
     val snd = tb.kind(s).sounds.death
@@ -182,7 +184,7 @@ func nightmare (s) {
     if `:boolean (MO($s:int)->flags & MF_COUNTKILL) && respawnmonsters` {
         `MO($s:int)->movecount++;`
         if `:boolean MO($s:int)->movecount >= 12*TICRATE && !(leveltime & 31)`
-            && (`:number.integer P_Random()` <= 4) {
+            && (rnd.play() <= 4) {
             nightmare_respawn(s)
         }
     }
