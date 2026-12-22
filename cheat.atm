@@ -1,0 +1,49 @@
+;; THE CHEATS OF THE KEYS (m_cheat.c)
+;;
+;; A cheat is a word typed in the game, some with digits after it (the
+;; level of idclev, the music of idmus): st.atm and am.atm have them. Each
+;; follows the keys by itself: a wrong key starts it again.
+;;
+;; The words are of C (cheat_god, ..., st_stuff.c and am_map.c), where a
+;; patch of DeHackEd changes them, before the program starts.
+
+import bit
+
+;; A cheat: its word, the size that the word had before a patch, and how
+;; many digits follow.
+func new (word, size, digits) {
+    [
+        word = word, size = size, digits = digits,
+        n = 0,              ;; the keys of the word typed so far,
+        typed = [],         ;; then the digits
+        got = nil,          ;; the digits of the last time
+    ]
+}
+
+;; cht_CheckCheat: the key `k` to the cheat `c`: true if it ends it. A
+;; patch that makes shorter a word with digits ends the cheat for good, as
+;; in Doom.
+func key (c, k) {
+    if (c.digits > 0) && (#c.word < c.size) {
+        return(false)
+    }
+    ifs {
+        c.n < #c.word => {
+            set c.n = if bit.and(k, 0xff) == c.word[c.n] => (c.n + 1) => 0
+            set c.typed = []
+        }
+        #c.typed < c.digits => {
+            set c.typed[+] = k
+        }
+        else => nil
+    }
+    if (c.n < #c.word) || (#c.typed < c.digits) {
+        return(false)
+    }
+    set c.got = c.typed
+    set c.typed = []
+    set c.n = 0
+    return(true)
+}
+
+[ new = new, key = key ]

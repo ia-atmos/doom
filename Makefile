@@ -58,7 +58,7 @@ ATM_OUT  := $(OUT)/engine/src/doom/f_wipe.o $(OUT)/engine/src/doom/wi_stuff.o \
             $(OUT)/engine/src/doom/p_maputl.o $(OUT)/engine/src/doom/p_map.o \
             $(OUT)/engine/src/doom/p_sight.o $(OUT)/engine/src/doom/p_enemy.o \
             $(OUT)/engine/src/doom/p_inter.o $(OUT)/engine/src/doom/p_setup.o \
-            $(OUT)/engine/src/doom/info.o $(OUT)/engine/src/doom/m_random.o \
+            $(OUT)/engine/src/doom/info.o $(OUT)/engine/src/doom/m_random.o $(OUT)/engine/src/m_cheat.o \
             $(OUT)/engine/src/doom/g_game.o \
             $(OUT)/engine/src/doom/st_stuff.o \
             $(OUT)/engine/src/doom/s_sound.o

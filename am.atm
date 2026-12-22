@@ -17,6 +17,7 @@
 
 import bit, math
 val fx = import "fx.atm"
+val cheat = import "cheat.atm"
 
 ```:prelude.c
 #include <limits.h>
@@ -29,7 +30,6 @@ val fx = import "fx.atm"
 #include "am_map.h"
 #include "deh_main.h"
 #include "i_video.h"
-#include "m_cheat.h"
 #include "m_controls.h"
 #include "m_fixed.h"
 #include "m_misc.h"
@@ -115,16 +115,6 @@ static boolean am_joy (void) {
 // The key of the map, down.
 static boolean am_key (int key) {
     return am_ev->type == ev_keydown && am_ev->data1 == key;
-}
-
-// The cheat of the map (iddt), checked with every key down while the map
-// is open: it shows all the lines, then all the things, then neither.
-static void am_cheat (void) {
-    if ((!deathmatch || gameversion <= exe_doom_1_8)
-        && cht_CheckCheat(&cheat_amap, am_ev->data2)) {
-        am_eat = false;
-        cheating = (cheating + 1) % 3;
-    }
 }
 
 // A message of the player, which the screen shows later: it must last,
@@ -370,6 +360,15 @@ func pan_end (axis) {
     }
 }
 
+;; The cheat of the map, with every key down while the map is open: it
+;; shows all the lines, then all the things, then neither.
+val IDDT = cheat.new(`:bytes cheat_amap.sequence`, `:number.integer cheat_amap.sequence_len`, 0)
+func iddt () {
+    if `:boolean !deathmatch || gameversion <= exe_doom_1_8` && cheat.key(IDDT, `:number.integer (signed char) am_ev->data2`) {
+        `am_eat = false; cheating = (cheating + 1) % 3;`
+    }
+}
+
 ;; A message of the player.
 func say (text) {
     `am_say(DEH_String($text:text));`
@@ -454,7 +453,7 @@ task Automap () {
                         }
                         `:boolean am_key(key_map_toggle)` => {
                             `am_eat = true;`
-                            `am_cheat();`
+                            iddt()
                             break
                         }
                         `:boolean am_ev->type == ev_keydown` => {
@@ -463,7 +462,7 @@ task Automap () {
                                 `am_eat = true;`
                                 f()
                             }
-                            `am_cheat();`
+                            iddt()
                         }
                         `:boolean am_ev->type == ev_keyup` => {
                             val f = KEYS_UP[`:number am_ev->data1`]
