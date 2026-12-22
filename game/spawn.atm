@@ -145,7 +145,7 @@ func spawn_mobj (x, y, z, kind) {
     `NEW->state = &states[$st:int]; NEW->tics = $tics:int;`
     `NEW->sprite = $sprite:int; NEW->frame = $frame:int;`
     ;; in its block and its sector, between their heights
-    `P_SetThingPosition(NEW);`
+    map.set_position(`:atmos a_ptr(NEW)`)
     `NEW->floorz = NEW->subsector->sector->floorheight; NEW->ceilingz = NEW->subsector->sector->ceilingheight;`
     ifs {
         z == ONFLOORZ   => { `NEW->z = NEW->floorz;` }

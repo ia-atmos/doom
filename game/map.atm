@@ -12,8 +12,9 @@
 ;; p_enemy.c, p_sight.c, ...) keep their names in C, and call these by
 ;; doom_fn (game/thinkers.atm).
 ;;
-;; p_maputl.c is included below, with the functions of this module
-;; renamed away.
+;; p_maputl.c is included below, with what this module has left out by a
+;; guard (P_MAPUTL_ATM): what stays is the emulation of the overrun of the
+;; intercepts, which writes over variables of C.
 
 import bit
 val fx = import "../fx.atm"
@@ -23,25 +24,8 @@ import "thinkers.atm"
 #include "p_local.h"
 #include "r_state.h"
 
-#define P_AproxDistance      P_AproxDistance_C
-#define P_PointOnLineSide    P_PointOnLineSide_C
-#define P_BoxOnLineSide      P_BoxOnLineSide_C
-#define P_PointOnDivlineSide P_PointOnDivlineSide_C
-#define P_InterceptVector    P_InterceptVector_C
-#define P_LineOpening        P_LineOpening_C
-#define P_BlockLinesIterator  P_BlockLinesIterator_C
-#define P_BlockThingsIterator P_BlockThingsIterator_C
-#define P_PathTraverse        P_PathTraverse_C
+#define P_MAPUTL_ATM
 #include "p_maputl.c"
-#undef P_AproxDistance
-#undef P_PointOnLineSide
-#undef P_BoxOnLineSide
-#undef P_PointOnDivlineSide
-#undef P_InterceptVector
-#undef P_LineOpening
-#undef P_BlockLinesIterator
-#undef P_BlockThingsIterator
-#undef P_PathTraverse
 
 // The functions of the module, for the names of C below.
 static AVal MP_DIST = A_NIL_INIT, MP_LSIDE = A_NIL_INIT, MP_BOX = A_NIL_INIT, MP_DSIDE = A_NIL_INIT, MP_ICEPT = A_NIL_INIT, MP_OPEN = A_NIL_INIT;
@@ -149,6 +133,55 @@ static int mp_cur_slot (void) {
 static void mp_cur_next (void) {
     MP_CUR[MP_NCUR-1] = MP_CUR[MP_NCUR-1]->bnext;
 }
+
+// The lists of the things of a sector, which the renderer walks, and of a
+// block, by links in the things.
+#define TG(mo) ((mobj_t*) (mo))
+
+static void mp_sector_link (mobj_t* mo) {
+    sector_t* sec = mo->subsector->sector;
+    mo->sprev = NULL;
+    mo->snext = sec->thinglist;
+    if (sec->thinglist) sec->thinglist->sprev = mo;
+    sec->thinglist = mo;
+}
+
+static void mp_sector_unlink (mobj_t* mo) {
+    if (mo->snext) mo->snext->sprev = mo->sprev;
+    if (mo->sprev) mo->sprev->snext = mo->snext;
+    else mo->subsector->sector->thinglist = mo->snext;
+}
+
+static void mp_block_link (mobj_t* mo, int b) {     // b < 0: no block
+    mo->bprev = NULL;
+    mo->bnext = (b < 0) ? NULL : blocklinks[b];
+    if (mo->bnext) mo->bnext->bprev = mo;
+    if (b >= 0) blocklinks[b] = mo;
+}
+
+static void mp_block_unlink (mobj_t* mo, int b) {
+    if (mo->bnext) mo->bnext->bprev = mo->bprev;
+    if (mo->bprev) mo->bprev->bnext = mo->bnext;
+    else if (b >= 0) blocklinks[b] = mo->bnext;
+}
+
+// The place of a thing, for C: by its pointer, as a thing being made has
+// no slot yet.
+static AVal MP_SET = A_NIL_INIT, MP_UNSET = A_NIL_INIT;
+
+static void mp_place (AVal f, mobj_t* mo) {
+    int base = a_top;
+    a_push(a_ptr(mo));
+    AStatus st = a_call(f, base);
+    if (st != A_OK) {
+        if (st == A_ERROR) a_error_dump();
+        I_Error("mp_place: the call to the program failed (%d)", st);
+    }
+    a_settop(base);
+}
+
+void P_SetThingPosition (mobj_t* mo)   { mp_place(MP_SET, mo); }
+void P_UnsetThingPosition (mobj_t* mo) { mp_place(MP_UNSET, mo); }
 
 // The overrun of the intercepts of vanilla Doom (InterceptsOverrun),
 // for the intercept `n` of the list.
@@ -295,6 +328,45 @@ func line_opening (l) {
 val MAPBLOCKSHIFT = FRACBITS + 7
 val MAPBTOFRAC    = 7
 val MAPBMASK      = bit.shl(128, FRACBITS) - 1
+
+;; THE PLACE OF A THING
+
+;; The index of the block at (x, y), or -1 out of the map.
+func block_at (x, y) {
+    val bx = bit.shr(x - `:number.integer bmaporgx`, MAPBLOCKSHIFT)
+    val by = bit.shr(y - `:number.integer bmaporgy`, MAPBLOCKSHIFT)
+    if `:boolean $bx:int >= 0 && $bx:int < bmapwidth && $by:int >= 0 && $by:int < bmapheight` {
+        (by * `:number.integer bmapwidth`) + bx
+    } else {
+        -1
+    }
+}
+
+;; P_SetThingPosition: the thing `mo` (a pointer: a new one has no slot)
+;; enters the lists of its sector and of its block, by its position, but
+;; the ones that its flags spare (MF_NOSECTOR: not seen; MF_NOBLOCKMAP:
+;; not touched).
+func set_position (mo) {
+    `TG($mo:pointer)->subsector = R_PointInSubsector(TG($mo:pointer)->x, TG($mo:pointer)->y);`
+    if `:boolean !(TG($mo:pointer)->flags & MF_NOSECTOR)` {
+        `mp_sector_link(TG($mo:pointer));`
+    }
+    if `:boolean !(TG($mo:pointer)->flags & MF_NOBLOCKMAP)` {
+        val b = block_at(`:number.integer TG($mo:pointer)->x`, `:number.integer TG($mo:pointer)->y`)
+        `mp_block_link(TG($mo:pointer), $b:int);`
+    }
+}
+
+;; P_UnsetThingPosition: it leaves them, before it moves or goes.
+func unset_position (mo) {
+    if `:boolean !(TG($mo:pointer)->flags & MF_NOSECTOR)` {
+        `mp_sector_unlink(TG($mo:pointer));`
+    }
+    if `:boolean !(TG($mo:pointer)->flags & MF_NOBLOCKMAP)` {
+        val b = block_at(`:number.integer TG($mo:pointer)->x`, `:number.integer TG($mo:pointer)->y`)
+        `mp_block_unlink(TG($mo:pointer), $b:int);`
+    }
+}
 
 ;; P_BlockLinesIterator: f(l) for each line of the block (x, y) that this
 ;; check has not seen yet (validcount); false as soon as f is.
@@ -567,6 +639,8 @@ func c_path_traverse (x1, y1, x2, y2, flags) {
     })
 }
 
+`MP_SET     = $set_position;    a_inc(MP_SET);`
+`MP_UNSET   = $unset_position;  a_inc(MP_UNSET);`
 `MP_BLINES  = $c_block_lines;   a_inc(MP_BLINES);`
 `MP_BTHINGS = $c_block_things;  a_inc(MP_BTHINGS);`
 `MP_PATH    = $c_path_traverse; a_inc(MP_PATH);`
@@ -587,4 +661,6 @@ func c_path_traverse (x1, y1, x2, y2, flags) {
     block_lines           = block_lines,
     block_things          = block_things,
     path_traverse         = path_traverse,
+    set_position          = set_position,
+    unset_position        = unset_position,
 ]

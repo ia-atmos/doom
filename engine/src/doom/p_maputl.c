@@ -36,6 +36,7 @@
 // State.
 #include "r_state.h"
 
+#ifndef P_MAPUTL_ATM   // the program's (game/map.atm)
 //
 // P_AproxDistance
 // Gives an estimation of distance (not exact)
@@ -287,12 +288,15 @@ P_InterceptVector
 // through a two sided line.
 // OPTIMIZE: keep this precalculated
 //
+#endif
+
 fixed_t opentop;
 fixed_t openbottom;
 fixed_t openrange;
 fixed_t	lowfloor;
 
 
+#ifndef P_MAPUTL_ATM   // the program's (game/map.atm)
 void P_LineOpening (line_t* linedef)
 {
     sector_t*	front;
@@ -532,7 +536,7 @@ P_BlockThingsIterator
     }
     return true;
 }
-
+#endif
 
 
 //
@@ -547,6 +551,7 @@ int		ptflags;
 
 static void InterceptsOverrun(int num_intercepts, intercept_t *intercept);
 
+#ifndef P_MAPUTL_ATM   // the program's (game/map.atm)
 //
 // PIT_AddLineIntercepts.
 // Looks for lines in the given block
@@ -777,6 +782,7 @@ P_TraverseIntercepts
 	
     return true;		// everything was traversed
 }
+#endif
 
 
 // Intercepts Overrun emulation, from PrBoom-plus.
@@ -899,6 +905,7 @@ static void InterceptsOverrun(int num_intercepts, intercept_t *intercept)
 }
 
 
+#ifndef P_MAPUTL_ATM   // the program's (game/map.atm)
 //
 // P_PathTraverse
 // Traces a line from x1,y1 to x2,y2,
@@ -1051,6 +1058,4 @@ P_PathTraverse
     // go through the sorted list
     return P_TraverseIntercepts ( trav, FRACUNIT );
 }
-
-
-
+#endif

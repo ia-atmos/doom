@@ -12,6 +12,7 @@
 ;; its rows here, and runs from the table only a row out of its phases.
 
 import "thinkers.atm"
+val map = import "map.atm"
 val tb = import "table.atm"
 
 ```:prelude.c
@@ -77,7 +78,7 @@ func remove (s) {
         `iquehead = (iquehead + 1) & (ITEMQUESIZE - 1);`
         `if (iquehead == iquetail) iquetail = (iquetail + 1) & (ITEMQUESIZE - 1);`
     }
-    `P_UnsetThingPosition(MO($s:int));`
+    map.unset_position(`:atmos a_ptr(MO($s:int))`)
     `S_StopSound(MO($s:int));`
     `P_RemoveThinker((thinker_t*) MO($s:int));`
 }

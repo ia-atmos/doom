@@ -265,10 +265,11 @@ func teleport_move (s, x, y) {
 ;; The thing `s` at (x, y), between the heights of the check.
 func place (s, x, y) {
     val ceil = tm_ceiling
-    `P_UnsetThingPosition(MO($s:int));`
+    val mo = `:atmos a_ptr(MO($s:int))`
+    map.unset_position(mo)
     `MO($s:int)->floorz = tmfloorz; MO($s:int)->ceilingz = $ceil:int;`
     `MO($s:int)->x = $x:int; MO($s:int)->y = $y:int;`
-    `P_SetThingPosition(MO($s:int));`
+    map.set_position(mo)
 }
 
 ;; MOVEMENT
