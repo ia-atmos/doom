@@ -1,0 +1,11 @@
+[
+    rows = [
+        .[:bfgexp.1] = [sprite=:puff, frame=0, bright=false],
+        .[:bfgexp.2] = [sprite=:puff, frame=1, bright=false],
+        .[:bfgexp.3] = [sprite=:puff, frame=2, bright=false],
+        .[:bfgexp.4] = [sprite=:puff, frame=3, bright=false],
+        .[:explode.1] = [act=:bfg_spray],
+    ],
+    kinds = [
+    ],
+]

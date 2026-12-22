@@ -81,19 +81,23 @@ $(OUT)/doom-c-tst: $(C_OBJS) $(TST_OBJS)
 	$(CC) -o $@ $^ $(SDL_L) -lm
 
 # the program in Atmos, through C: one unit per module (main.c, and one
-# per file that it imports), each compiled, then joined into one object
-ATM_SRCS := $(wildcard *.atm var/*.atm game/*.atm game/*/*.atm)
+# per file that it imports), each compiled, then joined into one object;
+# some include files of the engine
+ATM_SRCS := $(wildcard *.atm var/*.atm game/*.atm game/*/*.atm) \
+            $(wildcard engine/src/doom/*.c engine/src/doom/*.h) tools/units.sh
 ATM_CC    = $(CC) $(CFLAGS) -I$(ATMOS)/src/runtime
 
 # $(call atm,<program>,<dir>,<flags>,<cfg>): the units of the program in
 # <dir>, built by the configuration <cfg>, compiled with <flags>, joined
-# into <dir>.o
+# into <dir>.o; tools/units.sh compiles, JOBS at a time, those that
+# changed
+JOBS ?= $(shell nproc)
 define atm
 	@mkdir -p $(2)
 	@rm -f $(2)/*.c $(2)/*.o
 	$(ATMOS)/atmos --cfg=$(4) --emit=c:$(2) $(1) > /dev/null
-	for c in $(2)/*.c; do $(ATM_CC) $(3) -c $$c -o $${c%.c}.o || exit 1; done
-	$(CC) -r -nostdlib -o $(2).o $(2)/*.o
+	tools/units.sh $(2) $(JOBS) $(ATM_CC) $(3)
+	$(CC) -r -nostdlib -o $(2).o $$(ls $(2) | sed -n 's|^\(.*\)\.c$$|$(2)/obj/\1.o|p')
 endef
 
 $(OUT)/doom.atm.o: $(ATM_SRCS) atm.cfg $(ATMOS)/atmos

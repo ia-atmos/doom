@@ -32,7 +32,9 @@
 //                              (EV_DoPlat, type <n>), platstop
 //                              (EV_StopPlat), door (EV_DoDoor, type <n>),
 //                              floor (EV_DoFloor, type <n>), stairs
-//                              (EV_BuildStairs, type <n>): for the
+//                              (EV_BuildStairs, type <n>), tele
+//                              (EV_Teleport of the player, from the
+//                              side <n> of the line): for the
 //                              specials that no map of the shareware WAD
 //                              has
 //     <frame> use <line> <n>   after <frame>, inside a level: the line
@@ -689,6 +691,7 @@ static void TST_Call (tst_cmd_t* cmd)
     else if (!strcmp(cmd->file, "door"))     EV_DoDoor(l, cmd->n);
     else if (!strcmp(cmd->file, "floor"))    EV_DoFloor(l, cmd->n);
     else if (!strcmp(cmd->file, "stairs"))   EV_BuildStairs(l, cmd->n);
+    else if (!strcmp(cmd->file, "tele"))     EV_Teleport(l, cmd->n, players[consoleplayer].mo);
     else if (!strcmp(cmd->file, "use"))
     {
         l->special = cmd->n;

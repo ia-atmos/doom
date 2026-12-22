@@ -1,0 +1,25 @@
+Patch File for DeHackEd v3.0
+# The patch of the test `bfg`: the shareware has no sprite of the BFG,
+# so the explosion of a rocket sprays as its ball (A_BFGSpray), and the
+# flash of a thing hit shows a puff.
+Doom version = 21
+Patch format = 6
+
+Frame 123
+Sprite number = 17
+Sprite subnumber = 0
+
+Frame 124
+Sprite number = 17
+Sprite subnumber = 1
+
+Frame 125
+Sprite number = 17
+Sprite subnumber = 2
+
+Frame 126
+Sprite number = 17
+Sprite subnumber = 3
+
+Pointer 0 (Frame 127)
+Codep Frame = 119

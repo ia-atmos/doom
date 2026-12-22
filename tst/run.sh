@@ -12,6 +12,7 @@
 #     tst/<name>.args      the arguments of the engine (one line; @TST@ is
 #                          this directory)
 #     tst/<name>.script    the input (optional; see tst/i_video.c)
+#     tst/<name>.cfg       more of the configuration (optional)
 #     tst/<name>.trace     the expected trace, one line per frame
 #     tst/<name>.c.trace   the expected trace of the engine all in C, if
 #                          it differs (C=1, by make test-c): the save of
@@ -45,10 +46,12 @@ fi
 
 FAIL=0
 for name in "$@"; do
+    [ -f "$TST/$name.args" ] || { echo "FAIL  $name: no such test"; FAIL=1; continue; }
     EXP="$TST/$name.trace"
     [ -n "$C" ] && [ -f "$TST/$name.c.trace" ] && EXP="$TST/$name.c.trace"
     DIR=$(mktemp -d)
     echo "show_endoom 0" > "$DIR/extra.cfg"
+    [ -f "$TST/$name.cfg" ] && cat "$TST/$name.cfg" >> "$DIR/extra.cfg"
 
     SCRIPT=
     [ -f "$TST/$name.script" ] && SCRIPT="-tst-script $TST/$name.script"

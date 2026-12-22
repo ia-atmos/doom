@@ -1,0 +1,12 @@
+# The teleport of E1M9 (line 514, tag 7): from the back of the line,
+# which does nothing; from its front; a zombieman stands where it
+# arrives, and the player, back there, kills it; and once more in motion.
+60  call tele 514 1
+80  call tele 514
+90  shot there.ppm
+150 spawn 1 0           # MT_POSSESSED, at the place of the arrival
+160 call tele 514
+220 down up
+260 call tele 514
+300 up up
+330 quit

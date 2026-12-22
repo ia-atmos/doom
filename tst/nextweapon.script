@@ -1,0 +1,18 @@
+# The keys of the next weapon and of the one before (n and b, by
+# nextweapon.cfg), with two weapons, and with all of them (idkfa).
+40  press n
+90  press n
+140 press b
+190 press i
+192 press d
+194 press k
+196 press f
+198 press a
+220 press n
+270 press n
+320 press n
+370 press n
+420 press n
+470 press b
+520 press b
+570 quit

@@ -32,12 +32,13 @@ N=${N:-35}
 run () {
     D=$(mktemp -d)
     echo "show_endoom 0" > "$D/extra.cfg"
+    [ -f "$TST/$2.cfg" ] && cat "$TST/$2.cfg" >> "$D/extra.cfg"
     (
         cd "$D" &&
         HOME=$D timeout "${LIMIT:-900}" "$1" -iwad "$WAD" -nosound \
             -config "$D/default.cfg" -extraconfig "$D/extra.cfg" \
             -savedir "$D/" \
-            $(cat "$TST/$2.args") -tst-script "$3" -tst-trace "$4" > "$D/out" 2>&1
+            $(sed "s|@TST@|$TST|g" "$TST/$2.args") -tst-script "$3" -tst-trace "$4" > "$D/out" 2>&1
     )
     rm -rf "$D"
 }
@@ -61,9 +62,9 @@ for name in "$@"; do
     else
         echo "FAIL  $name: a reload every $N, against $WHAT; the first frame where each differs:"
         paste -d' ' "$DIR/expected" "$DIR/trace" | awk '
-            BEGIN { split("gametic gamestate rndindex prndindex sim screen x y angle", c) }
-            { for (i = 2; i <= 10; i++) if (!(i in f) && $i != $(i+10)) f[i] = $1 }
-            END { for (i = 2; i <= 10; i++) if (i in f) printf "      %-10s %d\n", c[i-1], f[i] }'
+            BEGIN { split("gametic gamestate rndindex prndindex sim screen x y angle sound", c) }
+            { for (i = 2; i <= 11; i++) if (!(i in f) && $i != $(i+11)) f[i] = $1 }
+            END { for (i = 2; i <= 11; i++) if (i in f) printf "      %-10s %d\n", c[i-1], f[i] }'
         FAIL=1
     fi
     rm -rf "$DIR"

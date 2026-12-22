@@ -1,0 +1,1 @@
+-deh @TST@/bfg.deh -patch @TST@/bfg.atm -nomonsters -warp 1 1

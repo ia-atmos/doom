@@ -1,0 +1,20 @@
+# The spray of the BFG, from a rocket (bfg.deh): zombiemen and an imp in
+# front of the player, some behind another (iddqd, idkfa).
+20  press i
+22  press d
+24  press d
+26  press q
+28  press d
+40  press i
+42  press d
+44  press k
+46  press f
+48  press a
+60  press 5             # the rocket launcher
+70  spawn 1 300
+72  spawn 11 420        # MT_TROOP
+74  spawn 15 200        # MT_BRUISER
+100 down ctrl
+160 up ctrl
+120 shot spray.ppm
+300 quit
