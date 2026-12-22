@@ -670,8 +670,9 @@ func build (st) {
     }
     set st.special = nil
     if `:boolean lowres_turn` {
-        `{ signed short desired = TC->angleturn + $carry:int; TC->angleturn = (desired + 128) & 0xff00; }`
-        set carry = `:number.integer (signed short) (TC->angleturn + $carry:int - ((TC->angleturn + $carry:int + 128) & 0xff00))`
+        val desired = `:number.integer (signed short) (TC->angleturn + $carry:int)`
+        `TC->angleturn = ($desired:int + 128) & 0xff00;`               ;; to 256: a byte in the demo
+        set carry = `:number.integer (signed short) ($desired:int - TC->angleturn)`
     }
 }
 

@@ -16,6 +16,8 @@
 #     tst/<name>.c.trace   the expected trace of the engine all in C, if
 #                          it differs (C=1, by make test-c): the save of
 #                          C is not the one of the program
+#     tst/<name>.lmp       the demo that the test records (-record rec),
+#                          if it records one
 #     tst/<name>-*.png     the screens that the script asks for with
 #                          `shot`, kept for the eye and not compared
 #
@@ -60,6 +62,19 @@ for name in "$@"; do
             > "$DIR/out" 2>&1
     )
     RC=$?
+
+    # a recording ends as the original: "Demo <name> recorded", by I_Error;
+    # the demo is the output too (rec.lmp, against tst/<name>.lmp)
+    if [ $RC -ne 0 ] && grep -q "^Demo .* recorded" "$DIR/out"; then
+        RC=0
+        if [ $RECORD -eq 1 ]; then
+            cp "$DIR/rec.lmp" "$TST/$name.lmp"
+        elif ! cmp -s "$DIR/rec.lmp" "$TST/$name.lmp"; then
+            echo "FAIL  $name: the recorded demo differs"
+            FAIL=1
+            continue
+        fi
+    fi
 
     if [ $RC -ne 0 ] || [ ! -s "$DIR/trace" ]; then
         echo "FAIL  $name: the engine ended with $RC"

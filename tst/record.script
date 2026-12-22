@@ -1,0 +1,13 @@
+# A demo recorded (-record): a walk, turns, shots, a use, in E1M1; the
+# quit writes it. The demo (record.lmp) is compared, and played back by
+# the test demo-rec.
+40  down up
+120 down left
+140 up left
+200 down ctrl
+230 up ctrl
+260 down right
+275 up right
+300 up up
+310 press space
+320 quit
