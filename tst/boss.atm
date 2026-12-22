@@ -1,0 +1,11 @@
+[
+    rows = [
+        .[:greentorch.1] = [tics=1, act=:boss_death],
+        .[:greentorch.2] = [tics=1, act=:boss_death],
+        .[:greentorch.3] = [tics=1, act=:boss_death],
+        .[:greentorch.4] = [tics=1, act=:boss_death],
+    ],
+    kinds = [
+        misc42 = [health=10, flags=[:solid, :shootable]],
+    ],
+]

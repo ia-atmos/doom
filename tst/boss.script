@@ -1,0 +1,12 @@
+# The end of E1M8, by torches that do what a dead boss does (boss.deh):
+# with two of them alive, nothing; a shot ends the first, and the other
+# lowers the floor of the tag 666. The puff and the blood, before the
+# torches in the order of the thinkers, go in a pass in which a torch
+# walks it.
+40  spawn 37 100        # MT_PUFF
+41  spawn 38 100        # MT_BLOOD
+45  spawn 92 200        # MT_MISC42, the green torch
+45  spawn 92 500
+120 down ctrl
+220 up ctrl
+400 quit

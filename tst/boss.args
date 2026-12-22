@@ -1,0 +1,1 @@
+-deh @TST@/boss.deh -patch @TST@/boss.atm -nomonsters -warp 1 8

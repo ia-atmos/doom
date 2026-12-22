@@ -330,38 +330,41 @@ static void th_order_add (thinker_t* th) {
     a_settop(base);
 }
 
-// The thinker at `i` in the order, or NULL past the end.
-static thinker_t* th_at (int i) {
-    int base = a_top;
-    a_push(a_int(i));
-    AStatus st = a_call(TH_AT, base);
-    if (st != A_OK) {
-        if (st == A_ERROR) a_error_dump();
-        I_Error("th_at: the call to the program failed (%d)", st);
-    }
-    AVal r = a_stk[base];
-    thinker_t* th = (r.type == A_NATIVE_POINTER) ? A_PTR_OF(r) : NULL;
-    a_settop(base);
-    return th;
-}
-
 // The walks of C (teleports, precache, saves, Doom 2): the place of the
 // last thinker given, so that the next one is at hand.
 static int TH_CUR = 0;
 
+// The thinker at TH_CUR in the order, or NULL past the end; the places
+// of the thinkers that the pass has freed (false) are skipped.
+static thinker_t* th_cur (void) {
+    for (;; TH_CUR++) {
+        int base = a_top;
+        a_push(a_int(TH_CUR));
+        AStatus st = a_call(TH_AT, base);
+        if (st != A_OK) {
+            if (st == A_ERROR) a_error_dump();
+            I_Error("th_cur: the call to the program failed (%d)", st);
+        }
+        AVal r = a_stk[base];
+        a_settop(base);
+        if (r.type == A_NATIVE_POINTER) return A_PTR_OF(r);
+        if (r.type != A_BOOLEAN) return NULL;
+    }
+}
+
 thinker_t* P_FirstThinker (void) {
     TH_CUR = 0;
-    return th_at(0);
+    return th_cur();
 }
 
 thinker_t* P_NextThinker (thinker_t* th) {
-    if (th_at(TH_CUR) != th) {      // another walk came between
-        TH_CUR = 0;
-        for (thinker_t* t = th_at(0); t != th; t = th_at(++TH_CUR)) {
+    if (th_cur() != th) {           // another walk came between
+        for (thinker_t* t = P_FirstThinker(); t != th; TH_CUR++, t = th_cur()) {
             if (t == NULL) return NULL;
         }
     }
-    return th_at(++TH_CUR);
+    TH_CUR++;
+    return th_cur();
 }
 
 // A thinker removed (P_RemoveThinker), which its pass frees.
@@ -411,7 +414,8 @@ void P_InitThinkers (void) {
 ;; thinkers, in the order they came. At each tic, each gets its tic in
 ;; that order, a thinker that comes during the pass too (at its end, as
 ;; in C); a thinker removed (P_RemoveThinker) leaves the order, and its
-;; memory goes, when the pass reaches it.
+;; memory goes, when the pass reaches it: its place is false until the
+;; end of the pass, for the walks made in it.
 var order = []
 
 func add (th) {
@@ -434,6 +438,7 @@ func run () {
         }
         val th = order[i]
         if `:boolean th_removed($th:pointer)` {
+            set order[i] = false
             `Z_Free($th:pointer);`
         } else {
             set kept[+] = th

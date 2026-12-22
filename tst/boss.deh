@@ -1,0 +1,34 @@
+Patch File for DeHackEd v3.0
+# The patch of the test `boss`: a green torch, of which E1M8 has none, can
+# be shot, and does at each tic what the last row of a dead boss does
+# (A_BossDeath), a walk of all the thinkers.
+Doom version = 21
+Patch format = 6
+
+Thing 93 (Green torch)
+Hit points = 10
+Bits = 6
+
+Frame 930
+Duration = 1
+
+Frame 931
+Duration = 1
+
+Frame 932
+Duration = 1
+
+Frame 933
+Duration = 1
+
+Pointer 0 (Frame 930)
+Codep Frame = 548
+
+Pointer 0 (Frame 931)
+Codep Frame = 548
+
+Pointer 0 (Frame 932)
+Codep Frame = 548
+
+Pointer 0 (Frame 933)
+Codep Frame = 548
