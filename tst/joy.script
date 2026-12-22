@@ -1,0 +1,31 @@
+# The stick, digital (joy.cfg): its axes, alone and together, its buttons
+# (fire, strafe, run, use twice; the weapons, the strafes), and an axis
+# that lasts. The level starts at frame 41. The test joyanalog is the
+# same with an analog stick.
+50  joy 0 20000 0 0     # turn, slow then fast
+62  joy 0 -9000 0 0
+66  joy 0 0 0 0
+70  joy 0 0 -30000 0    # forward
+80  joy 4 0 -65536 0    # and run
+86  joy 0 0 12000 0     # back
+92  joy 0 0 0 25000     # strafe
+98  joy 0 0 0 -70000
+104 joy 2 32768 0 0     # the turn, with strafe
+110 joy 2 -32768 -8000 5000
+116 joy 0 0 0 0
+120 joy 1 0 0 0         # fire
+124 joy 8 0 0 0         # use
+126 joy 0 0 0 0
+130 joy 2 0 0 0         # strafe, twice: it uses
+133 joy 0 0 0 0
+136 joy 2 0 0 0
+139 joy 0 0 0 0
+150 joy 16 0 0 0        # the weapon before
+152 joy 0 0 0 0
+190 joy 32 0 0 0        # after
+192 joy 0 0 0 0
+230 joy 64 0 0 0
+236 joy 128 0 0 0
+242 joy 192 1000 1000 1000
+250 joy 0 0 0 0
+260 quit

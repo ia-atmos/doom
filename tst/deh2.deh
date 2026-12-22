@@ -1,0 +1,32 @@
+Patch File for DeHackEd v3.0
+# The patch of the test `deh2`: sounds, weapons, and cheats.
+Doom version = 21
+Patch format = 6
+
+Sound 1
+Value = 10
+
+Sound 2
+Value = 120
+
+Sound 86
+Zero 2 = 90
+Zero 3 = -4
+
+Weapon 1
+Ammo type = 1
+
+Weapon 0
+Shooting frame = 13
+Ammo type = 0
+
+Weapon 2
+Deselect frame = 12
+Bobbing frame = 10
+
+Cheat 0
+God mode = xyzzy
+Ammo & Keys = abc
+Change music = mus
+Invincibility = idbexyzwv
+Level Warp = qlevel

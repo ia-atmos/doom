@@ -1,0 +1,27 @@
+# The mouse: its moves, its buttons (fire, strafe, forward twice, which
+# uses; mouse.cfg: the weapons before and after, back, a turn), two
+# buttons at once, and one held through a change of the other. The level
+# starts at frame 41.
+50  mouse 0 40 0
+52  mouse 0 -15 30
+54  mouse 0 0 -30
+60  mouse 1 0 0         # fire
+64  mouse 0 0 0
+80  mouse 2 60 0        # strafe
+82  mouse 2 -60 0
+84  mouse 0 0 0
+90  mouse 4 0 0         # forward, twice: it uses
+93  mouse 0 0 0
+96  mouse 4 0 0
+110 mouse 0 0 0
+150 mouse 16 0 0        # the weapon before
+152 mouse 17 0 0        # and fire, with it still held
+156 mouse 0 0 0
+190 mouse 32 0 0        # after
+192 mouse 0 0 0
+230 mouse 48 0 0        # both at once
+232 mouse 0 0 0
+270 mouse 64 0 0        # back
+280 mouse 128 0 0       # a turn
+300 mouse 0 5 5
+310 quit

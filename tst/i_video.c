@@ -22,6 +22,10 @@
 //     <frame> down  <key>      the key goes down
 //     <frame> up    <key>      the key goes up
 //     <frame> press <key>      down at <frame>, up at <frame>+1
+//     <frame> mouse <b> <x> <y>  the mouse: the bits of its buttons, and
+//                              its move since the last event
+//     <frame> joy <b> <x> <y> <s>  the stick: the bits of its buttons, and
+//                              its axes (turn, move, strafe), which last
 //     <frame> shot  <file>     writes the screen of <frame> (a PPM file)
 //     <frame> quit             ends the run after <frame>
 //     <frame> call <f> <line> [<n>]  after <frame>, inside a level: calls
@@ -187,7 +191,8 @@ void I_ReadScreen (pixel_t *scr)
 
 // The script.
 
-typedef enum { TST_DOWN, TST_UP, TST_SHOT, TST_QUIT, TST_RELOAD, TST_CALL } tst_kind_t;
+typedef enum { TST_DOWN, TST_UP, TST_SHOT, TST_QUIT, TST_RELOAD, TST_CALL,
+               TST_MOUSE, TST_JOY } tst_kind_t;
 
 typedef struct
 {
@@ -195,7 +200,8 @@ typedef struct
     tst_kind_t kind;
     int key;
     char file[256];
-    int line, n;                // TST_CALL: the line and the number
+    int line, n, s;             // TST_CALL: the line and the number; the
+                                // axes of the mouse and of the stick
 } tst_cmd_t;
 
 static tst_cmd_t *tst_cmds = NULL;
@@ -340,6 +346,14 @@ static void TST_Load (const char *file)
             TST_Add(frame, TST_CALL, 0, "here");
             tst_cmds[tst_ncmds - 1].n = atoi(arg);
         }
+        else if (n >= 3 && (!strcmp(cmd, "mouse") || !strcmp(cmd, "joy")))
+        {
+            tst_cmd_t *c;
+            TST_Add(frame, cmd[0] == 'm' ? TST_MOUSE : TST_JOY, atoi(arg), NULL);
+            c = &tst_cmds[tst_ncmds - 1];
+            c->line = c->n = c->s = 0;
+            sscanf(buf, "%*d %*s %*s %d %d %d", &c->line, &c->n, &c->s);
+        }
         else if (n >= 3 && !strcmp(cmd, "chat"))
         {
             char text[200], what[300];
@@ -442,6 +456,13 @@ void I_StartTic (void)
             ev.data5 = 0;
             D_PostEvent(&ev);
             tst_held[cmd->key & 255] = (cmd->kind == TST_DOWN);
+            cmd->frame = -1;        // done
+        }
+        else if (cmd->kind == TST_MOUSE || cmd->kind == TST_JOY)
+        {
+            event_t ev = { cmd->kind == TST_MOUSE ? ev_mouse : ev_joystick,
+                           cmd->key, cmd->line, cmd->n, cmd->s, 0 };
+            D_PostEvent(&ev);
             cmd->frame = -1;        // done
         }
     }
