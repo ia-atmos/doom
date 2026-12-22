@@ -55,6 +55,13 @@ struct deh_section_s
 };
 
 
+// A field that a patch changed, for the program in Atmos, which has the
+// table of the frames and of the things (game/table.atm); the engine all
+// in C has no such function.
+enum { DEH_FRAME, DEH_THING, DEH_POINTER, DEH_WEAPON };
+void DEH_Changed (int section, int index, const char* field, int value)
+    __attribute__((weak));
+
 extern deh_section_t *deh_section_types[];
 extern const char *deh_signatures[];
 

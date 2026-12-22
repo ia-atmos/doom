@@ -130,12 +130,14 @@ static void DEH_FrameParseLine(deh_context_t *context, char *line, void *tag)
     if (state == &states[NUMSTATES - 1])
     {
         DEH_FrameOverflow(context, variable_name, ivalue);
+        if (DEH_Changed) DEH_Changed(DEH_WEAPON, 0, variable_name, ivalue);
     }
     else
     {
         // set the appropriate field
 
         DEH_SetMapping(context, &state_mapping, state, variable_name, ivalue);
+        if (DEH_Changed) DEH_Changed(DEH_FRAME, state - states, variable_name, ivalue);
     }
 }
 

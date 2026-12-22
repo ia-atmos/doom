@@ -112,6 +112,7 @@ static void DEH_PointerParseLine(deh_context_t *context, char *line, void *tag)
         else
         {        
             state->action = codeptrs[ivalue];
+            if (DEH_Changed) DEH_Changed(DEH_POINTER, state - states, variable_name, ivalue);
         }
     }
     else

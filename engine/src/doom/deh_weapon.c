@@ -77,6 +77,7 @@ static void DEH_WeaponParseLine(deh_context_t *context, char *line, void *tag)
     ivalue = atoi(value);
 
     DEH_SetMapping(context, &weapon_mapping, weapon, variable_name, ivalue);
+    if (DEH_Changed) DEH_Changed(DEH_WEAPON, weapon - weaponinfo, variable_name, ivalue);
 }
 
 static void DEH_WeaponSHA1Sum(sha1_context_t *context)

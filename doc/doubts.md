@@ -59,8 +59,9 @@ What: `Body` of the weapons steps the ready row by `states[r].nextstate`
 (the chainsaw has two rows; the others one).
 
 Choice: keep: the rows of the weapons are data of the table (slice 3:
-DeHackEd of the next rows of the weapons no longer applies, but these
-two rows are the animation, not an order of phases).
+since 2026-12-22, a patch of the next rows or of the actions of the
+weapons makes them go by the table, `Table`; and these two rows are the
+animation, not an order of phases).
 
 ## D6. The glue keeps flags that a task lives (G2)
 

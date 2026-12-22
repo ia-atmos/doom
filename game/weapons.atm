@@ -866,7 +866,26 @@ task Body (p, at, aat, row) {
     }
 }
 
-;; The weapon of a player: its Body, from each start (C: a player is
+;; The weapon of a player by the table (P_MovePsprites), if a patch
+;; changed the rows of a weapon: each row with its action.
+task Table (p, at) {
+    ifs {
+        at == ::bring:: => bring_up(p)
+        at == ::drop::  => set_psprite(p, PS_WEAPON, `:number.integer wp_down($p:int)`)
+        else => nil                     ;; a load: at its row
+    }
+    loop {
+        await :gtic
+        if `:boolean PS($p:int, ps_weapon)->tics != -1` {
+            `PS($p:int, ps_weapon)->tics--;`
+            if `:boolean !PS($p:int, ps_weapon)->tics` {
+                set_psprite(p, PS_WEAPON, (tb.ROWS[row_wp(p)]).next)
+            }
+        }
+    }
+}
+
+;; The weapon of a player: its Body (or the Table), from each start (C: a player is
 ;; born, or dies; a save is loaded), until the next.
 task Gun (p) {
     val me = pub
@@ -875,7 +894,11 @@ task Gun (p) {
     var ev = await :gun.start
     loop {
         par :any {
-            await Body(p, ev.at, ev.aat, ev.row)
+            if tb.CHANGED.weapon {
+                await Table(p, ev.at)
+            } else {
+                await Body(p, ev.at, ev.aat, ev.row)
+            }
             set ev = await :gun.start
         } with {
             set ev = await :gun.start

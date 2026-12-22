@@ -6,10 +6,11 @@
 ;; Doom 2 still in C; g_game.c, ...): the program fills them, once, at
 ;; P_Init, before the sprites load; info.c leaves the build.
 ;;
-;; A DeHackEd patch, which C applies before P_Init, no longer changes the
-;; table: its rows and kinds come from game/info.atm, and from a patch
-;; of Atmos data over it (-patch file.atm), which tools/convert-deh.py
-;; makes from a .deh.
+;; Two forms of patch change it: one of Atmos data (-patch file.atm, which
+;; tools/convert-deh.py makes from a .deh), and over it, those of DeHackEd
+;; (-deh, the DEHACKED lump of a WAD, the ones that the engine loads by
+;; itself), whose readers in C tell each field that they change
+;; (DEH_Changed).
 
 import to, data, io
 import "thinkers.atm"
@@ -17,7 +18,9 @@ val info = import "info.atm"
 
 ```:prelude.c
 #include <ctype.h>
+#include <ctype.h>
 #include <string.h>
+#include "deh_defs.h"
 #include "info.h"
 #include "sounds.h"
 #include "p_mobj.h"
@@ -209,6 +212,28 @@ static int tb_sound (const char* name) {
 _Static_assert(sizeof(mobjinfo_t) == 23 * sizeof(int), "mobjinfo_t");
 #define TB_FIELD(i, j) (((int*) &mobjinfo[i])[j])
 
+// What the patches of DeHackEd change (-deh, a lump of a WAD, the ones
+// that the engine loads by itself), before the program starts: `fill`
+// takes it.
+static struct { int section, index; char* field; int value; } *TB_DEH = NULL;
+static int TB_NDEH = 0;
+
+void DEH_Changed (int section, int index, const char* field, int value) {
+    TB_DEH = realloc(TB_DEH, (TB_NDEH + 1) * sizeof(*TB_DEH));
+    TB_DEH[TB_NDEH].section = section;
+    TB_DEH[TB_NDEH].index = index;
+    TB_DEH[TB_NDEH].field = strdup(field);
+    // its name as a tag: "Hit points", :hit_points; "ID #", :id
+    int n = 0;
+    for (const char* c = field; *c; c++) {
+        if (isalnum(*c)) TB_DEH[TB_NDEH].field[n++] = tolower(*c);
+        else if (*c == ' ' && isalnum(c[1])) TB_DEH[TB_NDEH].field[n++] = '_';
+    }
+    TB_DEH[TB_NDEH].field[n] = 0;
+    TB_DEH[TB_NDEH].value = value;
+    TB_NDEH++;
+}
+
 static AVal TB_FILL = A_NIL_INIT;
 
 // P_Init of p_setup.c (game/level.atm): the table first.
@@ -266,6 +291,13 @@ val ROWS  = []
 val KINDS = []
 val DOOMED = []     ;; the first kind of each number of the map (doomednum)
 
+;; What a patch changed of the play, and not only of its numbers: the rows
+;; with another next row or another action (row -> true), and if a weapon
+;; has other rows (`weapon`). The monsters and the weapons that are tasks
+;; have the order and the actions of info.atm in their code, so one that
+;; changed goes by the table (monsters/kinds.atm, weapons.atm).
+val CHANGED = []
+
 ;; The index of the row of the tag `t` (:poss.stnd.1).
 func at (t) {
     ROW[t]
@@ -320,6 +352,79 @@ func over (a, b) {
     c
 }
 
+;; THE PATCHES OF DEHACKED, by the names of their fields: where each goes
+;; in ROWS and in KINDS. The values are those of the table (indices, bits).
+val DEH_ROW = [
+    .[:sprite_number]    = :sprite,
+    .[:sprite_subnumber] = :frame,
+    .[:duration]         = :tics,
+    .[:next_frame]       = :next,
+    .[:unknown_1]        = :misc1,
+    .[:unknown_2]        = :misc2,
+]
+val DEH_KIND = [
+    .[:id]                  = [:doomednum],
+    .[:initial_frame]       = [:rows, :spawn],
+    .[:hit_points]          = [:health],
+    .[:first_moving_frame]  = [:rows, :see],
+    .[:alert_sound]         = [:sounds, :see],
+    .[:reaction_time]       = [:reaction],
+    .[:attack_sound]        = [:sounds, :attack],
+    .[:injury_frame]        = [:rows, :pain],
+    .[:pain_chance]         = [:painchance],
+    .[:pain_sound]          = [:sounds, :pain],
+    .[:close_attack_frame]  = [:rows, :melee],
+    .[:far_attack_frame]    = [:rows, :missile],
+    .[:death_frame]         = [:rows, :death],
+    .[:exploding_frame]     = [:rows, :xdeath],
+    .[:death_sound]         = [:sounds, :death],
+    .[:speed]               = [:speed],
+    .[:width]               = [:radius],
+    .[:height]              = [:height],
+    .[:mass]                = [:mass],
+    .[:missile_damage]      = [:damage],
+    .[:action_sound]        = [:sounds, :active],
+    .[:bits]                = [:flags],
+    .[:respawn_frame]       = [:rows, :raise],
+]
+
+;; What DeHackEd changed, in order, over ROWS (`section` 0, 2) or KINDS (1).
+func dehacked (things) {
+    loop d in `:number.integer TB_NDEH` {
+        val section = `:number.integer TB_DEH[$d:int].section`
+        val i = `:number.integer TB_DEH[$d:int].index`
+        val k = `:atmos a_tagz(TB_DEH[$d:int].field)`
+        val v = `:number.integer TB_DEH[$d:int].value`
+        ifs {
+            things => {
+                val path = DEH_KIND[k]
+                if (section == `:number.integer DEH_THING`) && path {
+                    val x = KINDS[i]
+                    if #path == 1 {
+                        set x[path[0]] = v
+                    } else {
+                        set x[path[0]][path[1]] = v
+                    }
+                }
+            }
+            section == `:number.integer DEH_FRAME` => {
+                val f = DEH_ROW[k]
+                if f {
+                    val x = ROWS[i]
+                    set x[f] = v
+                }
+            }
+            section == `:number.integer DEH_POINTER` => {
+                val x = ROWS[i]
+                set x.act = (info.rows[v]).act
+            }
+            (section == `:number.integer DEH_WEAPON`) && (k != :ammo_type) => {
+                set CHANGED.weapon = true
+            }
+        }
+    }
+}
+
 ;; A field of a patch `p` (nil: none) of a row, or else `v`.
 func field (p, k, v) {
     if (p != nil) && (p[k] != nil) => p[k] => v
@@ -345,14 +450,23 @@ func fill () {
             misc1  = field(pr, :misc1, if r0.misc => r0.misc[0] => 0),
             misc2  = field(pr, :misc2, if r0.misc => r0.misc[1] => 0),
         ]
+    }
+    dehacked(false)
+    loop i, r in info.rows {
         val x = ROWS[i]
+        if (x.next != row(r.next)) || (x.act != r.act) {
+            set CHANGED[i] = true
+            if (i < at(:blood.1)) && (i > 0) {
+                set CHANGED.weapon = true
+            }
+        }
         val sp = x.sprite
         val frame = x.frame
         val tics = x.tics
         val next = x.next
         val m1 = x.misc1
         val m2 = x.misc2
-        val a = if r.act => name(r.act) => ""
+        val a = if x.act => name(x.act) => ""
         `tb_row($i:int, $sp:int, $frame:int, $tics:int, $a:text, $next:int, $m1:int, $m2:int);`
     }
     loop i, k in info.order {
@@ -380,7 +494,9 @@ func fill () {
                 death = sound(ss.death), active = sound(ss.active),
             ],
         ]
-        val x = KINDS[i]
+    }
+    dehacked(true)
+    loop i, x in KINDS {
         if DOOMED[x.doomednum] == nil {
             set DOOMED[x.doomednum] = i
         }
@@ -400,4 +516,4 @@ func fill () {
 
 `TB_FILL = $fill; a_inc(TB_FILL);`
 
-[ROWS=ROWS, KINDS=KINDS, DOOMED=DOOMED, at=at, state=state, kind=kind, act=act]
+[ROWS=ROWS, KINDS=KINDS, DOOMED=DOOMED, at=at, state=state, kind=kind, act=act, CHANGED=CHANGED]

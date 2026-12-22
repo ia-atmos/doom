@@ -93,9 +93,48 @@ val BARON = [
     raise   = [first=tb.at(:boss.raise.1), acts=times(no, 7)],
 ]
 
+;; The phases and the first rows of a kind in the table.
+val PHASES = [
+    stand = :spawn, chase = :see, melee = :melee, missile = :missile,
+    pain = :pain, death = :death, xdeath = :xdeath, raise = :raise,
+]
+
+;; If the kind `k`, of the type `t`, is still the one of info.atm: no patch
+;; gave it other rows, nor another order or another action to one of its
+;; rows.
+func same (k, t) {
+    val first = (tb.KINDS[t]).rows
+    loop ph, r in PHASES {
+        val p = k[ph]
+        if p == nil {
+            if first[r] != 0 {
+                return(false)
+            }
+        } else {
+            if first[r] != p.first {
+                return(false)
+            }
+            loop i in #p.acts {
+                if tb.CHANGED[p.first + i] {
+                    return(false)
+                }
+            }
+        }
+    }
+    return(true)
+}
+val SAME = []                           ;; type -> `same`, once asked
+
 ;; The kind of the thing `s`, or nil (the table plays it).
 func kind_of (s) {
     val t = `:number.integer MO($s:int)->type`
+    val k = kind_of_type(t)
+    if k && (SAME[t] == nil) {
+        set SAME[t] = same(k, t)
+    }
+    if k && SAME[t] => k => nil
+}
+func kind_of_type (t) {
     ifs {
         t == `:number.integer MT_POSSESSED` => ZOMBIEMAN
         t == `:number.integer MT_SHOTGUY`   => SHOTGUY

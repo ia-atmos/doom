@@ -1,0 +1,45 @@
+Patch File for DeHackEd v3.0
+# The patch of the test `deh`, by DeHackEd (-deh) in both builds: numbers
+# of rows and of kinds, and the play of a weapon and of a monster, which
+# the program then steps by the table: the order of their rows and their
+# actions.
+Doom version = 21
+Patch format = 6
+
+Thing 2 (Trooper)
+Hit points = 60
+Pain chance = 255
+Speed = 14
+Bits = 4456454
+
+Thing 31 (Barrel)
+Hit points = 5
+Height = 1048576
+
+Frame 806
+Duration = 2
+Sprite subnumber = 32768
+
+# the pistol: it shoots a rocket, then a shotgun
+Frame 14
+Duration = 3
+
+Pointer 0 (Frame 14)
+Codep Frame = 61
+
+Pointer 0 (Frame 15)
+Codep Frame = 22
+
+# the zombieman: it walks half its rows, throws the ball of an imp, and
+# runs after its pain by another row
+Frame 178
+Next frame = 176
+
+Pointer 0 (Frame 185)
+Codep Frame = 454
+
+Frame 188
+Next frame = 184
+
+Weapon 1
+Shooting frame = 14

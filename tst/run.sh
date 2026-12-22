@@ -56,12 +56,19 @@ for name in "$@"; do
     SCRIPT=
     [ -f "$TST/$name.script" ] && SCRIPT="-tst-script $TST/$name.script"
 
+    # a patch in both forms: -deh for the engine in C, -patch for the program
+    ARGS=$(sed "s|@TST@|$TST|g" "$TST/$name.args")
+    case $BIN in
+        *doom-c-tst) ;;
+        *) case $ARGS in *-patch*) ARGS=$(echo "$ARGS" | sed 's|-deh [^ ]*||') ;; esac ;;
+    esac
+
     (
         cd "$DIR" &&
         HOME=$DIR "$BIN" -iwad "$WAD" -nosound \
             -config "$DIR/default.cfg" -extraconfig "$DIR/extra.cfg" \
             -savedir "$DIR/" \
-            $(sed "s|@TST@|$TST|g" "$TST/$name.args") $SCRIPT -tst-trace "$DIR/trace" \
+            $ARGS $SCRIPT -tst-trace "$DIR/trace" \
             > "$DIR/out" 2>&1
     )
     RC=$?

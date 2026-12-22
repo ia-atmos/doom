@@ -1,0 +1,15 @@
+# A weapon and two monsters that a patch of DeHackEd changed (deh.deh):
+# the first zombieman sees the player, the player shoots, the pistol goes
+# down and up (the fist, and back), a barrel. The level starts at frame 41.
+50  spawn 1 300         # MT_POSSESSED
+120 down ctrl
+260 up ctrl
+262 shot fight.ppm
+270 press 1
+320 press 2
+380 spawn 30 200        # MT_BARREL
+390 press ctrl
+420 spawn 1 200
+430 down ctrl
+560 up ctrl
+640 quit
