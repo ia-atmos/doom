@@ -13,8 +13,10 @@
 ;; of it stays C until its part. The player and its thing are structs of C; a spot is
 ;; a pointer to a map thing of C (`:native.pointer`).
 
+import bit
 import "thinkers.atm"
 val collide = import "collide.atm"
+val tb = import "table.atm"
 
 ```:prelude.c
 // these six are left out of g_game.c (G_GAME_ATM), for the ones below:
@@ -142,6 +144,18 @@ static int gg_weapon_key (void) {
 
 static AVal GG_TICKER = A_NIL_INIT, GG_PLAYDEMO = A_NIL_INIT;
 static AVal GG_BEGINREC = A_NIL_INIT, GG_STATUS = A_NIL_INIT;
+static AVal GG_INITNEW = A_NIL_INIT, GG_NEWGAME = A_NIL_INIT, GG_LOADGAME = A_NIL_INIT, GG_SAVEGAME = A_NIL_INIT;
+
+void G_InitNew (skill_t skill, int episode, int map) { doom_fn(GG_INITNEW, 3, skill, episode, map); }
+void G_DoNewGame (void)  { doom_fn(GG_NEWGAME, 0); }
+void G_DoLoadGame (void) { doom_fn(GG_LOADGAME, 0); }
+void G_DoSaveGame (void) { doom_fn(GG_SAVEGAME, 0); }
+
+// The file of a save, being written: the name it gets, the place it is
+// written first, a place of recovery if that fails.
+static char* GG_SAVEFILE;
+static char* GG_TEMPFILE;
+static char* GG_RECOVERY;
 
 void G_BeginRecording (void)     { doom_fn(GG_BEGINREC, 0); }
 boolean G_CheckDemoStatus (void) { return doom_fn(GG_STATUS, 0); }
@@ -868,7 +882,9 @@ func play_demo () {
     if `:boolean playeringame[1] || M_CheckParm("-solo-net") > 0 || M_CheckParm("-netdemo") > 0` {
         `netgame = true; netdemo = true;`
     }
-    `precache = false; G_InitNew($skill:int, $episode:int, $map:int); precache = true;`
+    `precache = false;`
+    init_new(skill, episode, map)
+    `precache = true;`
     `starttime = I_GetTime(); usergame = false; demoplayback = true;`
     set demo_n = demo_n + 1
     spawn @demos Playback(demo_n)
@@ -1060,6 +1076,161 @@ func demo_status () {
     false
 }
 
+
+;; A NEW GAME, A LOAD, A SAVE
+
+;; G_InitNew: a game of the skill, the episode and the map (each kept in
+;; what the version has: the episodes, the maps), with its random numbers
+;; again; in nightmare or with -fast, the demons run their rows at twice
+;; the speed and the balls of the imps, cacodemons and barons fly faster,
+;; in the table (game/table.atm, and its arrays of C), until a game of
+;; another skill. Then the level.
+func init_new (skill0, episode0, map0) {
+    if `:boolean paused` {
+        `paused = false; S_ResumeSound();`
+    }
+    val nightmare = `:number.integer sk_nightmare`
+    val skill = if skill0 > nightmare => nightmare => skill0
+    var episode = episode0
+    if `:boolean gameversion >= exe_ultimate` {
+        if episode == 0 {
+            set episode = 4
+        }
+    } else {
+        if episode < 1 { set episode = 1 }
+        if episode > 3 { set episode = 3 }
+    }
+    if (episode > 1) && `:boolean gamemode == shareware` {
+        set episode = 1
+    }
+    var map = if map0 < 1 => 1 => map0
+    if (map > 9) && !commercial() {
+        set map = 9
+    }
+    `M_ClearRandom();`
+    if (skill == nightmare) || `:boolean respawnparm` {
+        `respawnmonsters = true;`
+    } else {
+        `respawnmonsters = false;`
+    }
+    val was = `:number.integer gameskill`
+    ifs {
+        `:boolean fastparm` || ((skill == nightmare) && (was != nightmare)) => fast(true)
+        (skill != nightmare) && (was == nightmare) => fast(false)
+        else => nil
+    }
+    `for (int i = 0; i < MAXPLAYERS; i++) players[i].playerstate = PST_REBORN;`
+    `usergame = true; paused = false; demoplayback = false; automapactive = false; viewactive = true;`
+    `gameepisode = $episode:int; gamemap = $map:int; gameskill = $skill:int;`
+    ;; the sky: by the map in Doom 2, by the episode else
+    if commercial() {
+        `skytexture = R_TextureNumForName(DEH_String("SKY3"));`
+        if map < 21 {
+            if map < 12 {
+                `skytexture = R_TextureNumForName(DEH_String("SKY1"));`
+            } else {
+                `skytexture = R_TextureNumForName(DEH_String("SKY2"));`
+            }
+        }
+    } else {
+        ifs {
+            episode == 2 => `skytexture = R_TextureNumForName(DEH_String("SKY2"));`
+            episode == 3 => `skytexture = R_TextureNumForName(DEH_String("SKY3"));`
+            episode == 4 => `skytexture = R_TextureNumForName(DEH_String("SKY4"));`
+            else         => `skytexture = R_TextureNumForName(DEH_String("SKY1"));`
+        }
+    }
+    load_level()
+}
+
+;; The table of a fast game (`faster`), or of a game no more fast: the rows of
+;; the demons from their run to their pain, and the speed of three balls.
+func fast (faster) {
+    loop st in (tb.at(:sarg.run.1), tb.at(:sarg.pain.2) + 1) {
+        val r = tb.ROWS[st]
+        set r.tics = if faster => bit.shr(r.tics, 1) => bit.shl(r.tics, 1)
+        val tics = r.tics
+        `states[$st:int].tics = $tics:int;`
+    }
+    val shots = [
+        `:number.integer MT_BRUISERSHOT`, `:number.integer MT_HEADSHOT`,
+        `:number.integer MT_TROOPSHOT`,
+    ]
+    val speeds = if faster => [20, 20, 20] => [15, 10, 10]
+    loop j, k in shots {
+        val speed = speeds[j] * `:number.integer FRACUNIT`
+        set tb.KINDS[k].speed = speed
+        `mobjinfo[$k:int].speed = $speed:int;`
+    }
+}
+
+;; G_DoNewGame: a new game asked (G_DeferedInitNew), alone, with no
+;; options of a demo.
+func new_game () {
+    `demoplayback = false; netdemo = false; netgame = false; deathmatch = false;`
+    `playeringame[1] = playeringame[2] = playeringame[3] = 0;`
+    `respawnparm = false; fastparm = false; nomonsters = false; consoleplayer = 0;`
+    init_new(`:number.integer d_skill`, `:number.integer d_episode`, `:number.integer d_map`)
+    `gameaction = ga_nothing;`
+}
+
+;; G_DoLoadGame: the save of `savename` (game/save.atm reads it): its
+;; game, then its level as it was.
+func load_game () {
+    `gameaction = ga_nothing;`
+    `save_stream = M_fopen(savename, "rb");`
+    if `:boolean save_stream == NULL` {
+        `I_Error("Could not load savegame %s", savename);`
+    }
+    `savegame_error = false;`
+    if !`:boolean P_ReadSaveGameHeader()` {
+        `fclose(save_stream);`
+        return(nil)
+    }
+    val time = `:number.integer leveltime`
+    init_new(`:number.integer gameskill`, `:number.integer gameepisode`, gamemap())
+    `leveltime = $time:int;`
+    `P_UnArchivePlayers(); P_UnArchiveWorld(); P_UnArchiveThinkers(); P_UnArchiveSpecials();`
+    if !`:boolean P_ReadSaveGameEOF()` {
+        `I_Error("Bad savegame");`
+    }
+    `fclose(save_stream);`
+    if `:boolean setsizeneeded` {
+        `R_ExecuteSetViewSize();`
+    }
+    `R_FillBackScreen();`
+}
+
+;; G_DoSaveGame: the game to the slot `savegameslot` (game/save.atm writes
+;; it), through a file of its own first, else a file of recovery (and
+;; an error that names it).
+func save_game () {
+    `GG_RECOVERY = NULL; GG_TEMPFILE = P_TempSaveGameFile(); GG_SAVEFILE = P_SaveGameFile(savegameslot);`
+    `save_stream = M_fopen(GG_TEMPFILE, "wb");`
+    if `:boolean save_stream == NULL` {
+        `GG_RECOVERY = M_TempFile("recovery.dsg"); save_stream = M_fopen(GG_RECOVERY, "wb");`
+        if `:boolean save_stream == NULL` {
+            `I_Error("Failed to open either '%s' or '%s' to write savegame.", GG_TEMPFILE, GG_RECOVERY);`
+        }
+    }
+    `savegame_error = false;`
+    `P_WriteSaveGameHeader(savedescription);`
+    `P_ArchivePlayers(); P_ArchiveWorld(); P_ArchiveThinkers(); P_ArchiveSpecials();`
+    `P_WriteSaveGameEOF();`
+    if `:boolean vanilla_savegame_limit && ftell(save_stream) > SAVEGAMESIZE` {
+        `I_Error("Savegame buffer overrun");`
+    }
+    `fclose(save_stream);`
+    if `:boolean GG_RECOVERY != NULL` {
+        `I_Error("Failed to open savegame file '%s' for writing.\nBut your game has been saved to '%s' for recovery.", GG_TEMPFILE, GG_RECOVERY);`
+    }
+    `M_remove(GG_SAVEFILE); M_rename(GG_TEMPFILE, GG_SAVEFILE);`
+    `gameaction = ga_nothing;`
+    `M_StringCopy(savedescription, "", sizeof(savedescription));`
+    `players[consoleplayer].message = DEH_String(GGSAVED);`
+    `R_FillBackScreen();`
+}
+
 `GG_FINISH   = $finish_level; a_inc(GG_FINISH);`
 `GG_REBORN   = $reborn;       a_inc(GG_REBORN);`
 `GG_DMSPAWN  = $dm_spawn;     a_inc(GG_DMSPAWN);`
@@ -1074,3 +1245,7 @@ func demo_status () {
 `GG_PLAYDEMO    = $play_demo;     a_inc(GG_PLAYDEMO);`
 `GG_BEGINREC    = $begin_recording; a_inc(GG_BEGINREC);`
 `GG_STATUS      = $demo_status;   a_inc(GG_STATUS);`
+`GG_INITNEW     = $init_new;      a_inc(GG_INITNEW);`
+`GG_NEWGAME     = $new_game;      a_inc(GG_NEWGAME);`
+`GG_LOADGAME    = $load_game;     a_inc(GG_LOADGAME);`
+`GG_SAVEGAME    = $save_game;     a_inc(GG_SAVEGAME);`

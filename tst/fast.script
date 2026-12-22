@@ -1,0 +1,7 @@
+# -fast: the demons run their rows at twice the speed, and the balls of
+# the imps fly faster (G_InitNew changes the table). An imp and a demon
+# in front of the player, who stands.
+20  spawn 11 384        # MT_TROOP
+22  spawn 12 256        # MT_SERGEANT
+400 shot fast.ppm
+500 quit

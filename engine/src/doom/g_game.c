@@ -1607,6 +1607,7 @@ void G_LoadGame (char* name)
     gameaction = ga_loadgame; 
 } 
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_DoLoadGame (void) 
 { 
     int savedleveltime;
@@ -1652,6 +1653,7 @@ void G_DoLoadGame (void)
     // draw the pattern into the back screen
     R_FillBackScreen ();   
 } 
+#endif
  
 
 //
@@ -1671,6 +1673,7 @@ G_SaveGame
 }
 #endif
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_DoSaveGame (void) 
 { 
     char *savegame_file;
@@ -1747,6 +1750,7 @@ void G_DoSaveGame (void)
     // draw the pattern into the back screen
     R_FillBackScreen ();
 }
+#endif
  
 
 //
@@ -1771,6 +1775,7 @@ G_DeferedInitNew
 } 
 
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_DoNewGame (void) 
 {
     demoplayback = false; 
@@ -1785,8 +1790,10 @@ void G_DoNewGame (void)
     G_InitNew (d_skill, d_episode, d_map); 
     gameaction = ga_nothing; 
 } 
+#endif
 
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void
 G_InitNew
 ( skill_t	skill,
@@ -1947,6 +1954,7 @@ G_InitNew
 
     G_DoLoadLevel ();
 }
+#endif
 
 
 //
