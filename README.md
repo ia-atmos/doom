@@ -76,6 +76,18 @@ recorded runs, kept for the eye.
 | `dm2` | A deathmatch of one player through two intermissions |
 | `cheat` | A screenshot, and `idclev13`, which starts a new game in E1M3 |
 | `secret` | The way back from the secret level E1M9 to E1M4 |
+| `teleport` | A teleport of E1M9: from behind, from the front, over a monster, in motion |
+| `bfg` | The spray of the BFG, by a patch that gives it to the rocket |
+| `boss` | The end of E1M8, by a patch that makes torches its bosses |
+| `nextweapon` | The keys of the next and of the previous weapon |
+| `chat`, `chatin` | The chat of a net game: the lines typed here, and those of another player |
+| `automap` | The automap: its keys, its marks, and the player followed |
+| `deh` | A patch of DeHackEd that changes the play of a weapon and of a monster |
+
+`tst/` has some more, each with a comment at the top of its script.
+`tst/all.sh` builds and runs every suite in parallel: the program, the
+engine all in C, the variant, the reloads (a save and a load in the
+middle of each test), and the first and the third with AddressSanitizer.
 
 `make var` builds the variant of the study, `out/doom-var-tst` (`var.atm`): a
 door and the zombieman as tasks, with no saved games; `make test-var`
@@ -88,13 +100,13 @@ instructions exactly (it needs valgrind); see [`doc/bench.md`](doc/bench.md).
 
 | Folder | What |
 |--------|------|
-| `game.atm`, `doom.atm`, `frames.atm`, `patch.atm`, `wipe.atm`, `wi.atm`, `fi.atm`, `st.atm`, `hu.atm`, `menu.atm`, `am.atm`, `flow.atm` | The program in Atmos (`game.atm` imports `doom.atm`, which imports the parts, each a module, and then `frames.atm`): the frames, the graphics by name, the screen wipe, the intermission, the finale, the face of the status bar, the messages and the chat, the menus, the keys of the automap, the flow of the game |
+| `game.atm`, `doom.atm`, `frames.atm`, `patch.atm`, `wipe.atm`, `wi.atm`, `fi.atm`, `st.atm`, `hu.atm`, `menu.atm`, `am.atm`, `flow.atm` | The program in Atmos (`game.atm` imports `doom.atm`, which imports the parts, each a module, and then `frames.atm`): the frames, the graphics by name, the screen wipe, the intermission, the finale, the face of the status bar, the messages and the chat, the menus, the automap, the flow of the game |
 | `engine/` | A copy of Chocolate Doom. Its first commit has nothing changed, so `git diff 8f5ee02 -- engine/` is every change made to the engine |
 | `c/` | What left the engine, in C as it was, for the engine with no Atmos |
 | `cfg/` | `config.h`, which Chocolate Doom generates with CMake |
 | `tst/` | The test platform, the tests, and their expected outputs |
 | `doc/` | Documents of the study |
-| `tools/` | `setup.sh`, and `lang.pin`, the commit of the compiler |
+| `tools/` | `setup.sh`; `lang.pin`, the commit of the compiler; `units.sh`, which compiles the units of the program; `convert-*.py` |
 | `proto/` | Prototypes of the rewrite of the logic (`door.atm`: save and load with `goto`) |
 | `wad/` | The game data, fetched by `wad.sh` and not in the repository |
 

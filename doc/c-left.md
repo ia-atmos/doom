@@ -49,7 +49,8 @@ changes (`DEH_Changed`): by `-deh`, by the `DEHACKED` lump of a WAD, or
 by the engine itself (Freedoom, HacX, Chex Quest, the French Doom 2,
 Doom 1.2). A monster or a weapon whose rows have another order or other
 actions goes by the table, and not by its task. The test `deh` covers
-`-deh`; no WAD with a lump was tried.
+`-deh`; a WAD with the same patch as a lump gave the same trace, by hand
+(the engine refuses `-file` with the shareware).
 
 ## E. Stays in C, by the plan or the author
 

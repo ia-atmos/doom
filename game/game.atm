@@ -158,7 +158,11 @@ static char* GG_TEMPFILE;
 static char* GG_RECOVERY;
 
 void G_BeginRecording (void)     { doom_fn(GG_BEGINREC, 0); }
-boolean G_CheckDemoStatus (void) { return doom_fn(GG_STATUS, 0); }
+
+// Also at the exit, which may come before the program starts (a wrong
+// command line): then there is no demo.
+extern int DOOM_ON;
+boolean G_CheckDemoStatus (void) { return DOOM_ON && doom_fn(GG_STATUS, 0); }
 
 // The timing of a demo (-timedemo), reported at its end.
 static void gg_timed (void) {
