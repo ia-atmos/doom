@@ -328,6 +328,7 @@ static int G_NextWeapon(int direction)
 // or reads it from the demo buffer. 
 // If recording a demo, write it out 
 // 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_BuildTiccmd (ticcmd_t* cmd, int maketic) 
 { 
     int		i; 
@@ -726,6 +727,7 @@ void G_DoLoadLevel (void)
         players[consoleplayer].message = "Press escape to quit.";
     }
 } 
+#endif
 
 static void SetJoyButtons(unsigned int buttons_mask)
 {
@@ -785,6 +787,7 @@ static void SetMouseButtons(unsigned int buttons_mask)
 // G_Responder  
 // Get info needed to make ticcmd_ts for the players.
 // 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 boolean G_Responder (event_t* ev) 
 { 
     // allow spy mode changes even during the demo
@@ -900,6 +903,7 @@ boolean G_Responder (event_t* ev)
  
     return false; 
 } 
+#endif
  
  
  
@@ -1653,6 +1657,7 @@ void G_DoLoadGame (void)
 // Called by the menu task.
 // Description is a 24 byte text string 
 //
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void
 G_SaveGame
 ( int	slot,
@@ -1662,6 +1667,7 @@ G_SaveGame
     M_StringCopy(savedescription, description, sizeof(savedescription));
     sendsave = true;
 }
+#endif
 
 void G_DoSaveGame (void) 
 { 

@@ -1,0 +1,8 @@
+# The pause key, while the player walks: the next command carries the
+# pause, the game stops, and the key again goes on.
+40  down up
+60  press pause         # pauses
+120 shot paused.ppm
+160 press pause         # goes on
+200 up up
+260 quit

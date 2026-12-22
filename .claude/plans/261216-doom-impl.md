@@ -169,7 +169,7 @@ and the things of the map as a vector of Atmos are the program's.
 
 ## I6. The game (slice 6)
 
-`g_game.c` (1661). 2026-12-21: the players between their lives and where they are born again (`game/game.atm`; new test `netreborn`); the end of a level, the next level, the par times (no test takes a secret exit: `secret` warps to E1M9). The rest: the commands of the player from the keys, the demos
+`g_game.c` (1661). 2026-12-21: the players between their lives and where they are born again (`game/game.atm`; new test `netreborn`); the end of a level, the next level, the par times (no test takes a secret exit: `secret` warps to E1M9). 2026-12-22: the commands of the player (`G_BuildTiccmd`, the machines of `doc/ticcmd-labels.md` 1 to 3), `G_Responder`, `G_DoLoadLevel` (new test `pause`). The rest: the commands of the player from the keys, the demos
 (read and written), the levels and their order, the reborn. The status
 bar but its face (`st_stuff.c`, `st_lib.c`, 952). The sound of the game
 (`s_sound.c`, 476): which sound, how loud, by distance.

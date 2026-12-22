@@ -39,6 +39,107 @@ void G_DoCompleted (void)              { doom_fn(GG_COMPLETED, 0); }
 void G_WorldDone (void)                { doom_fn(GG_WORLDDONE, 0); }
 void G_DoWorldDone (void)              { doom_fn(GG_DOWORLDDONE, 0); }
 
+// THE COMMANDS. The task of the commands (Commands, below) gets :cmd,
+// one at each call of G_BuildTiccmd (d_net.c), with the command to fill
+// in TC; the pause key, a save chosen in the menu, and a level that
+// starts reach it as events.
+static AVal GG_CMD = A_NIL_INIT;
+static int GG_CMD_ON = 0;
+static ticcmd_t* TC;
+static int GG_MAKETIC;
+static event_t* GG_EV;
+static AVal GG_RESPONDER = A_NIL_INIT, GG_LOADLEVEL = A_NIL_INIT;
+
+static void gg_cmd_emit (const char* e) {
+    if (GG_CMD_ON) doom_emit_to(GG_CMD, e);
+}
+
+void G_BuildTiccmd (ticcmd_t* cmd, int maketic) {
+    doom_start();
+    TC = cmd;
+    GG_MAKETIC = maketic;
+    gg_cmd_emit("cmd");
+}
+
+boolean G_Responder (event_t* ev) {
+    doom_start();
+    GG_EV = ev;
+    return doom_fn(GG_RESPONDER, 0);
+}
+
+void G_DoLoadLevel (void) {
+    doom_fn(GG_LOADLEVEL, 0);
+}
+
+// G_SaveGame (the menu): the save goes with the next command.
+void G_SaveGame (int slot, char* description) {
+    savegameslot = slot;
+    M_StringCopy(savedescription, description, sizeof(savedescription));
+    gg_cmd_emit("send.save");
+}
+
+// The joystick, in the command: its part of a move or a turn, and the
+// moves it takes (joyxmove, joyymove, joystrafemove are scaled in place,
+// as the original). `speed` is 0 or 1.
+static int gg_clamp (int v) { return (v > FRACUNIT) ? FRACUNIT : (v < -FRACUNIT) ? -FRACUNIT : v; }
+
+static int gg_joy_side (int speed) {        // with strafe: the x of the stick
+    int side = 0;
+    if (use_analog && joyxmove) {
+        joyxmove = gg_clamp(joyxmove * joystick_move_sensitivity / 10);
+        side += FixedMul(sidemove[speed], joyxmove);
+    } else if (joystick_move_sensitivity) {
+        if (joyxmove > 0) side += sidemove[speed];
+        if (joyxmove < 0) side -= sidemove[speed];
+    }
+    return side;
+}
+
+static int gg_joy_turn (int tspeed) {       // with no strafe: the x of the stick
+    int turn = 0;
+    if (use_analog && joyxmove) {
+        joyxmove = FixedMul(FixedMul(joyxmove, joyxmove), joyxmove);
+        joyxmove = joyxmove * joystick_turn_sensitivity / 10;
+        turn -= FixedMul(angleturn[1], joyxmove);
+    } else if (joystick_turn_sensitivity) {
+        if (joyxmove > 0) turn -= angleturn[tspeed];
+        if (joyxmove < 0) turn += angleturn[tspeed];
+    }
+    return turn;
+}
+
+static int gg_joy_forward (int speed) {     // the y of the stick
+    int forward = 0;
+    if (use_analog && joyymove) {
+        joyymove = gg_clamp(joyymove * joystick_move_sensitivity / 10);
+        forward -= FixedMul(forwardmove[speed], joyymove);
+    } else if (joystick_move_sensitivity) {
+        if (joyymove < 0) forward += forwardmove[speed];
+        if (joyymove > 0) forward -= forwardmove[speed];
+    }
+    return forward;
+}
+
+static int gg_joy_strafe (int speed) {      // the strafe axis of the stick
+    int side = 0;
+    if (use_analog && joystrafemove) {
+        joystrafemove = gg_clamp(joystrafemove * joystick_move_sensitivity / 10);
+        side += FixedMul(sidemove[speed], joystrafemove);
+    } else if (joystick_move_sensitivity) {
+        if (joystrafemove < 0) side -= sidemove[speed];
+        if (joystrafemove > 0) side += sidemove[speed];
+    }
+    return side;
+}
+
+// The key of a weapon pressed (weapon_keys), or -1.
+static int gg_weapon_key (void) {
+    for (int i = 0; i < arrlen(weapon_keys); ++i) {
+        if (gamekeydown[*weapon_keys[i]]) return i;
+    }
+    return -1;
+}
+
 // The par time of MAP33 of Doom 2, read past the end of its table as
 // the original does: the first bytes of a text.
 static int gg_par33 (void) {
@@ -339,6 +440,366 @@ func do_world_done () {
     `gameaction = ga_nothing; viewactive = true;`
 }
 
+
+;; THE COMMANDS OF THE PLAYER (G_BuildTiccmd), and what the keys do in
+;; the game (G_Responder). See doc/ticcmd-labels.md, which the author
+;; reviewed (rule 3A): the turn that speeds up, the double click that
+;; uses, the pause and the save that the next command sends. They share
+;; `st`: `slow` (the turn), `use` (a double click), `special` (a pause or
+;; a save to send).
+
+val SLOWTURNTICS = 6
+
+func ticdup () { `:number.integer ticdup` }
+
+;; If a turn is held: the keys, the mouse buttons, the stick.
+func turning () {
+    `:boolean joyxmove < 0 || joyxmove > 0 || gamekeydown[key_right] || gamekeydown[key_left] || mousebuttons[mousebturnright] || mousebuttons[mousebturnleft]`
+}
+
+;; 1. The turn that speeds up: slow for its first 6 tics.
+task Turn (st) {
+    loop {
+        ::still::
+        set st.slow = false
+        await :cmd until turning()
+        ::slow::
+        watching :cmd until !turning() {
+            var n = ticdup()
+            loop {
+                until n >= SLOWTURNTICS
+                set st.slow = true
+                await :cmd
+                set n = n + ticdup()
+            }
+            ::fast::
+            set st.slow = false
+            await false
+        }
+    }
+}
+
+;; If the use key, or a use button, is held.
+func use_held () {
+    `:boolean gamekeydown[key_use] || joybuttons[joybuse] || mousebuttons[mousebuse]`
+}
+
+;; 2. The double click that uses: two presses of a button (the forward
+;; button of the mouse, else the strafe button) within 20 tics. `down` is
+;; the button as last seen, `time` the tics since it changed; a press of
+;; the use key forgets a press of the forward button (not of the strafe
+;; button, as the original). The quirks of the original are kept.
+task Click (forward, st) {
+    var down = false
+    var time = 0
+
+    ;; This command: :press, :release, :timeout (no press any more), or nil.
+    val func see () {
+        val b = if forward => `:boolean mousebuttons[mousebforward]` => `:boolean mousebuttons[mousebstrafe] || joybuttons[joybstrafe]`
+        if (b != down) && (time > 1) {
+            set down = b
+            if b => :press => :release
+        } else {
+            set time = time + ticdup()
+            if time > 20 {
+                set down = false
+                :timeout
+            } else {
+                nil
+            }
+        }
+    }
+
+    val func dclick () { `:boolean dclick_use` }
+
+    var pressed = false     ;; a press seen by the command that ended `one`
+    loop {
+        if !pressed {
+            ::idle::
+            loop {
+                await :cmd
+                if dclick() {
+                    match see() {
+                        :press   => break
+                        :release => set time = 0
+                        else     => nil
+                    }
+                }
+            }
+        }
+        set pressed = false
+        set time = 0
+        ::one::
+        val e = loop {
+            await :cmd
+            if forward && use_held() {
+                break(:forget)
+            }
+            if dclick() {
+                match see() {
+                    :press   => break(:use)      ;; the time goes on
+                    :release => set time = 0
+                    :timeout => break(:timeout)
+                    else     => nil
+                }
+            }
+        }
+        match e {
+            :use => set st.use = true
+            :forget => {
+                ;; this command, as in idle
+                if dclick() {
+                    match see() {
+                        :press   => set pressed = true
+                        :release => set time = 0
+                        else     => nil
+                    }
+                }
+            }
+            else => nil
+        }
+    }
+}
+
+;; 3. The pause and the save that the next command sends; a save wins
+;; over a pause; a level that starts forgets them.
+task Latch (st) {
+    loop {
+        watching :send.clear {
+            loop {
+                var what = await <:send.pause || :send.save>
+                watching :cmd {
+                    await :send.save
+                    set what = :send.save
+                    await false
+                }
+                set st.special = what
+            }
+        }
+        set st.special = nil
+    }
+}
+
+;; The move of `speed` (0 or 1), forward and aside.
+func fmove (speed) { `:number.integer forwardmove[$speed:int]` }
+func smove (speed) { `:number.integer sidemove[$speed:int]` }
+func turn (speed)  { `:number.integer angleturn[$speed:int]` }
+
+;; The carry of a turn of low resolution (lowres_turn), to the next.
+var carry = 0
+
+;; A command (G_BuildTiccmd), in TC: the moves and the turn by the keys,
+;; the mouse and the stick, the buttons, a weapon, a pause or a save.
+func build (st) {
+    `memset(TC, 0, sizeof(ticcmd_t)); TC->consistancy = consistancy[consoleplayer][GG_MAKETIC % BACKUPTICS];`
+    val strafe = `:boolean gamekeydown[key_strafe] || mousebuttons[mousebstrafe] || joybuttons[joybstrafe]`
+    val speed = if `:boolean key_speed >= NUMKEYS || joybspeed >= MAX_JOY_BUTTONS || gamekeydown[key_speed] || joybuttons[joybspeed] || mousebuttons[mousebspeed]` => 1 => 0
+    val tspeed = if st.slow => 2 => speed
+    val right = `:boolean gamekeydown[key_right] || mousebuttons[mousebturnright]`
+    val left  = `:boolean gamekeydown[key_left] || mousebuttons[mousebturnleft]`
+    var forward = 0
+    var side = 0
+    var angle = 0
+    if strafe {
+        if right { set side = side + smove(speed) }
+        if left  { set side = side - smove(speed) }
+        set side = side + `:number.integer gg_joy_side($speed:int)`
+    } else {
+        if right { set angle = angle - turn(tspeed) }
+        if left  { set angle = angle + turn(tspeed) }
+        set angle = angle + `:number.integer gg_joy_turn($tspeed:int)`
+    }
+    if `:boolean gamekeydown[key_up]`   { set forward = forward + fmove(speed) }
+    if `:boolean gamekeydown[key_down]` { set forward = forward - fmove(speed) }
+    set forward = forward + `:number.integer gg_joy_forward($speed:int)`
+    if `:boolean gamekeydown[key_strafeleft] || joybuttons[joybstrafeleft] || mousebuttons[mousebstrafeleft]` {
+        set side = side - smove(speed)
+    }
+    if `:boolean gamekeydown[key_straferight] || joybuttons[joybstraferight] || mousebuttons[mousebstraferight]` {
+        set side = side + smove(speed)
+    }
+    set side = side + `:number.integer gg_joy_strafe($speed:int)`
+    `TC->chatchar = HU_dequeueChatChar();`
+    if `:boolean gamekeydown[key_fire] || mousebuttons[mousebfire] || joybuttons[joybfire]` {
+        `TC->buttons |= BT_ATTACK;`
+    }
+    if use_held() || st.use {
+        `TC->buttons |= BT_USE;`
+    }
+    set st.use = false
+    ;; a weapon: the next or the previous, else a key of a weapon
+    if `:boolean gamestate == GS_LEVEL && next_weapon != 0` {
+        `TC->buttons |= BT_CHANGE | (G_NextWeapon(next_weapon) << BT_WEAPONSHIFT);`
+    } else {
+        val w = `:number.integer gg_weapon_key()`
+        if w >= 0 {
+            `TC->buttons |= BT_CHANGE | ($w:int << BT_WEAPONSHIFT);`
+        }
+    }
+    `next_weapon = 0;`
+    if `:boolean mousebuttons[mousebforward]`  { set forward = forward + fmove(speed) }
+    if `:boolean mousebuttons[mousebbackward]` { set forward = forward - fmove(speed) }
+    ;; the mouse
+    set forward = forward + `:number.integer mousey`
+    if strafe {
+        set side = side + (`:number.integer mousex` * 2)
+    } else {
+        set angle = angle - (`:number.integer mousex` * 8)
+    }
+    if `:boolean mousex == 0` {
+        `testcontrols_mousespeed = 0;`
+    }
+    `mousex = mousey = 0;`
+    val max = fmove(1)
+    set forward = if forward > max => max => (if forward < -max => -max => forward)
+    set side = if side > max => max => (if side < -max => -max => side)
+    `TC->forwardmove += $forward:int; TC->sidemove += $side:int; TC->angleturn += $angle:int;`
+    ;; a pause or a save, in the place of the buttons
+    match st.special {
+        :send.pause => `TC->buttons = BT_SPECIAL | BTS_PAUSE;`
+        :send.save  => `TC->buttons = BT_SPECIAL | BTS_SAVEGAME | (savegameslot << BTS_SAVESHIFT);`
+        else => nil
+    }
+    set st.special = nil
+    if `:boolean lowres_turn` {
+        `{ signed short desired = TC->angleturn + $carry:int; TC->angleturn = (desired + 128) & 0xff00; }`
+        set carry = `:number.integer (signed short) (TC->angleturn + $carry:int - ((TC->angleturn + $carry:int + 128) & 0xff00))`
+    }
+}
+
+;; The task of the commands, which C reaches (GG_CMD): the machines first,
+;; then the command, at each :cmd.
+task Commands () {
+    val me = pub
+    `GG_CMD = $me; GG_CMD_ON = 1;`
+    defer { `GG_CMD_ON = 0;` }
+    val st = [slow = false, use = false, special = nil]
+    par {
+        await Turn(st)
+    } with {
+        await Click(true, st)
+    } with {
+        await Click(false, st)
+    } with {
+        await Latch(st)
+    } with {
+        loop on :cmd {
+            build(st)
+        }
+    }
+}
+
+spawn Commands()
+
+;; G_DoLoadLevel: a level starts: its sky, the players dead come back,
+;; their frags at 0; the map; what the keys and the mouse held is
+;; forgotten, and a pause or a save not sent.
+func load_level () {
+    `skyflatnum = R_FlatNumForName(DEH_String(SKYFLATNAME));`
+    if commercial() && `:boolean gameversion == exe_final2 || gameversion == exe_chex` {
+        val map = gamemap()
+        if map < 12 {
+            `skytexture = R_TextureNumForName(DEH_String("SKY1"));`
+        } else {
+            if map < 21 {
+                `skytexture = R_TextureNumForName(DEH_String("SKY2"));`
+            } else {
+                `skytexture = R_TextureNumForName(DEH_String("SKY3"));`
+            }
+        }
+    }
+    `levelstarttic = gametic;`
+    `if (wipegamestate == GS_LEVEL) wipegamestate = -1;`       ;; a wipe
+    `gamestate = GS_LEVEL;`
+    loop i in MAXPLAYERS {
+        `turbodetected[$i:int] = false;`
+        `if (playeringame[$i:int] && players[$i:int].playerstate == PST_DEAD) players[$i:int].playerstate = PST_REBORN;`
+        `memset(players[$i:int].frags, 0, sizeof(players[$i:int].frags));`
+    }
+    `P_SetupLevel(gameepisode, gamemap, 0, gameskill);`
+    `displayplayer = consoleplayer;`        ;; the view of the player
+    `gameaction = ga_nothing;`
+    `Z_CheckHeap();`
+    `memset(gamekeydown, 0, sizeof(gamekeydown));`
+    `joyxmove = joyymove = joystrafemove = 0; mousex = mousey = 0;`
+    `paused = false;`
+    `gg_cmd_emit("send.clear");`
+    `memset(mousearray, 0, sizeof(mousearray)); memset(joyarray, 0, sizeof(joyarray));`
+    if `:boolean testcontrols` {
+        `players[consoleplayer].message = "Press escape to quit.";`
+    }
+}
+
+;; G_Responder: an event of the keys, the mouse, the stick (GG_EV), to
+;; the game: true if the game took it. The key of the spy shows the next
+;; player; on the title or a demo, any key opens the menu; in a level,
+;; the chat, the status bar and the map first; the pause key; the rest
+;; is held (gamekeydown, the buttons, the moves) for the next command.
+func responder () {
+    val kind = `:number.integer GG_EV->type`
+    val keydown = kind == `:number.integer ev_keydown`
+    val data1 = `:number.integer GG_EV->data1`
+    val level = `:boolean gamestate == GS_LEVEL`
+    if level && keydown && (data1 == `:number.integer key_spy`) && `:boolean singledemo || !deathmatch` {
+        `do { displayplayer++; if (displayplayer == MAXPLAYERS) displayplayer = 0; } while (!playeringame[displayplayer] && displayplayer != consoleplayer);`
+        return(true)
+    }
+    if `:boolean gameaction == ga_nothing && !singledemo && (demoplayback || gamestate == GS_DEMOSCREEN)` {
+        if keydown || `:boolean (GG_EV->type == ev_mouse && GG_EV->data1) || (GG_EV->type == ev_joystick && GG_EV->data1)` {
+            `M_StartControlPanel(); joywait = I_GetTime() + 5;`
+            return(true)
+        }
+        return(false)
+    }
+    if level {
+        if `:boolean HU_Responder(GG_EV)` => return(true)       ;; the chat
+        if `:boolean ST_Responder(GG_EV)` => return(true)       ;; the status bar
+        if `:boolean AM_Responder(GG_EV)` => return(true)       ;; the map
+    }
+    if `:boolean gamestate == GS_FINALE` && `:boolean F_Responder(GG_EV)` {
+        return(true)
+    }
+    if `:boolean testcontrols && GG_EV->type == ev_mouse` {
+        `testcontrols_mousespeed = abs(GG_EV->data2);`
+    }
+    if keydown && (data1 == `:number.integer key_prevweapon`) {
+        `next_weapon = -1;`
+    } else {
+        if keydown && (data1 == `:number.integer key_nextweapon`) {
+            `next_weapon = 1;`
+        }
+    }
+    ifs {
+        keydown => {
+            if data1 == `:number.integer key_pause` {
+                `gg_cmd_emit("send.pause");`
+            } else {
+                if data1 < `:number.integer NUMKEYS` {
+                    `gamekeydown[GG_EV->data1] = true;`
+                }
+            }
+            true
+        }
+        kind == `:number.integer ev_keyup` => {
+            if data1 < `:number.integer NUMKEYS` {
+                `gamekeydown[GG_EV->data1] = false;`
+            }
+            false
+        }
+        kind == `:number.integer ev_mouse` => {
+            `SetMouseButtons(GG_EV->data1);`
+            `mousex = GG_EV->data2 * (mouseSensitivity + 5) / 10; mousey = GG_EV->data3 * (mouseSensitivity + 5) / 10;`
+            true
+        }
+        kind == `:number.integer ev_joystick` => {
+            `SetJoyButtons(GG_EV->data1);`
+            `joyxmove = GG_EV->data2; joyymove = GG_EV->data3; joystrafemove = GG_EV->data4;`
+            true
+        }
+        else => false
+    }
+}
+
 `GG_FINISH   = $finish_level; a_inc(GG_FINISH);`
 `GG_REBORN   = $reborn;       a_inc(GG_REBORN);`
 `GG_DMSPAWN  = $dm_spawn;     a_inc(GG_DMSPAWN);`
@@ -347,3 +808,5 @@ func do_world_done () {
 `GG_COMPLETED   = $completed;     a_inc(GG_COMPLETED);`
 `GG_WORLDDONE   = $world_done;    a_inc(GG_WORLDDONE);`
 `GG_DOWORLDDONE = $do_world_done; a_inc(GG_DOWORLDDONE);`
+`GG_RESPONDER   = $responder;     a_inc(GG_RESPONDER);`
+`GG_LOADLEVEL   = $load_level;    a_inc(GG_LOADLEVEL);`

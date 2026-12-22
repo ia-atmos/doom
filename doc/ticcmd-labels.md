@@ -2,7 +2,11 @@
 
 Slice 6, `g_game.c`. Rule 3A (the author, PORTS.md section 0): before
 the code, the transitions (from, event, to) and the nested skeleton of
-each machine of state, for the author to review. The code waits.
+each machine of state, for the author to review. Approved by the author
+on 2026-12-22 ("os esqueletos servem"); 1 to 3 are in `game/game.atm`
+(`Turn`, `Click`, `Latch`, and `Commands`, which runs them before the
+command at each `:cmd`); the events of 3 are `:send.pause`,
+`:send.save`, `:send.clear` (a tag under `:cmd` would be a `:cmd`).
 
 The events: `:cmd` is one call of `G_BuildTiccmd` (one command made,
 `ticdup` tics), with what the keys, the mouse and the joystick hold at
