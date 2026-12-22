@@ -698,12 +698,14 @@ static void TST_Call (tst_cmd_t* cmd)
 }
 
 // The sound of a frame: what the game asked of the device (i_sound.c),
-// summed; the trace shows it, and it starts again at each frame.
+// summed; the trace shows it, and it starts again at each frame. With
+// TST_SOUNDLOG in the environment, each call goes to stderr too.
 static unsigned int tst_sound = 2166136261u;
 
 void TST_Sound (int what, int a, int b, int c, int d)
 {
     int v[5] = { what, a, b, c, d };
+    if (getenv("TST_SOUNDLOG")) fprintf(stderr, "SND %d %d %d %d %d\n", what, a, b, c, d);
     unsigned char *p = (unsigned char *) v;
     for (int i = 0; i < (int) sizeof(v); i++)
     {
