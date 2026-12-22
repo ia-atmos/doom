@@ -11,6 +11,7 @@
 ;; st_stuff.c call them), and call these by doom_fn.
 
 import "thinkers.atm"
+val tb = import "table.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -156,7 +157,7 @@ func give_ammo (p, ammo, num) {
 ;; other players: the player takes it once, and the item is not taken
 ;; (false). False if the player gets nothing.
 func give_weapon (p, w, dropped) {
-    val ammo = `:number.integer weaponinfo[$w:int].ammo`
+    val ammo = (tb.WEAPONS[w]).ammo
     if netgame() && `:boolean deathmatch != 2` && !dropped {
         if owns(p, w) {
             return(false)

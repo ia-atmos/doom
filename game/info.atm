@@ -1989,4 +1989,22 @@ val ORDER = [
     :misc80, :misc81, :misc82, :misc83, :misc84, :misc85, :misc86,
 ]
 
-[sprites=SPRITES, rows=ROWS, kinds=KINDS, order=ORDER]
+;; THE WEAPONS, in the order of C (weapontype_t; d_items.c): the ammunition
+;; (false: none), and the first rows of the sprite of the weapon: it comes
+;; up, goes down, is ready, attacks, and its flash.
+val WEAPONS = [
+    [name=:fist, ammo=false, up=:punch.up.1, down=:punch.down.1, ready=:punch.ready.1, atk=:punch.atk.1, flash=:null],
+    [name=:pistol, ammo=:clip, up=:pistol.up.1, down=:pistol.down.1, ready=:pistol.ready.1, atk=:pistol.atk.1, flash=:pistol.flash.1],
+    [name=:shotgun, ammo=:shell, up=:sgun.up.1, down=:sgun.down.1, ready=:sgun.ready.1, atk=:sgun.atk.1, flash=:sgun.flash.1],
+    [name=:chaingun, ammo=:clip, up=:chain.up.1, down=:chain.down.1, ready=:chain.ready.1, atk=:chain.atk.1, flash=:chain.flash.1],
+    [name=:missile, ammo=:misl, up=:missile.up.1, down=:missile.down.1, ready=:missile.ready.1, atk=:missile.atk.1, flash=:missile.flash.1],
+    [name=:plasma, ammo=:cell, up=:plasma.up.1, down=:plasma.down.1, ready=:plasma.ready.1, atk=:plasma.atk.1, flash=:plasma.flash.1],
+    [name=:bfg, ammo=:cell, up=:bfg.up.1, down=:bfg.down.1, ready=:bfg.ready.1, atk=:bfg.atk.1, flash=:bfg.flash.1],
+    [name=:chainsaw, ammo=false, up=:saw.up.1, down=:saw.down.1, ready=:saw.ready.1, atk=:saw.atk.1, flash=:null],
+    [name=:supershotgun, ammo=:shell, up=:dsgun.up.1, down=:dsgun.down.1, ready=:dsgun.ready.1, atk=:dsgun.atk.1, flash=:dsgun.flash.1],
+]
+
+;; The ammunitions, in the order of C (ammotype_t).
+val AMMO = [:clip, :shell, :cell, :misl]
+
+[sprites=SPRITES, rows=ROWS, kinds=KINDS, order=ORDER, weapons=WEAPONS, ammo=AMMO]

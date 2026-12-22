@@ -113,11 +113,7 @@ void A_BFGsound (player_t* p, pspdef_t* s)     { wp_act(WA_BFGSOUND, p, s); }
 
 #define PL(p) (&players[p])
 
-// The rows of a weapon (weaponinfo), and of the sprite of its weapon.
-static int wp_up (int p)    { return weaponinfo[players[p].readyweapon].upstate; }
-static int wp_down (int p)  { return weaponinfo[players[p].readyweapon].downstate; }
-static int wp_ready (int p) { return weaponinfo[players[p].readyweapon].readystate; }
-static int wp_atk (int p)   { return weaponinfo[players[p].readyweapon].atkstate; }
+// The row of the sprite of a weapon.
 static int wp_row (int p)   { pspdef_t* s = &players[p].psprites[ps_weapon]; return s->state ? s->state - states : 0; }
 
 // P_CheckAmmo, when the ready weapon is out: the best weapon with
@@ -152,7 +148,6 @@ static void wp_saw_turn (int p) {
 }
 #define MO(p) (players[p].mo)
 #define PS(p, k) (&players[p].psprites[k])
-#define WI(p) (weaponinfo[players[p].readyweapon])
 ```
 
 val FRACUNIT     = fx.unit
@@ -192,6 +187,11 @@ func action (st) {
         WA[a] != nil => WA[a]
         else => `:number.integer WA_OTHER`
     }
+}
+
+;; The ready weapon of `p`, in the table: its ammunition, its rows.
+func weapon (p) {
+    tb.WEAPONS[`:number.integer PL($p:int)->readyweapon`]
 }
 
 ;; The thing of the player `p` goes to the row of the tag `t`.
@@ -253,7 +253,7 @@ func set_psprite (p, k, st) {
 func bring_up (p) {
     `if (PL($p:int)->pendingweapon == wp_nochange) PL($p:int)->pendingweapon = PL($p:int)->readyweapon;`
     `if (PL($p:int)->pendingweapon == wp_chainsaw) S_StartSound(MO($p:int), sfx_sawup);`
-    val st = `:number.integer weaponinfo[PL($p:int)->pendingweapon].upstate`
+    val st = tb.WEAPONS[`:number.integer PL($p:int)->pendingweapon`].up
     `PL($p:int)->pendingweapon = wp_nochange; PS($p:int, ps_weapon)->sy = WEAPONBOTTOM;`
     set_psprite(p, PS_WEAPON, st)
 }
@@ -262,7 +262,7 @@ func bring_up (p) {
 ;; best weapon that has some is the pending one, and the ready one goes
 ;; down; false then.
 func check_ammo (p) {
-    val ammo = `:number.integer WI($p:int).ammo`
+    val ammo = weapon(p).ammo
     val count = ifs {
         `:boolean PL($p:int)->readyweapon == wp_bfg` => `:number.integer deh_bfg_cells_per_shot`
         `:boolean PL($p:int)->readyweapon == wp_supershotgun` => 2
@@ -272,7 +272,7 @@ func check_ammo (p) {
         return(true)
     }
     `wp_pick($p:int);`
-    set_psprite(p, PS_WEAPON, `:number.integer WI($p:int).downstate`)
+    set_psprite(p, PS_WEAPON, weapon(p).down)
     false
 }
 
@@ -282,12 +282,12 @@ func fire (p) {
         return(nil)
     }
     to_row(p, :play.atk.1)
-    set_psprite(p, PS_WEAPON, `:number.integer WI($p:int).atkstate`)
+    set_psprite(p, PS_WEAPON, weapon(p).atk)
     `P_NoiseAlert(MO($p:int), MO($p:int));`
 }
 
 func ammo_less (p, n) {
-    val a = `:number.integer WI($p:int).ammo`
+    val a = weapon(p).ammo
     `if ($a:int < NUMAMMO) PL($p:int)->ammo[$a:int] -= $n:int; else PL($p:int)->maxammo[$a:int - NUMAMMO] -= $n:int;`
 }
 
@@ -332,7 +332,7 @@ set ACTIONS = [
             `S_StartSound(MO($p:int), sfx_sawidl);`
         }
         if `:boolean PL($p:int)->pendingweapon != wp_nochange || !PL($p:int)->health` {
-            set_psprite(p, PS_WEAPON, `:number.integer WI($p:int).downstate`)
+            set_psprite(p, PS_WEAPON, weapon(p).down)
             return(nil)
         }
         if `:boolean PL($p:int)->cmd.buttons & BT_ATTACK` {
@@ -382,12 +382,12 @@ set ACTIONS = [
             return(nil)
         }
         `PS($p:int, $k:int)->sy = WEAPONTOP;`
-        set_psprite(p, PS_WEAPON, `:number.integer WI($p:int).readystate`)
+        set_psprite(p, PS_WEAPON, weapon(p).ready)
     },
     ;; A_GunFlash
     .[`:number.integer WA_FLASH`] = \(p, k) {
         to_row(p, :play.atk.2)
-        flash(p, `:number.integer WI($p:int).flashstate`)
+        flash(p, weapon(p).flash)
     },
     ;; A_Punch
     .[`:number.integer WA_PUNCH`] = \(p, k) {
@@ -427,7 +427,7 @@ set ACTIONS = [
     ;; A_FirePlasma
     .[`:number.integer WA_PLASMA`] = \(p, k) {
         ammo_less(p, 1)
-        flash(p, `:number.integer WI($p:int).flashstate` + bit.and(random(), 1))
+        flash(p, weapon(p).flash + bit.and(random(), 1))
         `P_SpawnPlayerMissile(MO($p:int), MT_PLASMA);`
     },
     ;; A_FirePistol
@@ -435,7 +435,7 @@ set ACTIONS = [
         `S_StartSound(MO($p:int), sfx_pistol);`
         to_row(p, :play.atk.2)
         ammo_less(p, 1)
-        flash(p, `:number.integer WI($p:int).flashstate`)
+        flash(p, weapon(p).flash)
         bullet_slope(p)
         gun_shot(p, `:boolean !PL($p:int)->refire`)
     },
@@ -444,7 +444,7 @@ set ACTIONS = [
         `S_StartSound(MO($p:int), sfx_shotgn);`
         to_row(p, :play.atk.2)
         ammo_less(p, 1)
-        flash(p, `:number.integer WI($p:int).flashstate`)
+        flash(p, weapon(p).flash)
         bullet_slope(p)
         loop _ in 7 {
             gun_shot(p, false)
@@ -455,7 +455,7 @@ set ACTIONS = [
         `S_StartSound(MO($p:int), sfx_dshtgn);`
         to_row(p, :play.atk.2)
         ammo_less(p, 2)
-        flash(p, `:number.integer WI($p:int).flashstate`)
+        flash(p, weapon(p).flash)
         bullet_slope(p)
         loop _ in 20 {
             val damage = 5 * ((random() % 3) + 1)
@@ -467,12 +467,13 @@ set ACTIONS = [
     ;; A_FireCGun: the flash of the frame of the gun
     .[`:number.integer WA_CGUN`] = \(p, k) {
         `S_StartSound(MO($p:int), sfx_pistol);`
-        if `:boolean !PL($p:int)->ammo[WI($p:int).ammo]` {
+        val a = weapon(p).ammo
+        if `:boolean !PL($p:int)->ammo[$a:int]` {
             return(nil)
         }
         to_row(p, :play.atk.2)
         ammo_less(p, 1)
-        flash(p, `:number.integer WI($p:int).flashstate` + (row_of(p, k) - tb.at(:chain.atk.1)))
+        flash(p, weapon(p).flash + (row_of(p, k) - tb.at(:chain.atk.1)))
         bullet_slope(p)
         gun_shot(p, `:boolean !PL($p:int)->refire`)
     },
@@ -514,7 +515,7 @@ task Wait (p) {
 ;; P_CheckAmmo, as a question: if there is no ammunition for a shot of
 ;; the ready weapon, the best one with some becomes the pending one.
 func has_ammo (p) {
-    val ammo = `:number.integer WI($p:int).ammo`
+    val ammo = weapon(p).ammo
     val count = ifs {
         `:boolean PL($p:int)->readyweapon == wp_bfg` => `:number.integer deh_bfg_cells_per_shot`
         `:boolean PL($p:int)->readyweapon == wp_supershotgun` => 2
@@ -802,11 +803,11 @@ task Body (p, at, aat, row) {
 
     ::up::                          ;; A_Raise, at each row
     loop {
-        show(p, `:number.integer wp_up($p:int)`)
+        show(p, weapon(p).up)
         `PS($p:int, ps_weapon)->sy -= RAISESPEED;`
         if `:boolean PS($p:int, ps_weapon)->sy <= WEAPONTOP` {
             `PS($p:int, ps_weapon)->sy = WEAPONTOP;`
-            set r = `:number.integer wp_ready($p:int)`
+            set r = weapon(p).ready
             goto ::ready::
         }
         ::upw::
@@ -841,14 +842,14 @@ task Body (p, at, aat, row) {
         :fire => goto ::fire::
         :drop => goto ::drop::
         else  => {
-            set r = `:number.integer wp_ready($p:int)`
+            set r = weapon(p).ready
             goto ::ready::
         }
     }
 
     ::drop::                        ;; A_Lower, at each row
     loop {
-        show(p, `:number.integer wp_down($p:int)`)
+        show(p, weapon(p).down)
         `PS($p:int, ps_weapon)->sy += LOWERSPEED;`
         if `:boolean PS($p:int, ps_weapon)->sy >= WEAPONBOTTOM` {
             if `:boolean PL($p:int)->playerstate == PST_DEAD` {
@@ -872,7 +873,7 @@ task Body (p, at, aat, row) {
 task Table (p, at) {
     ifs {
         at == ::bring:: => bring_up(p)
-        at == ::drop::  => set_psprite(p, PS_WEAPON, `:number.integer wp_down($p:int)`)
+        at == ::drop::  => set_psprite(p, PS_WEAPON, weapon(p).down)
         else => nil                     ;; a load: at its row
     }
     loop {
@@ -919,8 +920,8 @@ func restore (p) {
         return(nil)
     }
     val e = ifs {
-        st == `:number.integer wp_up($p:int)`   => :gun.start [at = [::up::, [::upw::]]]
-        st == `:number.integer wp_down($p:int)` => :gun.start [at = [::drop::, [::dropw::]]]
+        st == weapon(p).up   => :gun.start [at = [::up::, [::upw::]]]
+        st == weapon(p).down => :gun.start [at = [::drop::, [::dropw::]]]
         ROWS[st] != nil => :gun.start [at = ::attack::, aat = ROWS[st]]
         else => :gun.start [at = [::ready::, [::readyw::]], row = st]
     }
