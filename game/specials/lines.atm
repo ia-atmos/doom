@@ -8,28 +8,18 @@
 ;; (P_SpawnSpecials): the lights, the two doors, the secrets, the walls
 ;; that scroll. And the donut (EV_DoDonut).
 ;;
-;; p_spec.c is included, with those functions renamed (and
-;; P_UpdateSpecials, which is switches.atm's): what stays of it is the
-;; geometry of the map (P_Find*, getSide, getSector, twoSided,
-;; getNextSector) and the animations (P_InitPicAnims, spec_animate).
+;; p_spec.c is included, with what the program has (here, in sectors.atm
+;; and in switches.atm) left out by a guard, P_SPEC_ATM: what stays of it
+;; is the table of the animations (P_InitPicAnims) and the emulation of
+;; the overrun of the donut.
 
 import vector
 import "../thinkers.atm"
+val sectors = import "sectors.atm"
 
 ```:prelude.c
-#define P_UpdateSpecials        P_UpdateSpecials_C
-#define P_CrossSpecialLine      P_CrossSpecialLine_C
-#define P_ShootSpecialLine      P_ShootSpecialLine_C
-#define P_PlayerInSpecialSector P_PlayerInSpecialSector_C
-#define P_SpawnSpecials         P_SpawnSpecials_C
-#define EV_DoDonut              EV_DoDonut_C
+#define P_SPEC_ATM
 #include "p_spec.c"
-#undef P_UpdateSpecials
-#undef P_CrossSpecialLine
-#undef P_ShootSpecialLine
-#undef P_PlayerInSpecialSector
-#undef P_SpawnSpecials
-#undef EV_DoDonut
 
 // The textures and flats that animate, at this tic (switches.atm).
 void spec_animate (void) {
@@ -129,10 +119,6 @@ static int ln_back (int s, int i) {
     return (b == NULL) ? -1 : (b - sectors);
 }
 
-static int ln_next (int s) {
-    sector_t* o = getNextSector(sectors[s].lines[0], &sectors[s]);
-    return (o == NULL) ? -1 : (o - sectors);
-}
 ```
 
 func special (l)    { `:number.integer lines[$l:int].special` }
@@ -145,6 +131,16 @@ func flr (l, k)   { `EV_DoFloor(&lines[$l:int], $k:int);` }
 func ceil (l, k)  { `EV_DoCeiling(&lines[$l:int], $k:int);` }
 func plat (l, k)  { `EV_DoPlat(&lines[$l:int], $k:int, 0);` }
 func light (l, b) { `EV_LightTurnOn(&lines[$l:int], $b:int);` }
+;; EV_StartLightStrobing: the free sectors of the tag flash.
+func strobe (l) {
+    val t = `:number.integer lines[$l:int].tag`
+    var s = sectors.tagged(t, -1)
+    loop {
+        until s < 0
+        `if (!sectors[$s:int].specialdata) P_SpawnStrobeFlash(&sectors[$s:int], SLOWDARK, 0);`
+        set s = sectors.tagged(t, s)
+    }
+}
 func tele (l, side) { `EV_Teleport(&lines[$l:int], $side:int, ln_thing);` }
 
 val D = [normal=`:number.integer vld_normal`, close30=`:number.integer vld_close30ThenOpen`,
@@ -174,7 +170,7 @@ val CROSS = [
     .[12]  = [true,  \(l, sd) { light(l, 0) }],
     .[13]  = [true,  \(l, sd) { light(l, 255) }],
     .[16]  = [true,  \(l, sd) { door(l, D.close30) }],
-    .[17]  = [true,  \(l, sd) { `EV_StartLightStrobing(&lines[$l:int]);` }],
+    .[17]  = [true,  \(l, sd) { strobe(l) }],
     .[19]  = [true,  \(l, sd) { flr(l, F.lower) }],
     .[22]  = [true,  \(l, sd) { plat(l, P.nearest) }],
     .[25]  = [true,  \(l, sd) { ceil(l, C.crushRaise) }],
@@ -402,12 +398,12 @@ func spawn_specials () {
 ;; and the hole goes down to it.
 func donut (t, l) {
     var r = 0
-    var s1 = `:number.integer tag_sector($t:int, -1)`
+    var s1 = sectors.tagged(t, -1)
     loop {
         until s1 < 0
         if `:boolean sectors[$s1:int].specialdata == NULL` {
             set r = 1
-            val s2 = `:number.integer ln_next($s1:int)`
+            val s2 = sectors.across_index(s1, 0)
             if s2 < 0 {
                 `fprintf(stderr, "EV_DoDonut: linedef had no second sidedef! Unexpected behavior may occur in Vanilla Doom. \n");`
                 break
@@ -425,7 +421,7 @@ func donut (t, l) {
                 }
             }
         }
-        set s1 = `:number.integer tag_sector($t:int, $s1:int)`
+        set s1 = sectors.tagged(t, s1)
     }
     r
 }

@@ -52,7 +52,6 @@ int   doom_fn (AVal f, int n, ...);
 void  doom_emit_to_v (AVal to, AVal evt);
 int   doom_call_to (AVal to, AVal evt);
 int   line_index (line_t* l);
-int   tag_sector (int tag, int start);
 extern int doom_ret;
 void  doom_emit_v (AVal evt);
 AVal  doom_evt (const char* tag);
@@ -264,14 +263,6 @@ int doom_call (AVal evt) {
 // end of a boss makes one on the stack, with a tag, A_BossDeath).
 int line_index (line_t* l) {
     return (l >= lines && l < lines + numlines) ? (l - lines) : -1;
-}
-
-// P_FindSectorFromLineTag, by the tag: the next sector after `start`.
-int tag_sector (int tag, int start) {
-    for (int i = start + 1; i < numsectors; i++) {
-        if (sectors[i].tag == tag) return i;
-    }
-    return -1;
 }
 
 // The same, to one task only (and what it holds): for the events that

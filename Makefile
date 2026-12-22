@@ -85,7 +85,8 @@ $(OUT)/doom-c-tst: $(C_OBJS) $(TST_OBJS)
 # some include files of the engine
 ATM_SRCS := $(wildcard *.atm var/*.atm game/*.atm game/*/*.atm) \
             $(wildcard engine/src/doom/*.c engine/src/doom/*.h) tools/units.sh
-ATM_CC    = $(CC) $(CFLAGS) -I$(ATMOS)/src/runtime
+# (without -fno-var-tracking the units take a third more to compile)
+ATM_CC    = $(CC) $(CFLAGS) -fno-var-tracking -I$(ATMOS)/src/runtime
 
 # $(call atm,<program>,<dir>,<flags>,<cfg>): the units of the program in
 # <dir>, built by the configuration <cfg>, compiled with <flags>, joined

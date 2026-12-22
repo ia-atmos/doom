@@ -195,6 +195,7 @@ void P_InitPicAnims (void)
 
 
 
+#ifndef P_SPEC_ATM   // the program's (game/specials/sectors.atm, lines.atm, switches.atm)
 //
 // getSide()
 // Will return a side_t*
@@ -1115,8 +1116,10 @@ void P_PlayerInSpecialSector (player_t* player)
 // P_UpdateSpecials
 // Animate planes, scroll walls, etc.
 //
+#endif   // P_SPEC_ATM
 boolean		levelTimer;
 int		levelTimeCount;
+#ifndef P_SPEC_ATM   // the program's (game/specials/sectors.atm, lines.atm, switches.atm)
 
 void P_UpdateSpecials (void)
 {
@@ -1192,6 +1195,8 @@ void P_UpdateSpecials (void)
 	}
 }
 
+
+#endif   // P_SPEC_ATM
 
 //
 // Donut overrun emulation
@@ -1277,6 +1282,7 @@ static void DonutOverrun(fixed_t *s3_floorheight, short *s3_floorpic,
 }
 
 
+#ifndef P_SPEC_ATM   // the program's (game/specials/sectors.atm, lines.atm, switches.atm)
 //
 // Special Stuff that can not be categorized
 //
@@ -1393,6 +1399,8 @@ int EV_DoDonut(line_t*	line)
 //  that spawn thinkers
 //
 
+#endif   // P_SPEC_ATM
+
 static unsigned int NumScrollers()
 {
     unsigned int i, scrollers = 0;
@@ -1407,6 +1415,7 @@ static unsigned int NumScrollers()
     return scrollers;
 }
 
+#ifndef P_SPEC_ATM   // the program's (game/specials/sectors.atm, lines.atm, switches.atm)
 // Parses command line parameters.
 void P_SpawnSpecials (void)
 {
@@ -1531,3 +1540,4 @@ void P_SpawnSpecials (void)
     // UNUSED: no horizonal sliders.
     //	P_InitSlidingDoorFrames();
 }
+#endif   // P_SPEC_ATM

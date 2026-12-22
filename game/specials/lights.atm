@@ -20,6 +20,7 @@
 
 import bit, iter, data
 import "../thinkers.atm"
+val sectors = import "sectors.atm"
 
 ```:prelude.c
 #include "m_random.h"
@@ -59,11 +60,6 @@ static int light_restore (int kind, int s) {
     }
     P_AddThinker(th);
     return th_add(th);
-}
-
-static int light_across (int s, int i) {
-    sector_t* o = getNextSector(sectors[s].lines[i], &sectors[s]);
-    return (o == NULL) ? -1 : (o - sectors);
 }
 
 void T_FireFlicker (fireflicker_t* f) {
@@ -110,16 +106,6 @@ void P_SpawnGlowingLight (sector_t* sec) {
     sec->special = 0;
 }
 
-void EV_StartLightStrobing (line_t* line) {
-    int s = -1;
-    while ((s = P_FindSectorFromLineTag(line, s)) >= 0) {
-        if (sectors[s].specialdata) {
-            continue;
-        }
-        P_SpawnStrobeFlash(&sectors[s], SLOWDARK, 0);
-    }
-}
-
 void EV_TurnTagLightsOff (line_t* line) {
     AVal e = doom_evt("light.off");
     doom_evt_int(e, "tag", line->tag);
@@ -137,15 +123,9 @@ void EV_LightTurnOn (line_t* line, int bright) {
 ;; The sectors, by index (fields of C).
 func light (s)        { `:number.integer sectors[$s:int].lightlevel` }
 func set_light (s, v) { `sectors[$s:int].lightlevel = $v:int;` }
-func min_around (s)   { `:number.integer P_FindMinSurroundingLight(&sectors[$s:int], sectors[$s:int].lightlevel)` }
 func stag (s)         { `:number.integer sectors[$s:int].tag` }
 func lines (s)        { `:number.integer sectors[$s:int].linecount` }
 func nsectors ()      { `:number.integer numsectors` }
-
-;; The sector on the other side of the line `i` of `s`, or -1.
-func across (s, i) {
-    `:number.integer light_across($s:int, $i:int)`
-}
 
 func random () { `:number.integer P_Random()` }
 
@@ -245,18 +225,18 @@ func record (e) {
     match tag(e) {
         :light.fire => :Fire [
             slot=e.slot, sector=s, count=4,
-            maxlight=light(s), minlight=min_around(s) + 16,
+            maxlight=light(s), minlight=sectors.lowest_light(s) + 16,
         ]
         :light.flash => {
             val r = :Flash [ slot=e.slot, sector=s, maxtime=64, mintime=7,
-                             maxlight=light(s), minlight=min_around(s) ]
+                             maxlight=light(s), minlight=sectors.lowest_light(s) ]
             set r.count = bit.and(random(), r.maxtime) + 1
             r
         }
         :light.strobe => {
             val r = :Strobe [ slot=e.slot, sector=s, darktime=e.dark,
                               brighttime=`:number.integer STROBEBRIGHT`,
-                              maxlight=light(s), minlight=min_around(s) ]
+                              maxlight=light(s), minlight=sectors.lowest_light(s) ]
             if r.minlight == r.maxlight {
                 set r.minlight = 0
             }
@@ -265,7 +245,7 @@ func record (e) {
         }
         :light.glow => {
             :Glow [ slot=e.slot, sector=s,
-                    maxlight=light(s), minlight=min_around(s) ]
+                    maxlight=light(s), minlight=sectors.lowest_light(s) ]
         }
     }
 }
@@ -277,7 +257,7 @@ func lights_off (t) {
         if stag(s) == t {
             var v = light(s)
             loop i in lines(s) {
-                val o = across(s, i)
+                val o = sectors.across_index(s, i)
                 if (o != -1) && (light(o) < v) {
                     set v = light(o)
                 }
@@ -296,7 +276,7 @@ func lights_on (t, bright) {
         if stag(s) == t {
             if b == 0 {
                 loop i in lines(s) {
-                    val o = across(s, i)
+                    val o = sectors.across_index(s, i)
                     if (o != -1) && (light(o) > b) {
                         set b = light(o)
                     }

@@ -21,6 +21,7 @@
 
 import iter, bit, vector, data
 import "../thinkers.atm"
+val sectors = import "sectors.atm"
 
 ```:prelude.c
 #include "r_state.h"
@@ -152,21 +153,11 @@ val SFX = &[
 func floor (s)       { `:number.integer sectors[$s:int].floorheight` }
 func ceiling (s)     { `:number.integer sectors[$s:int].ceilingheight` }
 func sound (s, sfx)  { `S_StartSound(&sectors[$s:int].soundorg, $sfx:int);` }
-func tagged (l, s)   { `:number.integer P_FindSectorFromLineTag(&lines[$l:int], $s:int)` }
 func busy (s)        { `:boolean sectors[$s:int].specialdata != NULL` }
-func highest (s)     { `:number.integer P_FindHighestCeilingSurrounding(&sectors[$s:int])` }
 
-;; T_MovePlane of the ceiling: :ok, :crushed or :pastdest.
+;; The ceiling goes to the height `dest`: :ok, :crushed or :pastdest.
 func plane (r, dest, crush, dir) {
-    val s = r.sector
-    val v = r.speed
-    val c = if crush => 1 => 0
-    val res = `:number.integer T_MovePlane(&sectors[$s:int], $v:int, $dest:int, $c:int, 1, $dir:int)`
-    match res {
-        `:number.integer crushed`  => :crushed
-        `:number.integer pastdest` => :pastdest
-        else => :ok
-    }
+    sectors.move_plane(r.sector, :ceiling, r.speed, dest, if crush => 1 => 0, dir)
 }
 
 ;; The sound of a ceiling that moves, every 8 tics, but the silent one.
@@ -279,7 +270,7 @@ spawn {
                             if (k == :fastCrushAndRaise) || (k == :silentCrushAndRaise) || (k == :crushAndRaise) {
                                 stop(recs, ceils, `:number.integer lines[$l:int].tag`, false)
                             }
-                            var s = tagged(l, -1)
+                            var s = sectors.tagged(`:number.integer lines[$l:int].tag`, -1)
                             loop {
                                 until s < 0
                                 if !busy(s) {
@@ -299,7 +290,7 @@ spawn {
                                             set r.speed = SPEED * 2
                                         }
                                         k == :raiseToHighest => {
-                                            set r.topheight = highest(s)
+                                            set r.topheight = sectors.highest_ceiling(s)
                                             set r.at = ::up::
                                             set r.speed = SPEED
                                         }
@@ -319,7 +310,7 @@ spawn {
                                     `ceil_array($slot:int);`
                                     vector.insert(news, r)
                                 }
-                                set s = tagged(l, s)
+                                set s = sectors.tagged(`:number.integer lines[$l:int].tag`, s)
                             }
                         }
                         :ceil.ev.stop => {

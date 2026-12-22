@@ -22,19 +22,10 @@
 
 import iter, bit, vector, math, data
 import "../thinkers.atm"
+val sectors = import "sectors.atm"
 
 ```:prelude.c
-// p_floor.c stays for T_MovePlane, which moves a floor or a ceiling of a
-// sector and checks the things in it (until the slice of the objects);
-// its other functions are this module's.
-#define T_MoveFloor    T_MoveFloor_C
-#define EV_DoFloor     EV_DoFloor_C
-#define EV_BuildStairs EV_BuildStairs_C
-#include "p_floor.c"
-#undef T_MoveFloor
-#undef EV_DoFloor
-#undef EV_BuildStairs
-
+#include "p_local.h"
 #include <limits.h>
 #include "r_data.h"
 #include "r_state.h"
@@ -96,30 +87,6 @@ static void floor_end (int slot) {
     f->sector->specialdata = NULL;
     P_RemoveThinker(&f->thinker);
     th_del(slot);
-}
-
-// The smallest height of the lower textures of the two-sided lines of a
-// sector (raiseToTexture), or INT_MAX.
-static int floor_min_texture (int s) {
-    int min = INT_MAX;
-    for (int i = 0; i < sectors[s].linecount; i++) {
-        if (twoSided(s, i)) {
-            side_t* side = getSide(s, i, 0);
-            if (side->bottomtexture >= 0 && textureheight[side->bottomtexture] < min)
-                min = textureheight[side->bottomtexture];
-            side = getSide(s, i, 1);
-            if (side->bottomtexture >= 0 && textureheight[side->bottomtexture] < min)
-                min = textureheight[side->bottomtexture];
-        }
-    }
-    return min;
-}
-
-// The sector across the line i of s, if it is two-sided, else -1.
-static int floor_across (int s, int i) {
-    if (!twoSided(s, i)) return -1;
-    if (getSide(s, i, 0)->sector - sectors == s) return getSector(s, i, 1) - sectors;
-    return getSector(s, i, 0) - sectors;
 }
 
 // The next step of a stair from s (EV_BuildStairs): the line i of s, if
@@ -187,8 +154,24 @@ func floorpic (s)    { `:number.integer sectors[$s:int].floorpic` }
 func sspecial (s)    { `:number.integer sectors[$s:int].special` }
 func lines (s)       { `:number.integer sectors[$s:int].linecount` }
 func sound (s, sfx)  { `S_StartSound(&sectors[$s:int].soundorg, $sfx:int);` }
-func tagged (t, s)   { `:number.integer tag_sector($t:int, $s:int)` }
 func busy (s)        { `:boolean sectors[$s:int].specialdata != NULL` }
+
+;; The smallest height of the lower textures of the two sides of the
+;; lines around `s` (raiseToTexture).
+func lowest_texture (s) {
+    var low = `:number.integer INT_MAX`
+    loop i in lines(s) {
+        if `:boolean sectors[$s:int].lines[$i:int]->flags & ML_TWOSIDED` {
+            loop side in 2 {
+                val tex = `:number.integer sides[sectors[$s:int].lines[$i:int]->sidenum[$side:int]].bottomtexture`
+                if tex >= 0 {
+                    set low = math.min(low, `:number.integer textureheight[$tex:int]`)
+                }
+            }
+        }
+    }
+    low
+}
 
 ;; A floor. Its tics come from its thinker.
 task Floor (r) {
@@ -200,15 +183,11 @@ task Floor (r) {
     loop {
         await :tic
         val sec = r.sector
-        val v = r.speed
-        val d = r.floordestheight
-        val c = r.crush
-        val dir = r.direction
-        val res = `:number.integer T_MovePlane(&sectors[$sec:int], $v:int, $d:int, $c:int, 0, $dir:int)`
+        val res = sectors.move_plane(sec, :floor, r.speed, r.floordestheight, r.crush, r.direction)
         if bit.and(`:number.integer leveltime`, 7) == 0 {
             sound(sec, SFX.move)
         }
-        until res == `:number.integer pastdest`
+        until res == :pastdest
     }
     val s = r.sector
     `sectors[$s:int].specialdata = NULL;`
@@ -237,16 +216,16 @@ func new (s, k, l) {
     ifs {
         k == :lowerFloor => {
             set r.direction = -1
-            set r.floordestheight = `:number.integer P_FindHighestFloorSurrounding(&sectors[$s:int])`
+            set r.floordestheight = sectors.highest_floor(s)
         }
         k == :lowerFloorToLowest => {
             set r.direction = -1
-            set r.floordestheight = `:number.integer P_FindLowestFloorSurrounding(&sectors[$s:int])`
+            set r.floordestheight = sectors.lowest_floor(s)
         }
         k == :turboLower => {
             set r.direction = -1
             set r.speed = SPEED * 4
-            set r.floordestheight = `:number.integer P_FindHighestFloorSurrounding(&sectors[$s:int])`
+            set r.floordestheight = sectors.highest_floor(s)
             if (`:number.integer gameversion` <= `:number.integer exe_doom_1_2`) || (r.floordestheight != floor(s)) {
                 set r.floordestheight = r.floordestheight + (8 * FRACUNIT)
             }
@@ -256,7 +235,7 @@ func new (s, k, l) {
                 set r.crush = 1
             }
             set r.direction = 1
-            set r.floordestheight = math.min(`:number.integer P_FindLowestCeilingSurrounding(&sectors[$s:int])`, ceiling(s))
+            set r.floordestheight = math.min(sectors.lowest_ceiling(s), ceiling(s))
             if k == :raiseFloorCrush {
                 set r.floordestheight = r.floordestheight - (8 * FRACUNIT)
             }
@@ -264,11 +243,11 @@ func new (s, k, l) {
         k == :raiseFloorTurbo => {
             set r.direction = 1
             set r.speed = SPEED * 4
-            set r.floordestheight = `:number.integer P_FindNextHighestFloor(&sectors[$s:int], sectors[$s:int].floorheight)`
+            set r.floordestheight = sectors.next_floor(s)
         }
         k == :raiseFloorToNearest => {
             set r.direction = 1
-            set r.floordestheight = `:number.integer P_FindNextHighestFloor(&sectors[$s:int], sectors[$s:int].floorheight)`
+            set r.floordestheight = sectors.next_floor(s)
         }
         (k == :raiseFloor24) || (k == :raiseFloor24AndChange) => {
             set r.direction = 1
@@ -284,15 +263,15 @@ func new (s, k, l) {
         }
         k == :raiseToTexture => {
             set r.direction = 1
-            set r.floordestheight = floor(s) + `:number.integer floor_min_texture($s:int)`
+            set r.floordestheight = floor(s) + lowest_texture(s)
         }
         k == :lowerAndChange => {
             set r.direction = -1
-            set r.floordestheight = `:number.integer P_FindLowestFloorSurrounding(&sectors[$s:int])`
+            set r.floordestheight = sectors.lowest_floor(s)
             set r.texture = floorpic(s)
             val old = `:boolean gameversion < exe_doom_1_5`
             loop i in lines(s) {
-                val o = `:number.integer floor_across($s:int, $i:int)`
+                val o = sectors.across_index(s, i)
                 if (o >= 0) && (old || (floor(o) == r.floordestheight)) {
                     set r.texture = floorpic(o)
                     set r.newspecial = sspecial(o)
@@ -319,14 +298,14 @@ spawn {
                     match tag(e) {
                         :floor.ev.do => {
                             val k = KINDS[e.kind]
-                            var s = tagged(e.tag, -1)
+                            var s = sectors.tagged(e.tag, -1)
                             loop {
                                 until s < 0
                                 if !busy(s) {
                                     `doom_ret = 1;`
                                     vector.insert(news, new(s, k, e.line))
                                 }
-                                set s = tagged(e.tag, s)
+                                set s = sectors.tagged(e.tag, s)
                             }
                         }
 
@@ -337,7 +316,7 @@ spawn {
                             val turbo = e.kind == `:number.integer turbo16`
                             val speed = if turbo => SPEED * 4 => SPEED // 4
                             val size  = if turbo => 16 * FRACUNIT => 8 * FRACUNIT
-                            var s = tagged(e.tag, -1)
+                            var s = sectors.tagged(e.tag, -1)
                             loop {
                                 until s < 0
                                 if !busy(s) {
@@ -373,7 +352,7 @@ spawn {
                                         vector.insert(news, step(s, height))
                                     }
                                 }
-                                set s = tagged(e.tag, s)
+                                set s = sectors.tagged(e.tag, s)
                             }
                         }
 

@@ -22,6 +22,7 @@
 
 import iter, data, vector
 import "../thinkers.atm"
+val sectors = import "sectors.atm"
 
 ```:prelude.c
 #include "deh_main.h"
@@ -184,24 +185,15 @@ val TICRATE = 35
 
 ;; The sectors and the lines, by index (fields of C).
 func ceiling (s)     { `:number.integer sectors[$s:int].ceilingheight` }
-func lowest (s)      { `:number.integer P_FindLowestCeilingSurrounding(&sectors[$s:int])` }
 func sound (s, sfx)  { `S_StartSound(&sectors[$s:int].soundorg, $sfx:int);` }
 func special (l)     { `:number.integer lines[$l:int].special` }
 func unspecial (l)   { `lines[$l:int].special = 0;` }
 func behind (l)      { `:number.integer door_behind($l:int)` }
 func busy (s)        { `:number.integer door_special($s:int)` }
-func tagged (t, s)   { `:number.integer tag_sector($t:int, $s:int)` }
 
-;; T_MovePlane of the ceiling: :ok, :crushed or :pastdest.
+;; The door goes to the height `dest`: :ok, :crushed or :pastdest.
 func plane (d, dest, dir) {
-    val s = d.sector
-    val v = d.speed
-    val r = `:number.integer T_MovePlane(&sectors[$s:int], $v:int, $dest:int, false, 1, $dir:int)`
-    match r {
-        `:number.integer crushed`  => :crushed
-        `:number.integer pastdest` => :pastdest
-        else => :ok
-    }
+    sectors.move_plane(d.sector, :ceiling, d.speed, dest, 0, dir)
 }
 
 val SFX = &[
@@ -372,12 +364,12 @@ spawn {
                             })
                             if ok {
                                 val k = KINDS[e.kind]
-                                var s = tagged(e.tag, -1)
+                                var s = sectors.tagged(e.tag, -1)
                                 loop {
                                     until s < 0
                                     if busy(s) == -1 {
                                         `doom_ret = 1;`
-                                        val low = lowest(s) - (4 * `:number.integer FRACUNIT`)
+                                        val low = sectors.lowest_ceiling(s) - (4 * `:number.integer FRACUNIT`)
                                         val r = ifs {
                                             k == :blazeClose => door(s, k, ::closing::, low, SPEED * 4)
                                             k == :close => door(s, k, ::closing::, low, SPEED)
@@ -394,7 +386,7 @@ spawn {
                                         }
                                         vector.insert(news, r)
                                     }
-                                    set s = tagged(e.tag, s)
+                                    set s = sectors.tagged(e.tag, s)
                                 }
                             }
                         }
@@ -434,7 +426,7 @@ spawn {
                                             unspecial(l)
                                         }
                                         val speed = if (sp == 117) || (sp == 118) => SPEED * 4 => SPEED
-                                        val r = door(s, k, ::opening::, lowest(s) - (4 * `:number.integer FRACUNIT`), speed)
+                                        val r = door(s, k, ::opening::, sectors.lowest_ceiling(s) - (4 * `:number.integer FRACUNIT`), speed)
                                         vector.insert(news, r)
                                     }
                                 }
@@ -452,7 +444,7 @@ spawn {
                         }
                         :door.ev.raise5 => {
                             val s = e.sector
-                            val r = door(s, :raiseIn5Mins, ::delay::, lowest(s) - (4 * `:number.integer FRACUNIT`), SPEED)
+                            val r = door(s, :raiseIn5Mins, ::delay::, sectors.lowest_ceiling(s) - (4 * `:number.integer FRACUNIT`), SPEED)
                             `sectors[$s:int].special = 0;`
                             set r.topcountdown = 5 * 60 * TICRATE
                             vector.insert(news, r)
