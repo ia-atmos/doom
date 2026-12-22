@@ -5,15 +5,18 @@
 ;; they are held), that follow the player, show the grid, mark spots,
 ;; and the cheat that shows more; and the tic that moves it.
 ;;
-;; In the engine, it was AM_Responder and AM_Ticker, of
-;; engine/src/doom/am_map.c. The rest stays there: the geometry of the
-;; map (its scale and position), the marks, and the drawing.
+;; In the engine, it was the first half of engine/src/doom/am_map.c,
+;; which is included with that half left out by a guard (AM_MAP_ATM): the
+;; drawing stays there, of the window that this module gives it.
 ;;
 ;; The engine emits, to the task Automap only:
 ;;
 ;;      :am.key     an input event in a level (AM_Responder): it is in
 ;;                  `am_ev`, and a task that takes it sets `am_eat`
 ;;      :am.tic     once per tic of a level (AM_Ticker)
+
+import bit, math
+val fx = import "fx.atm"
 
 ```:prelude.c
 #include <limits.h>
@@ -31,38 +34,47 @@
 #include "m_fixed.h"
 #include "m_misc.h"
 
-// Of engine/src/doom/am_map.c.
-typedef struct
-{
-    fixed_t x,y;
-} mpoint_t;
+// The drawing, with its variables: the window, the marks, the player.
+#define AM_MAP_ATM
+#include "am_map.c"
 
-#define F_PANINC	4
-#define M_ZOOMIN        ((int) (1.02*FRACUNIT))
-#define M_ZOOMOUT       ((int) (FRACUNIT/1.02))
-#define FTOM(x) FixedMul(((x)<<FRACBITS),scale_ftom)
+// The map leaves the screen: by its key, or by the engine (the end of a
+// level, the death of the player).
+void AM_Stop (void) {
+    static event_t st_notify = { 0, ev_keyup, AM_MSGEXITED, 0 };
+    AM_unloadPics();
+    automapactive = false;
+    ST_Responder(&st_notify);
+    stopped = true;
+}
 
-extern int		cheating;
-extern int		grid;
-extern int		amclock;
-extern mpoint_t		m_paninc;
-extern fixed_t		mtof_zoommul;
-extern fixed_t		ftom_zoommul;
-extern mpoint_t		f_oldloc;
-extern fixed_t		scale_ftom;
-extern int		markpointnum;
-extern int		followplayer;
-extern cheatseq_t	cheat_amap;
+// It comes to the screen (one that the engine left open, with no
+// AM_Stop, stops first).
+static void am_open (void) {
+    if (!stopped) AM_Stop();
+    stopped = false;
+    automapactive = true;
+    fb = I_VideoBuffer;
+    f_w = finit_width;
+    f_h = finit_height;
+}
 
-void AM_Start (void);
-void AM_saveScaleAndLoc(void);
-void AM_restoreScaleAndLoc(void);
-void AM_minOutWindowScale(void);
-void AM_addMark(void);
-void AM_clearMarks(void);
-void AM_changeWindowScale(void);
-void AM_doFollowPlayer(void);
-void AM_changeWindowLoc(void);
+static void am_opened (void) {
+    static event_t st_notify = { ev_keyup, AM_MSGENTERED, 0, 0 };
+    ST_Responder(&st_notify);
+    AM_loadPics();
+}
+
+// The window to draw: its corner and its size on the map, and its scale.
+static void am_window (fixed_t x, fixed_t y, fixed_t w, fixed_t h, fixed_t scale) {
+    m_x = x;
+    m_y = y;
+    m_w = w;
+    m_h = h;
+    m_x2 = x + w;
+    m_y2 = y + h;
+    scale_mtof = scale;
+}
 
 // The task Automap, which alone awaits :am.key and :am.tic.
 static AVal AUTOMAP = A_NIL_INIT;
@@ -123,39 +135,238 @@ static void am_say (const char* text) {
     players[consoleplayer].message = last;
 }
 
-static void am_mark (void) {
+static void am_say_mark (int n) {
     static char buffer[20];
-    M_snprintf(buffer, sizeof(buffer), "%s %d",
-               DEH_String(AMSTR_MARKEDSPOT), markpointnum);
+    M_snprintf(buffer, sizeof(buffer), "%s %d", DEH_String(AMSTR_MARKEDSPOT), n);
     players[consoleplayer].message = buffer;
-    AM_addMark();
 }
 ```
 
-;; THE STATE OF THE MAP: the window as large as the map, or back; it
-;; lasts as long as the program, as the static of C (a map closed by the
-;; engine keeps it). The rest is in C, where the drawing reads it.
+;; The screen of the map, in pixels, and what its keys do per tic: a pan
+;; of 4 pixels, a zoom of 2 per cent.
+val SCREEN_W  = `:number.integer finit_width`
+val SCREEN_H  = `:number.integer finit_height`
+val PAN       = 4
+val ZOOM_IN   = `:number.integer (int) (1.02*FRACUNIT)`
+val ZOOM_OUT  = `:number.integer (int) (FRACUNIT/1.02)`
+val MARKS     = `:number.integer AM_NUMMARKPOINTS`
+val FRACUNIT  = fx.unit
+val INT_MAX   = `:number.integer INT_MAX`
+
+;; THE STATE OF THE MAP. It lasts as long as the program, as the globals
+;; of C: a map opened again on the same level has its scale and its
+;; marks, and one that the engine closed is still `big`. The grid, the
+;; cheat and the marks are in C, where the drawing reads them.
 pin A = [
-    big = false,
+    level  = nil,       ;; the level of the limits and of the marks
+    big    = false,     ;; the window as large as the map
+    follow = true,      ;; the window follows the player,
+    seen   = nil,       ;; which was at [x, y] when it last moved
+    mark   = 0,         ;; the next mark
+    pan    = [x=0, y=0],
+    zoom   = nil,       ;; nil, ZOOM_IN or ZOOM_OUT
 ]
 
-;; A pan, while its key is held: on an axis (:x or :y), to a side (1 or
-;; -1), or 0 when the key goes up. Not when the map follows the player:
-;; then the key is not taken.
-func pan (axis, dir) {
+;; The window: its corner and its size, in units of the map, its scale
+;; (pixels per unit) and the inverse; the ones before it was `big`; the
+;; limits of the level and of the scale.
+pin W   = [x=0, y=0, w=0, h=0, scale=FRACUNIT, unscale=FRACUNIT]
+pin OLD = [x=0, y=0, w=0, h=0]
+pin LIM = [x1=0, y1=0, x2=0, y2=0, far=0, near=0]
+
+;; Pixels to units of the map, and back.
+func units (px)  { fx.mul(bit.shl(px, 16), W.unscale) }
+func pixels (v)  { bit.shr(fx.mul(v, W.scale), 16) }
+
+;; The window goes to the drawing.
+func show () {
+    val x = W.x
+    val y = W.y
+    val w = W.w
+    val h = W.h
+    val scale = W.scale
+    `am_window($x:int, $y:int, $w:int, $h:int, $scale:int);`
+}
+
+func set_scale (s) {
+    set W.scale = s
+    set W.unscale = fx.div(FRACUNIT, s)
+}
+
+;; The window with (x, y) in its center.
+func center (x, y) {
+    set W.x = x - (W.w // 2)
+    set W.y = y - (W.h // 2)
+}
+
+;; The size of the window, by its scale.
+func set_size () {
+    set W.w = units(SCREEN_W)
+    set W.h = units(SCREEN_H)
+}
+
+;; AM_activateNewScale: the scale `s`, around the center of the window.
+func rescale (s) {
+    val x = W.x + (W.w // 2)
+    val y = W.y + (W.h // 2)
+    set_scale(s)
+    set_size()
+    center(x, y)
+}
+
+;; AM_findMinMaxBoundaries, AM_LevelInit: the limits of a new level, its
+;; scale (a little nearer than the whole map), and no marks.
+func new_level () {
+    set LIM.x1 = INT_MAX
+    set LIM.y1 = INT_MAX
+    set LIM.x2 = -INT_MAX
+    set LIM.y2 = -INT_MAX
+    loop i in `:number.integer numvertexes` {
+        val x = `:number.integer vertexes[$i:int].x`
+        val y = `:number.integer vertexes[$i:int].y`
+        ;; one that lowers the minimum is not tried for the maximum, as in C
+        ifs {
+            x < LIM.x1 => { set LIM.x1 = x }
+            x > LIM.x2 => { set LIM.x2 = x }
+        }
+        ifs {
+            y < LIM.y1 => { set LIM.y1 = y }
+            y > LIM.y2 => { set LIM.y2 = y }
+        }
+    }
+    val a = fx.div(bit.shl(SCREEN_W, 16), LIM.x2 - LIM.x1)
+    val b = fx.div(bit.shl(SCREEN_H, 16), LIM.y2 - LIM.y1)
+    set LIM.far  = math.min(a, b)
+    set LIM.near = fx.div(bit.shl(SCREEN_H, 16), `:number.integer 2*PLAYERRADIUS`)
+    val s = fx.div(LIM.far, `:number.integer (int) (0.7*FRACUNIT)`)
+    set_scale(if s > LIM.near => LIM.far => s)
+    clear_marks()
+}
+
+func clear_marks () {
+    `for (int i = 0; i < AM_NUMMARKPOINTS; i++) markpoints[i].x = -1;`
+    set A.mark = 0
+}
+
+;; AM_addMark: a mark in the center of the window.
+func add_mark () {
+    val n = A.mark
+    val x = W.x + (W.w // 2)
+    val y = W.y + (W.h // 2)
+    `am_say_mark($n:int);`
+    `markpoints[$n:int].x = $x:int; markpoints[$n:int].y = $y:int;`
+    set A.mark = (n + 1) % MARKS
+}
+
+;; Where the player of the map is.
+func player () {
+    [x = `:number.integer plr->mo->x`, y = `:number.integer plr->mo->y`]
+}
+
+;; The window as it is now, for when it is not `big`.
+func save () {
+    set OLD.x = W.x
+    set OLD.y = W.y
+    set OLD.w = W.w
+    set OLD.h = W.h
+}
+
+;; AM_restoreScaleAndLoc: the window before it was `big`; on the player,
+;; if it follows it.
+func restore () {
+    set W.w = OLD.w
+    set W.h = OLD.h
+    if A.follow {
+        val p = player()
+        center(p.x, p.y)
+    } else {
+        set W.x = OLD.x
+        set W.y = OLD.y
+    }
+    set_scale(fx.div(bit.shl(SCREEN_W, 16), W.w))
+}
+
+;; AM_changeWindowLoc: the window goes by the pan, its center within the
+;; level; the player is no longer followed.
+func pan () {
+    if (A.pan.x != 0) || (A.pan.y != 0) {
+        set A.follow = false
+        set A.seen = nil
+    }
+    val hw = W.w // 2
+    val hh = W.h // 2
+    set W.x = W.x + A.pan.x
+    set W.y = W.y + A.pan.y
     ifs {
-        `:boolean followplayer` => `am_eat = false;`
-        axis == :x => `m_paninc.x = a_dbl($dir) * FTOM(F_PANINC);`
-        else       => `m_paninc.y = a_dbl($dir) * FTOM(F_PANINC);`
+        W.x + hw > LIM.x2 => { set W.x = LIM.x2 - hw }
+        W.x + hw < LIM.x1 => { set W.x = LIM.x1 - hw }
+    }
+    ifs {
+        W.y + hh > LIM.y2 => { set W.y = LIM.y2 - hh }
+        W.y + hh < LIM.y1 => { set W.y = LIM.y1 - hh }
     }
 }
 
-;; A zoom, while its key is held: in, out, or none.
-func zoom (how) {
-    match how {
-        :in  => `mtof_zoommul = M_ZOOMIN;  ftom_zoommul = M_ZOOMOUT;`
-        :out => `mtof_zoommul = M_ZOOMOUT; ftom_zoommul = M_ZOOMIN;`
-        :none => `mtof_zoommul = FRACUNIT; ftom_zoommul = FRACUNIT;`
+;; AM_doFollowPlayer: the window goes to the player, if it moved, by
+;; whole pixels.
+func follow () {
+    val p = player()
+    if !A.seen || (A.seen.x != p.x) || (A.seen.y != p.y) {
+        center(units(pixels(p.x)), units(pixels(p.y)))
+        set A.seen = p
+    }
+}
+
+;; AM_Start: the map comes to the screen, on the player of this screen (or
+;; on the first one, when a game is only watched).
+func open () {
+    `am_open();`
+    val level = (`:number.integer gameepisode` * 100) + `:number.integer gamemap`
+    if A.level != level {
+        new_level()
+        set A.level = level
+    }
+    set A.seen = nil
+    set A.pan = [x=0, y=0]
+    set A.zoom = nil
+    set_size()
+    `plr = &players[0];`
+    `for (int i = MAXPLAYERS - 1; i >= 0; i--) if (playeringame[i]) plr = &players[i];`
+    `if (playeringame[consoleplayer]) plr = &players[consoleplayer];`
+    val p = player()
+    center(p.x, p.y)
+    pan()
+    save()
+    show()
+    `am_opened();`
+}
+
+;; AM_Ticker: the window follows the player, zooms and pans.
+func tic () {
+    if A.follow {
+        follow()
+    }
+    if A.zoom {
+        rescale(math.max(LIM.far, math.min(LIM.near, fx.mul(W.scale, A.zoom))))
+    }
+    if (A.pan.x != 0) || (A.pan.y != 0) {
+        pan()
+    }
+    show()
+}
+
+;; The key of a pan goes down: on an axis (:x or :y), to a side (1 or -1).
+;; Not when the map follows the player: then the key is not taken.
+func pan_key (axis, dir) {
+    if A.follow {
+        `am_eat = false;`
+    } else {
+        set A.pan[axis] = dir * units(PAN)
+    }
+}
+func pan_end (axis) {
+    if !A.follow {
+        set A.pan[axis] = 0
     }
 }
 
@@ -173,41 +384,43 @@ pin var KEYS_UP   = nil
 func am_keys () {
     set KEYS_DOWN = [
         .[`:number key_map_clearmark`] = \{
-            `AM_clearMarks();`
+            clear_marks()
             say(`:bytes AMSTR_MARKSCLEARED`)
         },
-        .[`:number key_map_mark`]    = \{ `am_mark();` },
+        .[`:number key_map_mark`]    = \{ add_mark() },
         .[`:number key_map_grid`]    = \{
             `grid = !grid;`
             say(if `:boolean grid` => `:bytes AMSTR_GRIDON` => `:bytes AMSTR_GRIDOFF`)
         },
         .[`:number key_map_follow`]  = \{
-            `followplayer = !followplayer;`
-            `f_oldloc.x = INT_MAX;`
-            say(if `:boolean followplayer` => `:bytes AMSTR_FOLLOWON` => `:bytes AMSTR_FOLLOWOFF`)
+            set A.follow = !A.follow
+            set A.seen = nil
+            say(if A.follow => `:bytes AMSTR_FOLLOWON` => `:bytes AMSTR_FOLLOWOFF`)
         },
         .[`:number key_map_maxzoom`] = \{
             set A.big = !A.big
             if A.big {
-                `AM_saveScaleAndLoc(); AM_minOutWindowScale();`
+                save()
+                rescale(LIM.far)
             } else {
-                `AM_restoreScaleAndLoc();`
+                restore()
             }
+            show()
         },
-        .[`:number key_map_zoomin`]  = \{ zoom(:in) },
-        .[`:number key_map_zoomout`] = \{ zoom(:out) },
-        .[`:number key_map_south`]   = \{ pan(:y, -1) },
-        .[`:number key_map_north`]   = \{ pan(:y,  1) },
-        .[`:number key_map_west`]    = \{ pan(:x, -1) },
-        .[`:number key_map_east`]    = \{ pan(:x,  1) },
+        .[`:number key_map_zoomin`]  = \{ set A.zoom = ZOOM_IN },
+        .[`:number key_map_zoomout`] = \{ set A.zoom = ZOOM_OUT },
+        .[`:number key_map_south`]   = \{ pan_key(:y, -1) },
+        .[`:number key_map_north`]   = \{ pan_key(:y, 1) },
+        .[`:number key_map_west`]    = \{ pan_key(:x, -1) },
+        .[`:number key_map_east`]    = \{ pan_key(:x, 1) },
     ]
     set KEYS_UP = [
-        .[`:number key_map_zoomin`]  = \{ zoom(:none) },
-        .[`:number key_map_zoomout`] = \{ zoom(:none) },
-        .[`:number key_map_south`]   = \{ if !`:boolean followplayer` { `m_paninc.y = 0;` } },
-        .[`:number key_map_north`]   = \{ if !`:boolean followplayer` { `m_paninc.y = 0;` } },
-        .[`:number key_map_west`]    = \{ if !`:boolean followplayer` { `m_paninc.x = 0;` } },
-        .[`:number key_map_east`]    = \{ if !`:boolean followplayer` { `m_paninc.x = 0;` } },
+        .[`:number key_map_zoomin`]  = \{ set A.zoom = nil },
+        .[`:number key_map_zoomout`] = \{ set A.zoom = nil },
+        .[`:number key_map_south`]   = \{ pan_end(:y) },
+        .[`:number key_map_north`]   = \{ pan_end(:y) },
+        .[`:number key_map_west`]    = \{ pan_end(:x) },
+        .[`:number key_map_east`]    = \{ pan_end(:x) },
     ]
 }
 
@@ -221,7 +434,7 @@ task Automap () {
     loop {
         ;; closed: only the key of the map (or the button) is taken
         await :am.key until `:boolean am_joy() || am_key(key_map_toggle)`
-        `AM_Start();`
+        open()
         `viewactive = false;`
         `am_eat = true;`
 
@@ -230,10 +443,7 @@ task Automap () {
         watching :am.tic while `:boolean automapactive` {
             par :any {
                 loop on :am.tic {
-                    `amclock++;`
-                    `if (followplayer) AM_doFollowPlayer();`
-                    `if (ftom_zoommul != FRACUNIT) AM_changeWindowScale();`
-                    `if (m_paninc.x || m_paninc.y) AM_changeWindowLoc();`
+                    tic()
                 }
             } with {
                 loop on :am.key {

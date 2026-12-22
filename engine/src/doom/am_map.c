@@ -287,6 +287,7 @@ AM_getIslope
 
 }
 
+#ifndef AM_MAP_ATM   // the program's (am.atm)
 //
 //
 //
@@ -473,6 +474,7 @@ void AM_initVariables(void)
     ST_Responder(&st_notify);
 
 }
+#endif   // AM_MAP_ATM
 
 //
 // 
@@ -502,6 +504,7 @@ void AM_unloadPics(void)
     }
 }
 
+#ifndef AM_MAP_ATM   // the program's (am.atm)
 void AM_clearMarks(void)
 {
     int i;
@@ -628,6 +631,7 @@ void AM_doFollowPlayer(void)
     }
 
 }
+#endif   // AM_MAP_ATM
 
 //
 //

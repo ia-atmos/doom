@@ -47,7 +47,7 @@ TST_OBJS := $(TST_SRCS:%.c=$(OUT)/%.o)
 # these files of the engine are in the program in Atmos
 ATM_OUT  := $(OUT)/engine/src/doom/f_wipe.o $(OUT)/engine/src/doom/wi_stuff.o \
             $(OUT)/engine/src/doom/f_finale.o $(OUT)/engine/src/doom/m_menu.o \
-            $(OUT)/engine/src/doom/hu_stuff.o \
+            $(OUT)/engine/src/doom/hu_stuff.o $(OUT)/engine/src/doom/am_map.o \
             $(OUT)/engine/src/doom/p_tick.o $(OUT)/engine/src/doom/p_saveg.o \
             $(OUT)/engine/src/doom/p_lights.o $(OUT)/engine/src/doom/p_doors.o \
             $(OUT)/engine/src/doom/p_plats.o $(OUT)/engine/src/doom/p_ceilng.o \
