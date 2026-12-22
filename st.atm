@@ -3,11 +3,14 @@
 ;; The face of the player, in the middle of the status bar: it looks
 ;; around, turns to who hurts it, grins at a new weapon, rages when it
 ;; fires for long, and shows god mode and death (ST_updateFaceWidget and
-;; ST_calcPainOffset, of engine/src/doom/st_stuff.c). And the rest of its
-;; logic (slice 6): the cheats (ST_Responder), what its widgets show at
-;; each tic (ST_updateWidgets, ST_Ticker), the color of the screen
-;; (ST_doPaletteStuff). The drawing stays C: st_stuff.c is included with
-;; these left out (ST_ATM), and st_lib.c draws.
+;; ST_calcPainOffset, of engine/src/doom/st_stuff.c). And the rest of it:
+;; the cheats (ST_Responder), what the bar shows at each tic
+;; (ST_updateWidgets, ST_Ticker), the color of the screen
+;; (ST_doPaletteStuff), and what is drawn at each frame, where (ST_Drawer,
+;; and the widgets of st_lib.c, which leaves the build). C draws a number,
+;; an icon, and the background. st_stuff.c is included with all of this
+;; left out (ST_ATM): the player of the bar and the words of the cheats
+;; stay.
 ;;
 ;; The engine emits:
 ;;
@@ -18,6 +21,7 @@ import math
 import "game/thinkers.atm"
 val cheat = import "cheat.atm"
 val rnd = import "game/random.atm"
+val tb = import "game/table.atm"
 
 ```:prelude.c
 #include "doomdef.h"
@@ -26,26 +30,92 @@ val rnd = import "game/random.atm"
 #include "r_main.h"
 #include "tables.h"
 
-// Variables of engine/src/doom/st_stuff.c.
-extern player_t* plyr;
-extern int st_oldhealth;
-extern boolean oldweaponsowned[NUMWEAPONS];
-extern int st_faceindex;
-extern int st_randomnumber;
+#include "i_swap.h"
+#include "v_video.h"
+#include "z_zone.h"
 
-// The rest of st_stuff.c: the drawing, the widgets, the graphics.
 #define ST_ATM
 #include "st_stuff.c"
 
-static AVal ST_RESPONDER = A_NIL_INIT, ST_TICKER = A_NIL_INIT, ST_PALETTE = A_NIL_INIT;
+static AVal ST_RESPONDER = A_NIL_INIT, ST_TICKER = A_NIL_INIT, ST_START = A_NIL_INIT, ST_INIT = A_NIL_INIT;
 static event_t* ST_EV;
 
 boolean ST_Responder (event_t* ev) { ST_EV = ev; return doom_fn(ST_RESPONDER, 0); }
 void ST_Ticker (void)              { doom_fn(ST_TICKER, 0); }
-void ST_doPaletteStuff (void)      { doom_fn(ST_PALETTE, 0); }
+void ST_Start (void)               { doom_fn(ST_START, 0); }
 
-// The ammo of a weapon with none: "n/a" (the original's number).
-static int st_largeammo = 1994;
+// Once, before the first level: the graphics, and the screen where the
+// background of the bar is kept.
+void ST_Init (void) {
+    doom_start();
+    lu_palette = W_GetNumForName(DEH_String("PLAYPAL"));
+    doom_fn(ST_INIT, 0);
+    st_backing_screen = (pixel_t*) Z_Malloc(ST_WIDTH * ST_HEIGHT * sizeof(*st_backing_screen), PU_STATIC, 0);
+}
+
+// THE DRAWING. The graphics of the bar, each by its place here.
+static patch_t* ST_GFX[96];
+static int ST_NGFX = 0;
+
+// Loads a graphic, by its name (a format, with up to two numbers).
+static int st_load (const char* format, int a, int b) {
+    char name[9];
+    DEH_snprintf(name, 9, format, a, b);
+    if (ST_NGFX == arrlen(ST_GFX)) I_Error("st_load: too many graphics");
+    ST_GFX[ST_NGFX] = W_CacheLumpName(name, PU_STATIC);
+    return ST_NGFX++;
+}
+
+static void st_draw (int g, int x, int y) {
+    V_DrawPatch(x, y, ST_GFX[g]);
+}
+
+// The background again, where the graphic was.
+static void st_erase (int g, int x, int y) {
+    patch_t* p = ST_GFX[g];
+    x -= SHORT(p->leftoffset);
+    y -= SHORT(p->topoffset);
+    if (y - ST_Y < 0) I_Error("st_erase: y - ST_Y < 0");
+    V_CopyRect(x, y - ST_Y, st_backing_screen, SHORT(p->width), SHORT(p->height), x, y);
+}
+
+// The bar with nothing on it (`right`: the second half of Doom 1.0, or
+// -1; `face`: the color of the player in a net game, or -1), kept and
+// shown.
+static void st_background (int bar, int right, int face) {
+    V_UseBuffer(st_backing_screen);
+    st_draw(bar, ST_X, 0);
+    if (right >= 0) st_draw(right, ST_ARMSBGX, 0);
+    if (face >= 0) st_draw(face, ST_FX, 0);
+    V_RestoreBuffer();
+    V_CopyRect(ST_X, 0, st_backing_screen, ST_WIDTH, ST_HEIGHT, ST_X, ST_Y);
+}
+
+// A number of up to `digits` digits, whose right end is at x: by the ten
+// graphics from `font`, over the background; `minus` is the graphic of its
+// sign, or -1 (STlib_drawNum).
+static void st_number (int font, int minus, int digits, int x, int y, int num) {
+    int w = SHORT(ST_GFX[font]->width);
+    int neg = num < 0;
+    if (neg) {
+        if (digits == 2 && num < -9) num = -9;
+        else if (digits == 3 && num < -99) num = -99;
+        num = -num;
+    }
+    V_CopyRect(x - digits*w, y - ST_Y, st_backing_screen, w*digits, SHORT(ST_GFX[font]->height), x - digits*w, y);
+    if (gameversion < exe_doom_1_5) {
+        if (neg) return;            // not drawn then
+    } else if (num == 1994) {
+        return;                     // NOTHING, below
+    }
+    if (num == 0) st_draw(font, x - w, y);
+    while (num && digits--) {
+        x -= w;
+        st_draw(font + num % 10, x, y);
+        num /= 10;
+    }
+    if (neg && minus >= 0) st_draw(minus, x - 8, y);
+}
 
 // The task Face, which alone awaits :st.face. It lives as long as the
 // program, so it is kept here with no reference of its own.
@@ -62,6 +132,7 @@ void ST_updateFaceWidget (void) {
 
 // The player has a weapon that it did not have: the old ones are
 // updated, as the original did when it checked.
+static boolean oldweaponsowned[NUMWEAPONS];
 static int st_new_weapon (void) {
     int ret = 0;
     for (int i=0; i<NUMWEAPONS; i++) {
@@ -98,6 +169,20 @@ static int st_turn (void) {
 }
 ```
 
+;; THE STATE OF THE BAR: what it shows, of the last tic; and what the
+;; last frame drew (the icons, below, keep theirs).
+pin BAR = [
+    first   = true,             ;; nothing is drawn yet (a level starts)
+    face    = 0,                ;; the face (Face, below)
+    random  = 0,                ;; the number of the tic, for the face
+    health  = -1,               ;; the health of the tic before
+    ammo    = nil,              ;; the ammunition of the weapon (nil: none)
+    keys    = [-1, -1, -1],     ;; the graphic of each key, or -1
+    arms    = false,            ;; the weapons, and not the frags
+    frags   = 0,
+    palette = -1,               ;; the color of the screen
+]
+
 ;; The faces: 5 levels of pain, of 8 faces each (3 straight, 2 turned,
 ;; ouch, evil grin, rampage), and then god mode and death.
 val ST_STRAIGHT = 0
@@ -129,7 +214,7 @@ task Face () {
     val func show (p, face, n) {
         set prio  = p
         set count = n
-        `st_faceindex = a_dbl($face);`
+        set BAR.face = face
     }
 
     val me = pub
@@ -139,7 +224,7 @@ task Face () {
     loop on :st.face {
         val health  = `:number plyr->health`
         val damage  = `:number plyr->damagecount`
-        val muchpain = (health - `:number st_oldhealth`) > 20   ;; never, as in the original
+        val muchpain = (health - BAR.health) > 20   ;; never, as in the original
 
         if prio < 10 {
             if health == 0 {
@@ -192,7 +277,7 @@ task Face () {
 
         ;; looks left, ahead, or right
         if count == 0 {
-            show(0, st_pain() + ST_STRAIGHT + (`:number st_randomnumber` % 3), 17)
+            show(0, st_pain() + ST_STRAIGHT + (BAR.random % 3), 17)
         }
         set count -= 1
     }
@@ -230,7 +315,7 @@ func st_responder () {
     val keyup = `:boolean ST_EV->type == ev_keyup`
     if keyup && `:boolean (ST_EV->data1 & 0xffff0000) == AM_MSGHEADER` {
         if `:boolean ST_EV->data1 == AM_MSGENTERED` {
-            `st_firsttime = true;`
+            set BAR.first = true
         }
         return(false)
     }
@@ -358,26 +443,23 @@ func st_clev (x, y) {
 ;; ammo of the weapon, the keys, the face, the frags), the health of
 ;; before.
 func st_ticker () {
-    val n = rnd.rest()
-    `st_randomnumber = $n:int;`
-    `w_ready.num = (weaponinfo[plyr->readyweapon].ammo == am_noammo) ? &st_largeammo : &plyr->ammo[weaponinfo[plyr->readyweapon].ammo];`
-    `w_ready.data = plyr->readyweapon;`
-    ;; a key: its card, else its skull
+    set BAR.random = rnd.rest()
+    val am = (tb.WEAPONS[`:number.integer plyr->readyweapon`]).ammo
+    set BAR.ammo = if am == `:number.integer am_noammo` => nil => am
+    ;; a key: its skull, else its card
     loop i in 3 {
-        `keyboxes[$i:int] = plyr->cards[$i:int] ? $i:int : -1;`
-        `if (plyr->cards[$i:int + 3]) keyboxes[$i:int] = $i:int + 3;`
+        set BAR.keys[i] = `:number.integer plyr->cards[$i:int + 3] ? $i:int + 3 : plyr->cards[$i:int] ? $i:int : -1`
     }
     `ST_updateFaceWidget();`
-    `st_notdeathmatch = !deathmatch; st_armson = st_statusbaron && !deathmatch; st_fragson = deathmatch && st_statusbaron;`
+    set BAR.arms = !`:boolean deathmatch`
     ;; the frags: of the others, less of itself
     var frags = 0
     loop i in `:number.integer MAXPLAYERS` {
         val f = `:number.integer plyr->frags[$i:int]`
         set frags = if i == `:number.integer consoleplayer` => (frags - f) => (frags + f)
     }
-    `st_fragscount = $frags:int;`
-    `if (!--st_msgcounter) st_chat = st_oldchat;`
-    `st_oldhealth = plyr->health;`
+    set BAR.frags = frags
+    set BAR.health = `:number.integer plyr->health`
 }
 
 ;; ST_doPaletteStuff: the color of the screen: red by the damage (or the
@@ -411,14 +493,191 @@ func st_palette () {
     if `:boolean gameversion == exe_chex` && (palette >= red) && (palette < (red + nred)) {
         set palette = `:number.integer RADIATIONPAL`
     }
-    if palette != `:number.integer st_palette` {
-        `st_palette = $palette:int; I_SetPalette((byte*) W_CacheLumpNum(lu_palette, PU_CACHE) + $palette:int * 768);`
+    if palette != BAR.palette {
+        set BAR.palette = palette
+        `I_SetPalette((byte*) W_CacheLumpNum(lu_palette, PU_CACHE) + $palette:int * 768);`
     }
 }
 
+;; THE DRAWING
+
+;; The graphics of the bar, by their places in C (ST_GFX).
+pin GFX = []
+
+func load (format, a, b) { `:number.integer st_load($format:text, $a:int, $b:int)` }
+
+;; ST_Init (ST_loadGraphics): the graphics, by their names in the WAD.
+func init () {
+    val has = \(name) { `:boolean W_CheckNumForName(DEH_String($name:text)) >= 0` }
+    val times = \(n, f) {
+        val v = []
+        loop i in n {
+            set v[+] = f(i)
+        }
+        v
+    }
+    set GFX.tall    = times(10, \(i) { load("STTNUM%d", i, 0) })
+    set GFX.short   = times(10, \(i) { load("STYSNUM%d", i, 0) })
+    set GFX.percent = load("STTPRCNT", 0, 0)
+    set GFX.minus   = if has("STTMINUS") => load("STTMINUS", 0, 0) => -1
+    set GFX.keys    = times(6, \(i) { load("STKEYS%d", i, 0) })
+    set GFX.arms    = load("STARMS", 0, 0)
+    ;; a weapon that the player lacks, or has
+    set GFX.weapons = times(6, \(i) { [load("STGNUM%d", i + 2, 0), GFX.short[i + 2]] })
+    set GFX.back    = load("STFB%d", `:number.integer consoleplayer`, 0)
+    if has("STBAR") {
+        set GFX.bar   = load("STBAR", 0, 0)
+        set GFX.right = -1
+    } else {
+        set GFX.bar   = load("STMBARL", 0, 0)       ;; Doom 1.0: in two halves
+        set GFX.right = load("STMBARR", 0, 0)
+    }
+    ;; the faces, in the order of ST_STRAIGHT, ... above
+    val faces = []
+    loop i in 5 {
+        loop j in 3 {
+            set faces[+] = load("STFST%d%d", i, j)
+        }
+        set faces[+] = load("STFTR%d0", i, 0)
+        set faces[+] = load("STFTL%d0", i, 0)
+        set faces[+] = load("STFOUCH%d", i, 0)
+        set faces[+] = load("STFEVL%d", i, 0)
+        set faces[+] = load("STFKILL%d", i, 0)
+    }
+    set faces[+] = load("STFGOD0", 0, 0)
+    set faces[+] = load("STFDEAD0", 0, 0)
+    set GFX.faces = faces
+}
+
+;; An icon: at (x, y), one of the graphics `of` (their places), the one
+;; that is on the screen (-1: none).
+func icon (x, y, of) {
+    [x = x, y = y, of = of, old = -1]
+}
+
+;; STlib_updateMultIcon: the icon `w` shows its graphic `v` (-1: it stays
+;; as it is), if it is another, or all is drawn again.
+func show_icon (w, v, all) {
+    if (v == -1) || ((v == w.old) && !all) {
+        return(nil)
+    }
+    val x = w.x
+    val y = w.y
+    if w.old != -1 {
+        val old = w.of[w.old]
+        `st_erase($old:int, $x:int, $y:int);`
+    }
+    val g = w.of[v]
+    `st_draw($g:int, $x:int, $y:int);`
+    set w.old = v
+}
+
+;; A number: its right end at (x, y).
+func number (font, digits, x, y, n) {
+    val f = font[0]
+    val minus = GFX.minus
+    `st_number($f:int, $minus:int, $digits:int, $x:int, $y:int, $n:int);`
+}
+func percent (x, y, n, all) {
+    if all {
+        val g = GFX.percent
+        `st_draw($g:int, $x:int, $y:int);`
+    }
+    number(GFX.tall, 3, x, y, n)
+}
+
+;; The icons of the bar, new at each level.
+pin ICONS = []
+func icons () {
+    set ICONS.weapons = []
+    loop i in 6 {
+        set ICONS.weapons[+] = icon(111 + ((i % 3) * 12), 172 + ((i // 3) * 10), GFX.weapons[i])
+    }
+    set ICONS.face = icon(143, 168, GFX.faces)
+    set ICONS.keys = [icon(239, 171, GFX.keys), icon(239, 181, GFX.keys), icon(239, 191, GFX.keys)]
+    set ICONS.arms = false              ;; the background of the weapons
+}
+
+;; ST_Start: a level starts, or a game is loaded.
+var started = false
+func start () {
+    if started {
+        `I_SetPalette(W_CacheLumpNum(lu_palette, PU_CACHE));`
+    }
+    set started = true
+    `plyr = &players[consoleplayer]; memcpy(oldweaponsowned, plyr->weaponowned, sizeof(oldweaponsowned));`
+    set BAR.first = true
+    set BAR.face = 0
+    set BAR.palette = -1
+    set BAR.health = -1
+    set BAR.keys = [-1, -1, -1]
+    set BAR.ammo = (tb.WEAPONS[`:number.integer plyr->readyweapon`]).ammo
+    icons()
+}
+
+;; A number that is not drawn, and only clears its place, but before Doom
+;; 1.5 (the one of the original: an ammunition of 1994 is not seen).
+val NOTHING = 1994
+
+;; The rows of the four ammunitions (the cells are the last).
+val AMMO_Y = &[173, 179, 191, 185]
+
+;; ST_drawWidgets: what is on the bar: the numbers always, the icons if
+;; they changed, or all of it.
+func draw_bar (all) {
+    val dm = `:boolean deathmatch`
+    val am = BAR.ammo
+    number(GFX.tall, 3, 44, 171, if am => `:number.integer plyr->ammo[$am:int]` => NOTHING)
+    loop i, y in AMMO_Y {
+        number(GFX.short, 3, 288, y, `:number.integer plyr->ammo[$i:int]`)
+        number(GFX.short, 3, 314, y, `:number.integer plyr->maxammo[$i:int]`)
+    }
+    percent(90, 171, `:number.integer plyr->health`, all)
+    percent(221, 171, `:number.integer plyr->armorpoints`, all)
+    if all || (ICONS.arms != BAR.arms) {
+        val g = GFX.arms
+        if BAR.arms {
+            `st_draw($g:int, ST_ARMSBGX, ST_ARMSBGY);`
+        } else {
+            `st_erase($g:int, ST_ARMSBGX, ST_ARMSBGY);`
+        }
+        set ICONS.arms = BAR.arms
+    }
+    if !dm {
+        loop i, w in ICONS.weapons {
+            show_icon(w, `:number.integer plyr->weaponowned[$i:int + 1]`, all)
+        }
+    }
+    show_icon(ICONS.face, BAR.face, all)
+    loop i, w in ICONS.keys {
+        show_icon(w, BAR.keys[i], all)
+    }
+    if dm {
+        number(GFX.tall, 2, 138, 171, BAR.frags)
+    }
+}
+
+;; ST_Drawer: the color of the screen, and the bar, but in a full screen
+;; with no map. All of it at first, or if `again`, else what changed.
+func draw (full, again) {
+    val bar = !full || `:boolean automapactive`
+    val all = BAR.first || again
+    set BAR.first = false
+    st_palette()
+    if bar {
+        if all {
+            val g = GFX.bar
+            val right = GFX.right
+            val face = if `:boolean netgame` => GFX.back => -1
+            `st_background($g:int, $right:int, $face:int);`
+        }
+        draw_bar(all)
+    }
+}
+
+`ST_START     = $start;        a_inc(ST_START);`
+`ST_INIT      = $init;         a_inc(ST_INIT);`
 `ST_RESPONDER = $st_responder; a_inc(ST_RESPONDER);`
 `ST_TICKER    = $st_ticker;    a_inc(ST_TICKER);`
-`ST_PALETTE   = $st_palette;   a_inc(ST_PALETTE);`
 
-
-[]
+[ draw = draw ]

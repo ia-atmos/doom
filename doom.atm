@@ -18,10 +18,12 @@
 ;;      wipe.atm    the screen wipe
 ;;      wi.atm      the intermission
 ;;      fi.atm      the finale
-;;      st.atm      the face of the status bar
+;;      st.atm      the status bar and the cheats
 ;;      hu.atm      the messages and the chat
 ;;      menu.atm    the keys of the menus
-;;      am.atm      the keys of the automap
+;;      am.atm      the automap: its keys, its window, its marks
+;;      cheat.atm   the words of the cheats
+;;      display.atm what a frame shows, and who gets an event
 ;;      flow.atm    the flow: the title, the demos, the levels
 ;;      game/       the logic of the game, rewritten: game/thinkers.atm
 ;;                  (the thinkers of C and the tasks), game/specials/

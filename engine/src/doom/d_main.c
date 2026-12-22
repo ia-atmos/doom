@@ -129,6 +129,7 @@ void D_ConnectNetGame(void);
 void D_CheckNetGame(void);
 
 
+#ifndef D_MAIN_ATM   // these are display.atm's in the program
 //
 // D_ProcessEvents
 // Send all the events of the given timestamp down the responder chain
@@ -148,9 +149,7 @@ void D_ProcessEvents (void)
 	G_Responder (ev);
     }
 }
-
-
-
+#endif
 
 //
 // D_Display
@@ -160,6 +159,7 @@ void D_ProcessEvents (void)
 // wipegamestate can be set to -1 to force a wipe on the next draw
 gamestate_t     wipegamestate = GS_DEMOSCREEN;
 
+#ifndef D_MAIN_ATM   // these are display.atm's in the program
 boolean D_Display (void)
 {
     static  boolean		viewactivestate = false;
@@ -287,6 +287,7 @@ boolean D_Display (void)
 
     return wipe;
 }
+#endif
 
 static void EnableLoadingDisk(void)
 {

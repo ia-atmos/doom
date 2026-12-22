@@ -1,7 +1,7 @@
 # What is still C
 
-On 2026-12-22, after slice 6 and after the port of A1, A3 to A11, B1,
-B2 and D (marked Done). The goal of the author:
+On 2026-12-22, after slice 6 and after the port of all of it but A2
+and C (marked Done). The goal of the author:
 everything but the graphics engine in Atmos. Lines of functions are
 counted without comments and blanks; lines of files, whole. What the
 tests reach was seen with a breakpoint on each function named, over the
@@ -29,8 +29,8 @@ tests reach was seen with a breakpoint on each function named, over the
 |---|------|-------|-------|
 | B1 | **Done** (`am.atm`; the drawing stays). The automap: its window (zoom, pan, follow, marks) is logic; its lines are drawing | 1177 (file), about a third logic | `am_map.c` |
 | B2 | **Done** (`hu.atm`; the drawing stays). The widgets of the messages: the text of a line, and its drawing | 347 (file) | `hu_lib.c` |
-| B3 | The widgets of the status bar, and the bar | 293 (file), 310 | `st_lib.c`, `st_stuff.c` |
-| B4 | What a frame shows, by the state of the game (`D_Display`); who gets an event (`D_ProcessEvents`) | about 130 | `d_main.c` |
+| B3 | **Done** (`st.atm`; the drawing of a number and of an icon stays). The widgets of the status bar, and the bar | 293 (file), 310 | `st_lib.c`, `st_stuff.c` |
+| B4 | **Done** (`display.atm`). What a frame shows, by the state of the game (`D_Display`); who gets an event (`D_ProcessEvents`) | about 130 | `d_main.c` |
 
 ## C. The state
 
@@ -56,7 +56,7 @@ actions goes by the table, and not by its task. The test `deh` covers
 
 The renderer (`r_*.c`), the WAD, the video, the sound device, the
 network (`d_net.c`, `d_loop.c`), the configuration and the start
-(`d_main.c` but B4), the loaders of the geometry (`p_setup.c`, 362
+(`d_main.c`), the loaders of the geometry (`p_setup.c`, 362
 lines: the author, 2026-12-21), `statdump.c`; the oracle (`c/main.c`)
 and the test platform.
 

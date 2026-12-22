@@ -1,0 +1,133 @@
+;; WHAT A FRAME SHOWS, AND WHO GETS AN EVENT
+;;
+;; At each frame (D_Display), by the state of the game: a level (its view
+;; or its map, the bar, the messages, the border of a small view), the
+;; intermission, the finale, or a page of the title; over it, the pause
+;; and the menu. A screen of another state than the last one needs a wipe
+;; (wipe.atm). And the events of the keys, the mouse and the stick
+;; (D_ProcessEvents): to the menu, else to the game.
+;;
+;; d_main.c is included, with these two left out by a guard (D_MAIN_ATM):
+;; the start of the engine stays.
+
+import "game/thinkers.atm"
+val bar = import "st.atm"
+
+```:prelude.c
+#define D_MAIN_ATM
+#include "d_main.c"
+
+static AVal DS_EVENTS = A_NIL_INIT;
+static event_t* DS_EV;
+
+// Called by the engine (d_loop.c), before each tic that it builds.
+void D_ProcessEvents (void) {
+    doom_start();
+    doom_fn(DS_EVENTS, 0);
+}
+```
+
+;; D_ProcessEvents: all the events that came, unless a demo is being
+;; stored.
+func events () {
+    if `:boolean storedemo` {
+        return(nil)
+    }
+    loop {
+        until `:boolean (DS_EV = D_PopEvent()) == NULL`
+        if !`:boolean M_Responder(DS_EV)` {
+            `G_Responder(DS_EV);`
+        }
+    }
+}
+`DS_EVENTS = $events; a_inc(DS_EVENTS);`
+
+;; THE LAST FRAME: the state of the game, if the view was active, if a
+;; menu or the help was on, if the view had the full screen; and for how
+;; many frames the border is still to draw (the screen of the original
+;; had three buffers).
+pin LAST = [state = -1, view = false, menu = false, help = false, full = false, border = 0]
+
+val LEVEL = `:number.integer GS_LEVEL`
+
+;; D_Display: true if the frame needs a wipe.
+func display () {
+    if `:boolean setsizeneeded` {
+        `R_ExecuteSetViewSize();`
+        set LAST.state = -1             ;; the background again
+        set LAST.border = 3
+    }
+    val state = `:number.integer gamestate`
+    val wipe = state != `:number.integer wipegamestate`
+    if wipe {
+        `wipe_StartScreen(0, 0, SCREENWIDTH, SCREENHEIGHT);`
+    }
+    val level = (state == LEVEL) && `:boolean gametic`      ;; a level that runs
+    val map = `:boolean automapactive`
+    if level {
+        `HU_Erase();`
+        if map {
+            `AM_Drawer();`
+        }
+        val full = `:boolean viewheight == SCREENHEIGHT`
+        val help = LAST.help && !`:boolean inhelpscreens`   ;; it was just put away
+        bar.draw(full, wipe || (LAST.full && !full) || help)
+        set LAST.full = full
+    }
+    match state {
+        `:number.integer GS_INTERMISSION` => `WI_Drawer();`
+        `:number.integer GS_FINALE`       => `F_Drawer();`
+        `:number.integer GS_DEMOSCREEN`   => `D_PageDrawer();`
+        else => nil
+    }
+    `I_UpdateNoBlit();`
+    if level {
+        if !map {
+            `R_RenderPlayerView(&players[displayplayer]);`
+        }
+        `HU_Drawer();`
+    }
+    if (state != LAST.state) && (state != LEVEL) {
+        `I_SetPalette(W_CacheLumpName(DEH_String("PLAYPAL"), PU_CACHE));`
+    }
+    if state == LEVEL {
+        border(map)
+    }
+    if `:boolean testcontrols` {
+        `V_DrawMouseSpeedBox(testcontrols_mousespeed);`
+    }
+    set LAST.menu = `:boolean menuactive`
+    set LAST.view = `:boolean viewactive`
+    set LAST.help = `:boolean inhelpscreens`
+    set LAST.state = `:number.integer gamestate`
+    `wipegamestate = gamestate;`
+    if `:boolean paused` {
+        val y = if `:boolean automapactive` => 4 => (`:number.integer viewwindowy` + 4)
+        `V_DrawPatchDirect(viewwindowx + (scaledviewwidth - 68) / 2, $y:int, W_CacheLumpName(DEH_String("M_PAUSE"), PU_CACHE));`
+    }
+    `M_Drawer();`                       ;; over everything
+    `NetUpdate();`
+    wipe
+}
+
+;; The border of a view smaller than the screen: made when a level comes
+;; to the screen, and drawn for three frames after what may have covered
+;; it: a menu, or a view that was not active.
+func border (map) {
+    if LAST.state != LEVEL {
+        set LAST.view = false
+        `R_FillBackScreen();`
+    }
+    if map || `:boolean scaledviewwidth == SCREENWIDTH` {
+        return(nil)
+    }
+    if `:boolean menuactive` || LAST.menu || !LAST.view {
+        set LAST.border = 3
+    }
+    if LAST.border > 0 {
+        `R_DrawViewBorder();`
+        set LAST.border = LAST.border - 1
+    }
+}
+
+[ display = display ]

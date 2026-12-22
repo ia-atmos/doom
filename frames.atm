@@ -6,6 +6,7 @@
 ;; frames, and the game waits.
 
 val wipe = import "wipe.atm"
+val screen = import "display.atm"
 
 task Frames () {
     loop on :frame {
@@ -13,7 +14,7 @@ task Frames () {
         `TryRunTics(); st = a_chk_aborted(DOOM_ST);`
         `S_UpdateSounds(players[consoleplayer].mo);`
         if `:boolean screenvisible && !nodrawers` {
-            val changed = `:boolean D_Display()`
+            val changed = screen.display()
             `st = a_chk_aborted(DOOM_ST);`
             if changed {
                 await wipe.Wipe()

@@ -201,12 +201,16 @@ pixel_t			*st_backing_screen;
 // main player in game
 player_t*	plyr; 
 
+#ifndef ST_ATM   // these are st.atm's in the program
 // ST_Start() has just been called
 static boolean		st_firsttime;
+#endif
 
 // lump number for PLAYPAL
 static int		lu_palette;
 
+
+#ifndef ST_ATM   // these are st.atm's in the program
 // used for making messages go away
 static int		st_msgcounter=0;
 
@@ -310,7 +314,8 @@ int	st_faceindex = 0;
 static int	keyboxes[3]; 
 
 // a random number per tick
-int	st_randomnumber;  
+int	st_randomnumber;
+#endif
 
 cheatseq_t cheat_mus = CHEAT("idmus", 2);
 cheatseq_t cheat_god = CHEAT("iddqd", 0);
@@ -335,6 +340,7 @@ cheatseq_t cheat_clev = CHEAT("idclev", 2);
 cheatseq_t cheat_mypos = CHEAT("idmypos", 0);
 
 
+#ifndef ST_ATM   // these are st.atm's in the program
 //
 // STATUS BAR CODE
 //
@@ -1177,4 +1183,4 @@ void ST_Init (void)
     ST_loadData();
     st_backing_screen = (pixel_t *) Z_Malloc(ST_WIDTH * ST_HEIGHT * sizeof(*st_backing_screen), PU_STATIC, 0);
 }
-
+#endif
