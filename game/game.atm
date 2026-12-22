@@ -13,7 +13,8 @@
 ;; of it stays C until its part. The player and its thing are structs of C; a spot is
 ;; a pointer to a map thing of C (`:native.pointer`).
 
-import bit
+import bit, math, to
+val fx = import "../fx.atm"
 import "thinkers.atm"
 val rnd = import "random.atm"
 val collide = import "collide.atm"
@@ -81,68 +82,6 @@ void G_SaveGame (int slot, char* description) {
     gg_cmd_emit("send.save");
 }
 
-// The joystick, in the command: its part of a move or a turn, and the
-// moves it takes (joyxmove, joyymove, joystrafemove are scaled in place,
-// as the original). `speed` is 0 or 1.
-static int gg_clamp (int v) { return (v > FRACUNIT) ? FRACUNIT : (v < -FRACUNIT) ? -FRACUNIT : v; }
-
-static int gg_joy_side (int speed) {        // with strafe: the x of the stick
-    int side = 0;
-    if (use_analog && joyxmove) {
-        joyxmove = gg_clamp(joyxmove * joystick_move_sensitivity / 10);
-        side += FixedMul(sidemove[speed], joyxmove);
-    } else if (joystick_move_sensitivity) {
-        if (joyxmove > 0) side += sidemove[speed];
-        if (joyxmove < 0) side -= sidemove[speed];
-    }
-    return side;
-}
-
-static int gg_joy_turn (int tspeed) {       // with no strafe: the x of the stick
-    int turn = 0;
-    if (use_analog && joyxmove) {
-        joyxmove = FixedMul(FixedMul(joyxmove, joyxmove), joyxmove);
-        joyxmove = joyxmove * joystick_turn_sensitivity / 10;
-        turn -= FixedMul(angleturn[1], joyxmove);
-    } else if (joystick_turn_sensitivity) {
-        if (joyxmove > 0) turn -= angleturn[tspeed];
-        if (joyxmove < 0) turn += angleturn[tspeed];
-    }
-    return turn;
-}
-
-static int gg_joy_forward (int speed) {     // the y of the stick
-    int forward = 0;
-    if (use_analog && joyymove) {
-        joyymove = gg_clamp(joyymove * joystick_move_sensitivity / 10);
-        forward -= FixedMul(forwardmove[speed], joyymove);
-    } else if (joystick_move_sensitivity) {
-        if (joyymove < 0) forward += forwardmove[speed];
-        if (joyymove > 0) forward -= forwardmove[speed];
-    }
-    return forward;
-}
-
-static int gg_joy_strafe (int speed) {      // the strafe axis of the stick
-    int side = 0;
-    if (use_analog && joystrafemove) {
-        joystrafemove = gg_clamp(joystrafemove * joystick_move_sensitivity / 10);
-        side += FixedMul(sidemove[speed], joystrafemove);
-    } else if (joystick_move_sensitivity) {
-        if (joystrafemove < 0) side -= sidemove[speed];
-        if (joystrafemove > 0) side += sidemove[speed];
-    }
-    return side;
-}
-
-// The key of a weapon pressed (weapon_keys), or -1.
-static int gg_weapon_key (void) {
-    for (int i = 0; i < arrlen(weapon_keys); ++i) {
-        if (gamekeydown[*weapon_keys[i]]) return i;
-    }
-    return -1;
-}
-
 static AVal GG_TICKER = A_NIL_INIT, GG_PLAYDEMO = A_NIL_INIT;
 static AVal GG_BEGINREC = A_NIL_INIT, GG_STATUS = A_NIL_INIT;
 static AVal GG_INITNEW = A_NIL_INIT, GG_NEWGAME = A_NIL_INIT, GG_LOADGAME = A_NIL_INIT, GG_SAVEGAME = A_NIL_INIT;
@@ -190,6 +129,7 @@ static int gg_par33 (void) {
 ```
 
 val FRACBITS = 16
+val FRACUNIT = fx.unit
 val MAXPLAYERS = `:number.integer MAXPLAYERS`
 val BODYQUESIZE = `:number.integer BODYQUESIZE`
 
@@ -492,9 +432,137 @@ val SLOWTURNTICS = 6
 
 func ticdup () { `:number.integer ticdup` }
 
+;; The stick: its axes (the turn, the move, the strafe), which last until
+;; its next event; and the weapon asked: the one after (1), the one before
+;; (-1), or 0.
+val STICK = [x = 0, y = 0, strafe = 0]
+var asked = 0
+
+;; The part of the axis `k` in a move of `amount`: all of it, by a digital
+;; stick; by an analog one, a share of it (and the axis stays scaled, as
+;; in the original).
+func stick (k, amount) {
+    val v = STICK[k]
+    val sens = `:number.integer joystick_move_sensitivity`
+    ifs {
+        v == 0 => 0
+        `:boolean use_analog` => {
+            set STICK[k] = math.max(-FRACUNIT, math.min(FRACUNIT, (v * sens) // 10))
+            fx.mul(amount, STICK[k])
+        }
+        sens == 0 => 0
+        else => if v > 0 => amount => -amount
+    }
+}
+
+;; The part of the stick in a turn, to the right: by an analog one, the
+;; cube of its axis, finer near the center.
+func stick_turn (tspeed) {
+    val v = STICK.x
+    val sens = `:number.integer joystick_turn_sensitivity`
+    ifs {
+        v == 0 => 0
+        `:boolean use_analog` => {
+            set STICK.x = (fx.mul(fx.mul(v, v), v) * sens) // 10
+            fx.mul(turn(1), STICK.x)
+        }
+        sens == 0 => 0
+        else => if v > 0 => turn(tspeed) => -turn(tspeed)
+    }
+}
+
+;; SetMouseButtons, SetJoyButtons: the buttons of the mouse, or of the
+;; stick, by their `bits`; one that goes down may ask for a weapon.
+func set_buttons (bits, mouse) {
+    val n    = if mouse => `:number.integer MAX_MOUSE_BUTTONS` => `:number.integer MAX_JOY_BUTTONS`
+    val prev = if mouse => `:number.integer mousebprevweapon` => `:number.integer joybprevweapon`
+    val next = if mouse => `:number.integer mousebnextweapon` => `:number.integer joybnextweapon`
+    loop i in n {
+        val down = bit.and(bits, bit.shl(1, i)) != 0
+        val was = if mouse => `:boolean mousebuttons[$i:int]` => `:boolean joybuttons[$i:int]`
+        if down && !was {
+            ifs {
+                i == prev => { set asked = -1 }
+                i == next => { set asked = 1 }
+            }
+        }
+        val b = if down => 1 => 0
+        if mouse {
+            `mousebuttons[$i:int] = $b:int;`
+        } else {
+            `joybuttons[$i:int] = $b:int;`
+        }
+    }
+}
+
+;; THE WEAPONS THAT THE PLAYER ASKS FOR
+
+;; The order of the weapons for the keys of the next and of the previous
+;; one: the weapon, and the number of its key.
+val WP = [
+    fist = `:number.integer wp_fist`, chainsaw = `:number.integer wp_chainsaw`,
+    pistol = `:number.integer wp_pistol`, shotgun = `:number.integer wp_shotgun`,
+    super = `:number.integer wp_supershotgun`, chaingun = `:number.integer wp_chaingun`,
+    missile = `:number.integer wp_missile`, plasma = `:number.integer wp_plasma`,
+    bfg = `:number.integer wp_bfg`,
+]
+val WP_ORDER = [
+    [WP.fist, WP.fist], [WP.chainsaw, WP.fist], [WP.pistol, WP.pistol],
+    [WP.shotgun, WP.shotgun], [WP.super, WP.shotgun], [WP.chaingun, WP.chaingun],
+    [WP.missile, WP.missile], [WP.plasma, WP.plasma], [WP.bfg, WP.bfg],
+]
+
+;; WeaponSelectable: a weapon of this game, that the player has; not the
+;; fist, if it has the chainsaw, but with the berserk.
+func selectable (w) {
+    ifs {
+        (w == WP.super) && `:boolean logical_gamemission == doom` => false
+        ((w == WP.plasma) || (w == WP.bfg)) && `:boolean gamemission == doom && gamemode == shareware` => false
+        `:boolean !players[consoleplayer].weaponowned[$w:int]` => false
+        (w == WP.fist) && `:boolean players[consoleplayer].weaponowned[wp_chainsaw] && !players[consoleplayer].powers[pw_strength]` => false
+        else => true
+    }
+}
+
+;; G_NextWeapon: the number of the next weapon (`dir` 1) or of the one
+;; before (-1) that the player may take, from the one it has or that comes
+;; up.
+func next_weapon (dir) {
+    val w = `:number.integer players[consoleplayer].pendingweapon == wp_nochange ? players[consoleplayer].readyweapon : players[consoleplayer].pendingweapon`
+    var i = 0
+    loop {
+        until WP_ORDER[i][0] == w
+        set i = i + 1
+        if i == #WP_ORDER {
+            `I_Error("Internal error: weapon %d not present in weapon_order_table", $w:int);`
+        }
+    }
+    val first = i
+    loop {
+        set i = (i + dir + #WP_ORDER) % #WP_ORDER
+        until (i == first) || selectable(WP_ORDER[i][0])
+    }
+    WP_ORDER[i][1]
+}
+
+;; The number of the key of a weapon that is down, or nil.
+val WP_KEYS = [
+    `:number.integer key_weapon1`, `:number.integer key_weapon2`, `:number.integer key_weapon3`,
+    `:number.integer key_weapon4`, `:number.integer key_weapon5`, `:number.integer key_weapon6`,
+    `:number.integer key_weapon7`, `:number.integer key_weapon8`,
+]
+func weapon_key () {
+    loop i, key in WP_KEYS {
+        if `:boolean gamekeydown[$key:int]` {
+            return(i)
+        }
+    }
+    return(nil)
+}
+
 ;; If a turn is held: the keys, the mouse buttons, the stick.
 func turning () {
-    `:boolean joyxmove < 0 || joyxmove > 0 || gamekeydown[key_right] || gamekeydown[key_left] || mousebuttons[mousebturnright] || mousebuttons[mousebturnleft]`
+    (STICK.x != 0) || `:boolean gamekeydown[key_right] || gamekeydown[key_left] || mousebuttons[mousebturnright] || mousebuttons[mousebturnleft]`
 }
 
 ;; 1. The turn that speeds up: slow for its first 6 tics.
@@ -643,22 +711,22 @@ func build (st) {
     if strafe {
         if right { set side = side + smove(speed) }
         if left  { set side = side - smove(speed) }
-        set side = side + `:number.integer gg_joy_side($speed:int)`
+        set side = side + stick(:x, smove(speed))
     } else {
         if right { set angle = angle - turn(tspeed) }
         if left  { set angle = angle + turn(tspeed) }
-        set angle = angle + `:number.integer gg_joy_turn($tspeed:int)`
+        set angle = angle - stick_turn(tspeed)
     }
     if `:boolean gamekeydown[key_up]`   { set forward = forward + fmove(speed) }
     if `:boolean gamekeydown[key_down]` { set forward = forward - fmove(speed) }
-    set forward = forward + `:number.integer gg_joy_forward($speed:int)`
+    set forward = forward - stick(:y, fmove(speed))
     if `:boolean gamekeydown[key_strafeleft] || joybuttons[joybstrafeleft] || mousebuttons[mousebstrafeleft]` {
         set side = side - smove(speed)
     }
     if `:boolean gamekeydown[key_straferight] || joybuttons[joybstraferight] || mousebuttons[mousebstraferight]` {
         set side = side + smove(speed)
     }
-    set side = side + `:number.integer gg_joy_strafe($speed:int)`
+    set side = side + stick(:strafe, smove(speed))
     `TC->chatchar = HU_dequeueChatChar();`
     if `:boolean gamekeydown[key_fire] || mousebuttons[mousebfire] || joybuttons[joybfire]` {
         `TC->buttons |= BT_ATTACK;`
@@ -668,15 +736,11 @@ func build (st) {
     }
     set st.use = false
     ;; a weapon: the next or the previous, else a key of a weapon
-    if `:boolean gamestate == GS_LEVEL && next_weapon != 0` {
-        `TC->buttons |= BT_CHANGE | (G_NextWeapon(next_weapon) << BT_WEAPONSHIFT);`
-    } else {
-        val w = `:number.integer gg_weapon_key()`
-        if w >= 0 {
-            `TC->buttons |= BT_CHANGE | ($w:int << BT_WEAPONSHIFT);`
-        }
+    val w = if (asked != 0) && `:boolean gamestate == GS_LEVEL` => next_weapon(asked) => weapon_key()
+    if w {
+        `TC->buttons |= BT_CHANGE | ($w:int << BT_WEAPONSHIFT);`
     }
-    `next_weapon = 0;`
+    set asked = 0
     if `:boolean mousebuttons[mousebforward]`  { set forward = forward + fmove(speed) }
     if `:boolean mousebuttons[mousebbackward]` { set forward = forward - fmove(speed) }
     ;; the mouse
@@ -762,7 +826,10 @@ func load_level () {
     `gameaction = ga_nothing;`
     `Z_CheckHeap();`
     `memset(gamekeydown, 0, sizeof(gamekeydown));`
-    `joyxmove = joyymove = joystrafemove = 0; mousex = mousey = 0;`
+    set STICK.x = 0
+    set STICK.y = 0
+    set STICK.strafe = 0
+    `mousex = mousey = 0;`
     `paused = false;`
     `gg_cmd_emit("send.clear");`
     `memset(mousearray, 0, sizeof(mousearray)); memset(joyarray, 0, sizeof(joyarray));`
@@ -804,10 +871,10 @@ func responder () {
         `testcontrols_mousespeed = abs(GG_EV->data2);`
     }
     if keydown && (data1 == `:number.integer key_prevweapon`) {
-        `next_weapon = -1;`
+        set asked = -1
     } else {
         if keydown && (data1 == `:number.integer key_nextweapon`) {
-            `next_weapon = 1;`
+            set asked = 1
         }
     }
     ifs {
@@ -828,13 +895,15 @@ func responder () {
             false
         }
         kind == `:number.integer ev_mouse` => {
-            `SetMouseButtons(GG_EV->data1);`
+            set_buttons(data1, true)
             `mousex = GG_EV->data2 * (mouseSensitivity + 5) / 10; mousey = GG_EV->data3 * (mouseSensitivity + 5) / 10;`
             true
         }
         kind == `:number.integer ev_joystick` => {
-            `SetJoyButtons(GG_EV->data1);`
-            `joyxmove = GG_EV->data2; joyymove = GG_EV->data3; joystrafemove = GG_EV->data4;`
+            set_buttons(data1, false)
+            set STICK.x = `:number.integer GG_EV->data2`
+            set STICK.y = `:number.integer GG_EV->data3`
+            set STICK.strafe = `:number.integer GG_EV->data4`
             true
         }
         else => false
@@ -856,6 +925,41 @@ var demo_n = 0
 
 val DEMOMARKER = 0x80
 
+;; The name of the version of a demo, for a message.
+val VERSIONS = &[
+    .[104] = "v1.4", .[105] = "v1.5", .[106] = "v1.6/v1.666",
+    .[107] = "v1.7/v1.7a", .[108] = "v1.8", .[109] = "v1.9", .[111] = "v1.91 hack demo?",
+]
+func version_name (v) {
+    ifs {
+        VERSIONS[v] => VERSIONS[v]
+        (v >= 0) && (v <= 4) => "v1.0/v1.1/v1.2"
+        else => to.stringf("%d.%d (unknown)", v // 100, v % 100)
+    }
+}
+
+;; G_ReadDemoTiccmd: the command of the player `i`, from the bytes of the
+;; demo: its moves, its turn (two bytes, if `longtics`), its buttons. The
+;; marker in their place ends the demo (one recorded with -turbo may write
+;; it as a move).
+func read_command (i) {
+    if `:boolean *demo_p == DEMOMARKER` {
+        `G_CheckDemoStatus();`
+        return(nil)
+    }
+    val byte = \{ `:number.integer gg_demo_byte()` }
+    val forward = byte()
+    val side = byte()
+    val angle = if `:boolean longtics` {
+        val low = byte()
+        low + bit.shl(byte(), 8)
+    } else {
+        bit.shl(byte(), 8)
+    }
+    val buttons = byte()
+    `{ ticcmd_t* c = &players[$i:int].cmd; c->forwardmove = (signed char) $forward:int; c->sidemove = (signed char) $side:int; c->angleturn = $angle:int; c->buttons = $buttons:int; }`
+}
+
 ;; G_DoPlayDemo: the header of the demo (defdemoname): its version, the
 ;; skill, the level, the options, the players; then the game.
 func play_demo () {
@@ -870,7 +974,8 @@ func play_demo () {
         `longtics = true;`
     } else {
         if (version != `:number.integer G_VanillaVersionCode()`) && !(`:boolean gameversion <= exe_doom_1_2` && old) {
-            `I_Error("Demo is from a different game version!\n(read %i, should be %i)\n\n*** You may need to upgrade your version of Doom to v1.9. ***\n    See: https://www.doomworld.com/classicdoom/info/patches.php\n    This appears to be %s.", $version:int, G_VanillaVersionCode(), DemoVersionDescription($version:int));`
+            val what = version_name(version)
+            `I_Error("Demo is from a different game version!\n(read %i, should be %i)\n\n*** You may need to upgrade your version of Doom to v1.9. ***\n    See: https://www.doomworld.com/classicdoom/info/patches.php\n    This appears to be %s.", $version:int, G_VanillaVersionCode(), $what:text);`
         }
     }
     val skill = `:number.integer gg_demo_byte()`
@@ -906,7 +1011,7 @@ task Playback (n) {
             set e.ended = true
         } else {
             val i = e.player
-            `G_ReadDemoTiccmd(&players[$i:int].cmd);`       ;; its bytes (g_game.c)
+            read_command(i)
         }
         until e.ended
     }
@@ -1049,7 +1154,7 @@ task Record () {
                     `IncreaseDemoBuffer();`
                 }
             }
-            `G_ReadDemoTiccmd(&players[$i:int].cmd);`  ;; the same as the demo
+            read_command(i)                         ;; the same as the demo
         }
     }
 }

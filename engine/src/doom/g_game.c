@@ -160,6 +160,7 @@ fixed_t         forwardmove[2] = {0x19, 0x32};
 fixed_t         sidemove[2] = {0x18, 0x28}; 
 fixed_t         angleturn[3] = {640, 1280, 320};    // + slow turn 
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 static int *weapon_keys[] = {
     &key_weapon1,
     &key_weapon2,
@@ -192,6 +193,7 @@ static const struct
     { wp_plasma,          wp_plasma },
     { wp_bfg,             wp_bfg }
 };
+#endif
 
 #define SLOWTURNTICS	6 
  
@@ -208,6 +210,7 @@ static boolean *mousebuttons = &mousearray[1];  // allow [-1]
 int             mousex;
 int             mousey;         
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 static int      dclicktime;
 static boolean  dclickstate;
 static int      dclicks; 
@@ -219,6 +222,8 @@ static int      dclicks2;
 static int      joyxmove;
 static int      joyymove;
 static int      joystrafemove;
+#endif
+
 static boolean  joyarray[MAX_JOY_BUTTONS + 1]; 
 static boolean *joybuttons = &joyarray[1];		// allow [-1] 
  
@@ -233,6 +238,7 @@ int		bodyqueslot;
 int             vanilla_savegame_limit = 1;
 int             vanilla_demo_limit = 1;
  
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 int G_CmdChecksum (ticcmd_t* cmd) 
 { 
     size_t		i;
@@ -327,7 +333,9 @@ static int G_NextWeapon(int direction)
 // Builds a ticcmd from all of the available inputs
 // or reads it from the demo buffer. 
 // If recording a demo, write it out 
-// 
+//
+#endif
+
 #ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_BuildTiccmd (ticcmd_t* cmd, int maketic) 
 { 
@@ -729,6 +737,7 @@ void G_DoLoadLevel (void)
 } 
 #endif
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 static void SetJoyButtons(unsigned int buttons_mask)
 {
     int i;
@@ -786,7 +795,9 @@ static void SetMouseButtons(unsigned int buttons_mask)
 //
 // G_Responder  
 // Get info needed to make ticcmd_ts for the players.
-// 
+//
+#endif
+
 #ifndef G_GAME_ATM   // these are game/game.atm's in the program
 boolean G_Responder (event_t* ev) 
 { 
@@ -1332,6 +1343,7 @@ void G_ScreenShot (void)
  
 
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 // DOOM Par Times
 static const int pars[4][10] =
 { 
@@ -1354,8 +1366,8 @@ static const int cpars[32] =
 static const int chexpars[6] =
 { 
     0,120,360,480,200,360
-}; 
- 
+};
+#endif
 
 //
 // G_DoCompleted 
@@ -1963,6 +1975,7 @@ G_InitNew
 #define DEMOMARKER		0x80
 
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_ReadDemoTiccmd (ticcmd_t* cmd) 
 { 
     if (*demo_p == DEMOMARKER) 
@@ -1987,7 +2000,8 @@ void G_ReadDemoTiccmd (ticcmd_t* cmd)
     }
 
     cmd->buttons = (unsigned char)*demo_p++; 
-} 
+}
+#endif
 
 // Increase the size of the demo buffer to allow unlimited demos
 
@@ -2181,6 +2195,7 @@ void G_DeferedPlayDemo(const char *name)
     gameaction = ga_playdemo; 
 } 
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 // Generate a string describing a demo version
 
 static const char *DemoVersionDescription(int version)
@@ -2221,6 +2236,7 @@ static const char *DemoVersionDescription(int version)
         return resultbuf;
     }
 }
+#endif
 
 #ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_DoPlayDemo (void)
