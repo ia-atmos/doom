@@ -1,0 +1,89 @@
+;; THE TELEPORT (p_telept.c)
+;;
+;; A thing that crosses the front of a line of teleport goes to the
+;; landing of a sector of its tag, where it kills what is there, with a
+;; fog at both ends.
+
+val thinkers = import "../thinkers.atm"
+val collide = import "../collide.atm"
+val spawner = import "../spawn.atm"
+val sectors = import "sectors.atm"
+
+```:prelude.c
+#include "doomstat.h"
+#include "p_local.h"
+#include "r_state.h"
+#include "s_sound.h"
+#include "sounds.h"
+#include "tables.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
+
+static AVal TP_GO = A_NIL_INIT;
+
+int EV_Teleport (line_t* line, int side, mobj_t* thing) {
+    return doom_fn(TP_GO, 3, (int) (line - lines), side, th_find(thing));
+}
+```
+
+val FRACUNIT = `:number.integer FRACUNIT`
+val FOG = `:number.integer MT_TFOG`
+
+;; The landing of the tag `t` (its slot), or nil: in the first sector of
+;; the tag that has one, the first in the order of the thinkers.
+func landing (t) {
+    var sec = sectors.tagged(t, -1)
+    loop {
+        if sec < 0 {
+            return(nil)
+        }
+        val m = thinkers.find_thing(\(s) {
+            `:boolean MO($s:int)->type == MT_TELEPORTMAN && MO($s:int)->subsector->sector == &sectors[$sec:int]`
+        })
+        if m {
+            return(m)
+        }
+        set sec = sectors.tagged(t, sec)
+    }
+}
+
+;; A fog at (x, y, z), with its sound.
+func fog (x, y, z) {
+    val s = spawner.spawn_mobj(x, y, z, FOG)
+    `S_StartSound(MO($s:int), sfx_telept);`
+}
+
+;; EV_Teleport: the thing `s` crosses the line `l` from `side`; true if it
+;; went. A missile does not go, nor one that comes from behind (which so
+;; can leave the teleport).
+func go (l, side, s) {
+    if `:boolean MO($s:int)->flags & MF_MISSILE` || (side == 1) {
+        return(false)
+    }
+    val m = landing(`:number.integer lines[$l:int].tag`)
+    if m == nil {
+        return(false)
+    }
+    val oldx = `:number.integer MO($s:int)->x`
+    val oldy = `:number.integer MO($s:int)->y`
+    val oldz = `:number.integer MO($s:int)->z`
+    val x = `:number.integer MO($m:int)->x`
+    val y = `:number.integer MO($m:int)->y`
+    if !collide.teleport_move(s, x, y) {
+        return(false)
+    }
+    ;; the first executable of Final Doom leaves the height
+    `if (gameversion != exe_final) MO($s:int)->z = MO($s:int)->floorz;`
+    `if (MO($s:int)->player) MO($s:int)->player->viewz = MO($s:int)->z + MO($s:int)->player->viewheight;`
+    fog(oldx, oldy, oldz)
+    val an = `:number.integer MO($m:int)->angle >> ANGLETOFINESHIFT`
+    fog(x + (20 * `:number.integer finecosine[$an:int]`), y + (20 * `:number.integer finesine[$an:int]`),
+        `:number.integer MO($s:int)->z`)
+    `if (MO($s:int)->player) MO($s:int)->reactiontime = 18;`      ;; a stop
+    `MO($s:int)->angle = MO($m:int)->angle;`
+    `MO($s:int)->momx = MO($s:int)->momy = MO($s:int)->momz = 0;`
+    true
+}
+
+`TP_GO = $go; a_inc(TP_GO);`
+
+[ go = go ]

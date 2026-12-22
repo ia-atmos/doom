@@ -16,6 +16,7 @@
 import vector
 import "../thinkers.atm"
 val sectors = import "sectors.atm"
+val teleport = import "teleport.atm"
 
 ```:prelude.c
 #define P_SPEC_ATM
@@ -141,7 +142,7 @@ func strobe (l) {
         set s = sectors.tagged(t, s)
     }
 }
-func tele (l, side) { `EV_Teleport(&lines[$l:int], $side:int, ln_thing);` }
+func tele (l, side) { teleport.go(l, side, `:number.integer th_find(ln_thing)`) }
 
 val D = [normal=`:number.integer vld_normal`, close30=`:number.integer vld_close30ThenOpen`,
           close=`:number.integer vld_close`, open=`:number.integer vld_open`,

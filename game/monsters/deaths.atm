@@ -1,0 +1,109 @@
+;; THE DEATHS THAT DO MORE (p_enemy.c)
+;;
+;; The blast of a barrel or of a rocket, the scream of a player, and the
+;; end of a level when the last of its bosses dies.
+
+val thinkers = import "../thinkers.atm"
+
+```:prelude.c
+#include "doomstat.h"
+#include "g_game.h"
+#include "p_local.h"
+#include "r_state.h"
+#include "s_sound.h"
+#include "sounds.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
+
+static AVal DT_BLAST = A_NIL_INIT, DT_SCREAM = A_NIL_INIT, DT_BOSS = A_NIL_INIT;
+
+void A_Explode (mobj_t* mo)      { doom_fn(DT_BLAST, 1, th_find(mo)); }
+void A_PlayerScream (mobj_t* mo) { doom_fn(DT_SCREAM, 1, th_find(mo)); }
+void A_BossDeath (mobj_t* mo)    { doom_fn(DT_BOSS, 1, th_find(mo)); }
+
+// The end of a boss acts on a tag, with a line that is not of the map.
+static void dt_floor (int tag, int kind) {
+    line_t junk;
+    junk.tag = tag;
+    EV_DoFloor(&junk, kind);
+}
+
+static void dt_door (int tag, int kind) {
+    line_t junk;
+    junk.tag = tag;
+    EV_DoDoor(&junk, kind);
+}
+```
+
+;; A_Explode: the blast of the thing `s`, caused by its target.
+func explode (s) {
+    `P_RadiusAttack(MO($s:int), MO($s:int)->target, 128);`
+}
+
+;; A_PlayerScream: louder in Doom 2, for one that died by little less than
+;; to go in pieces.
+func player_scream (s) {
+    `S_StartSound(MO($s:int), (gamemode == commercial && MO($s:int)->health < -50) ? sfx_pdiehi : sfx_pldeth);`
+}
+
+val FATSO   = `:number.integer MT_FATSO`
+val BABY    = `:number.integer MT_BABY`
+val BRUISER = `:number.integer MT_BRUISER`
+val CYBORG  = `:number.integer MT_CYBORG`
+val SPIDER  = `:number.integer MT_SPIDER`
+
+;; If the death of the last one of the kind `k` ends the level (or opens
+;; its end). Before Ultimate Doom (CheckBossEnd), any kind did in the map
+;; 8, but a baron after the first episode.
+func ends (k, episode, level) {
+    ifs {
+        `:boolean gamemode == commercial` => (level == 7) && ((k == FATSO) || (k == BABY))
+        `:boolean gameversion < exe_ultimate` => (level == 8) && ((k != BRUISER) || (episode == 1))
+        episode == 1 => (level == 8) && (k == BRUISER)
+        episode == 2 => (level == 8) && (k == CYBORG)
+        episode == 3 => (level == 8) && (k == SPIDER)
+        episode == 4 => ((level == 6) && (k == CYBORG)) || ((level == 8) && (k == SPIDER))
+        else => level == 8
+    }
+}
+
+;; A_BossDeath: with a player alive, and no other thing of the kind of `s`
+;; alive, a floor or a door of the tag 666 (or 667) moves, or the level
+;; ends.
+func boss_death (s) {
+    val k = `:number.integer MO($s:int)->type`
+    val episode = `:number.integer gameepisode`
+    val level = `:number.integer gamemap`
+    if !ends(k, episode, level) {
+        return(nil)
+    }
+    val player = loop i in `:number.integer MAXPLAYERS` {
+        until `:boolean playeringame[$i:int] && players[$i:int].health > 0`
+    }
+    if !player {
+        return(nil)
+    }
+    val other = thinkers.find_thing(\(o) {
+        (o != s) && `:boolean MO($o:int)->type == $k:int && MO($o:int)->health > 0`
+    })
+    if other {
+        return(nil)
+    }
+    ifs {
+        `:boolean gamemode == commercial` => {
+            if k == FATSO {
+                `dt_floor(666, lowerFloorToLowest);`
+            } else {
+                `dt_floor(667, raiseToTexture);`
+            }
+        }
+        (episode == 1) || ((episode == 4) && (level == 8)) => `dt_floor(666, lowerFloorToLowest);`
+        (episode == 4) && (level == 6) => `dt_door(666, vld_blazeOpen);`
+        else => `G_ExitLevel();`
+    }
+}
+
+`DT_BLAST  = $explode;       a_inc(DT_BLAST);`
+`DT_SCREAM = $player_scream; a_inc(DT_SCREAM);`
+`DT_BOSS   = $boss_death;    a_inc(DT_BOSS);`
+
+[ boss_death = boss_death ]

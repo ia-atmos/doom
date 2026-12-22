@@ -10,6 +10,7 @@
 import "../thinkers.atm"
 val ai = import "ai.atm"
 val at = import "attacks.atm"
+val deaths = import "deaths.atm"
 val tb = import "../table.atm"
 
 ```:prelude.c
@@ -34,9 +35,6 @@ func times (f, n) {
     }
     v
 }
-
-;; A_BossDeath, of C still: the end of a level when its bosses die.
-func boss_death (s) { `A_BossDeath(MO($s:int));` }
 
 ;; THE ZOMBIEMAN: it stands and looks, chases (8 rows), aims and fires
 ;; its pistol, feels pain, dies (or in pieces), is raised.
@@ -91,7 +89,7 @@ val BARON = [
     missile = [first=tb.at(:boss.atk.1), acts=[face, face, at.bruis_attack]],
     melee   = [first=tb.at(:boss.atk.1), acts=[face, face, at.bruis_attack]],
     pain    = [first=tb.at(:boss.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:boss.die.1), acts=[no, scream, no, fall, no, no, boss_death]],
+    death   = [first=tb.at(:boss.die.1), acts=[no, scream, no, fall, no, no, deaths.boss_death]],
     raise   = [first=tb.at(:boss.raise.1), acts=times(no, 7)],
 ]
 

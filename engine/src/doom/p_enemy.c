@@ -1645,6 +1645,7 @@ void A_Fall (mobj_t *actor)
 #endif
 
 
+#ifndef P_ENEMY_ATM   // the program's (game/monsters/deaths.atm)
 //
 // A_Explode
 //
@@ -1809,6 +1810,7 @@ void A_BossDeath (mobj_t* mo)
 	
     G_ExitLevel ();
 }
+#endif
 
 
 void A_Hoof (mobj_t* mo)
@@ -2049,6 +2051,7 @@ void A_SpawnFly (mobj_t* mo)
 
 
 
+#ifndef P_ENEMY_ATM   // the program's (game/monsters/deaths.atm)
 void A_PlayerScream (mobj_t* mo)
 {
     // Default death sound.
@@ -2064,3 +2067,4 @@ void A_PlayerScream (mobj_t* mo)
     
     S_StartSound (mo, sound);
 }
+#endif

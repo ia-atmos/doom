@@ -18,70 +18,25 @@ val tb = import "table.atm"
 import "thinkers.atm"
 
 ```:prelude.c
-// p_pspr.c stays for A_BFGSpray (an action of a thing) and P_CalcSwing;
-// the rest is this module's.
-#define P_SetPsprite     P_SetPsprite_C
-#define P_BringUpWeapon  P_BringUpWeapon_C
-#define P_CheckAmmo      P_CheckAmmo_C
-#define P_FireWeapon     P_FireWeapon_C
-#define P_DropWeapon     P_DropWeapon_C
-#define A_WeaponReady    A_WeaponReady_C
-#define A_ReFire         A_ReFire_C
-#define A_CheckReload    A_CheckReload_C
-#define A_Lower          A_Lower_C
-#define A_Raise          A_Raise_C
-#define A_GunFlash       A_GunFlash_C
-#define A_Punch          A_Punch_C
-#define A_Saw            A_Saw_C
-#define A_FireMissile    A_FireMissile_C
-#define A_FireBFG        A_FireBFG_C
-#define A_FirePlasma     A_FirePlasma_C
-#define P_BulletSlope    P_BulletSlope_C
-#define P_GunShot        P_GunShot_C
-#define A_FirePistol     A_FirePistol_C
-#define A_FireShotgun    A_FireShotgun_C
-#define A_FireShotgun2   A_FireShotgun2_C
-#define A_FireCGun       A_FireCGun_C
-#define A_Light0         A_Light0_C
-#define A_Light1         A_Light1_C
-#define A_Light2         A_Light2_C
-#define A_BFGsound       A_BFGsound_C
-#define P_SetupPsprites  P_SetupPsprites_C
-#define P_MovePsprites   P_MovePsprites_C
-#include "p_pspr.c"
-#undef P_SetPsprite
-#undef P_BringUpWeapon
-#undef P_CheckAmmo
-#undef P_FireWeapon
-#undef P_DropWeapon
-#undef A_WeaponReady
-#undef A_ReFire
-#undef A_CheckReload
-#undef A_Lower
-#undef A_Raise
-#undef A_GunFlash
-#undef A_Punch
-#undef A_Saw
-#undef A_FireMissile
-#undef A_FireBFG
-#undef A_FirePlasma
-#undef P_BulletSlope
-#undef P_GunShot
-#undef A_FirePistol
-#undef A_FireShotgun
-#undef A_FireShotgun2
-#undef A_FireCGun
-#undef A_Light0
-#undef A_Light1
-#undef A_Light2
-#undef A_BFGsound
-#undef P_SetupPsprites
-#undef P_MovePsprites
+#include "doomstat.h"
+#include "p_local.h"
+#include "p_pspr.h"
+
+#define LOWERSPEED   (FRACUNIT*6)
+#define RAISESPEED   (FRACUNIT*6)
+#define WEAPONBOTTOM (128*FRACUNIT)
+#define WEAPONTOP    (32*FRACUNIT)
+
+fixed_t bulletslope;
 
 #include "m_random.h"
 #include "s_sound.h"
 #include "sounds.h"
 #include "deh_misc.h"
+
+static AVal WP_SPRAY = A_NIL_INIT;
+void A_BFGSpray (mobj_t* mo) { doom_fn(WP_SPRAY, 1, th_find(mo)); }
+#define MOS(s) ((mobj_t*) th_ptr(s))
 
 // The task of this module, which C keeps with no reference.
 static AVal WP_TASK = A_NIL_INIT;
@@ -962,6 +917,25 @@ func move_psprites (p) {
     }
     `PS($p:int, ps_flash)->sx = PS($p:int, ps_weapon)->sx; PS($p:int, ps_flash)->sy = PS($p:int, ps_weapon)->sy;`
 }
+
+;; A_BFGSpray: the ball `s` of the BFG ends: 40 rays from the player that
+;; fired it, over 90 degrees, each of which hurts the thing that it aims
+;; at.
+func bfg_spray (s) {
+    loop i in 40 {
+        `P_AimLineAttack(MOS($s:int)->target, MOS($s:int)->angle - ANG90/2 + ANG90/40*$i:int, 16*64*FRACUNIT);`
+        if `:boolean linetarget` {
+            `P_SpawnMobj(linetarget->x, linetarget->y, linetarget->z + (linetarget->height>>2), MT_EXTRABFG);`
+            var damage = 0
+            loop j in 15 {
+                set damage = damage + bit.and(random(), 7) + 1
+            }
+            `P_DamageMobj(linetarget, MOS($s:int)->target, MOS($s:int)->target, $damage:int);`
+        }
+    }
+}
+
+`WP_SPRAY = $bfg_spray; a_inc(WP_SPRAY);`
 
 spawn {
     val me = pub

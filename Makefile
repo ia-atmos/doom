@@ -52,7 +52,8 @@ ATM_OUT  := $(OUT)/engine/src/doom/f_wipe.o $(OUT)/engine/src/doom/wi_stuff.o \
             $(OUT)/engine/src/doom/p_lights.o $(OUT)/engine/src/doom/p_doors.o \
             $(OUT)/engine/src/doom/p_plats.o $(OUT)/engine/src/doom/p_ceilng.o \
             $(OUT)/engine/src/doom/p_floor.o $(OUT)/engine/src/doom/p_switch.o \
-            $(OUT)/engine/src/doom/p_spec.o $(OUT)/engine/src/doom/p_user.o \
+            $(OUT)/engine/src/doom/p_spec.o $(OUT)/engine/src/doom/p_telept.o \
+            $(OUT)/engine/src/doom/p_user.o \
             $(OUT)/engine/src/doom/p_pspr.o $(OUT)/engine/src/doom/p_mobj.o \
             $(OUT)/engine/src/doom/p_maputl.o $(OUT)/engine/src/doom/p_map.o \
             $(OUT)/engine/src/doom/p_sight.o $(OUT)/engine/src/doom/p_enemy.o \
