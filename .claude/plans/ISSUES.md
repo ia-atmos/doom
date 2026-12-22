@@ -117,3 +117,4 @@ no decision needed), **done**, **closed** (settled with no change),
 | 116 | Slice 3, the player and its weapons | done 2026-12-17 |
 | 117 | Slice 4, the objects and the monsters | done 2026-12-18 |
 | 118 | C files included with renamed functions: their internal calls go to C | done 2026-12-22 (guards) |
+| 119 | What is still C (`doc/c-left.md`) | open (2026-12-22) |
