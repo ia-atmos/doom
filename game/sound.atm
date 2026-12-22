@@ -16,6 +16,7 @@
 import bit
 import "thinkers.atm"
 val rnd = import "random.atm"
+val tb = import "table.atm"
 
 ```:prelude.c
 #include "i_sound.h"
@@ -29,6 +30,9 @@ val rnd = import "random.atm"
 #include "p_local.h"
 #include "w_wad.h"
 #include "z_zone.h"
+
+// the musics that played: their lumps, for the device
+musicinfo_t S_music[NUMMUSIC];
 
 // the configuration (d_main.c, the menu)
 int sfxVolume = 8;
@@ -118,7 +122,7 @@ func init (sfxv, musicv) {
         set channels[i] = [sfx = 0, origin = nil, handle = 0, pitch = 0]
     }
     set paused = false
-    `for (int i = 1; i < NUMSFX; i++) S_sfx[i].lumpnum = S_sfx[i].usefulness = -1;`
+    `for (int i = 1; i < NUMSFX; i++) S_sfx[i].lumpnum = -1;`
 }
 
 ;; S_SetSfxVolume.
@@ -137,8 +141,6 @@ func stop_channel (i) {
         if `:boolean I_SoundIsPlaying($h:int)` {
             `I_StopSound($h:int);`
         }
-        val s = c.sfx
-        `S_sfx[$s:int].usefulness--;`
         set c.sfx = 0
         set c.origin = nil
     }
@@ -197,8 +199,7 @@ func get_channel (o, s) {
         set i = 0
         loop {
             until i == n
-            val p = channels[i].sfx
-            until `:boolean S_sfx[$p:int].priority >= S_sfx[$s:int].priority`
+            until (tb.SOUNDS[channels[i].sfx]).priority >= (tb.SOUNDS[s]).priority
             set i = i + 1
         }
         if i == n {
@@ -246,9 +247,10 @@ func start_sound (o, s) {
         `I_Error("Bad sfx #: %d", $s:int);`
     }
     var pitch = NORM_PITCH
-    if `:boolean S_sfx[$s:int].link` {
-        set vol = vol + `:number.integer S_sfx[$s:int].volume`
-        set pitch = `:number.integer S_sfx[$s:int].pitch`
+    val x = tb.SOUNDS[s]
+    if x.link {
+        set vol = vol + x.volume
+        set pitch = x.pitch
         if vol < 1 {
             return(nil)
         }
@@ -287,7 +289,6 @@ func start_sound (o, s) {
     if i == nil {
         return(nil)
     }
-    `if (S_sfx[$s:int].usefulness++ < 0) S_sfx[$s:int].usefulness = 1;`
     `if (S_sfx[$s:int].lumpnum < 0) S_sfx[$s:int].lumpnum = I_GetSfxLumpNum(&S_sfx[$s:int]);`
     set channels[i].pitch = pitch
     set channels[i].handle = `:number.integer I_StartSound(&S_sfx[$s:int], $i:int, $vol:int, $sep:int, $pitch:int)`
@@ -320,8 +321,8 @@ func update (l) {
                 var vol = volume
                 var sep = NORM_SEP
                 var stopped = false
-                if `:boolean S_sfx[$s:int].link` {
-                    set vol = vol + `:number.integer S_sfx[$s:int].volume`
+                if (tb.SOUNDS[s]).link {
+                    set vol = vol + (tb.SOUNDS[s]).volume
                     if vol < 1 {
                         stop_channel(i)
                         set stopped = true
@@ -362,8 +363,9 @@ func change_music (m0, looping) {
         return(nil)
     }
     stop_music()
+    val lump = tb.name(tb.MUSICS[m - 1])
     `{ musicinfo_t* mu = &S_music[$m:int]; char name[9];`
-    `  if (!mu->lumpnum) { M_snprintf(name, sizeof(name), "d_%s", DEH_String(mu->name)); mu->lumpnum = W_GetNumForName(name); }`
+    `  if (!mu->lumpnum) { M_snprintf(name, sizeof(name), "d_%s", DEH_String($lump:text)); mu->lumpnum = W_GetNumForName(name); }`
     `  mu->data = W_CacheLumpNum(mu->lumpnum, PU_STATIC); mu->handle = I_RegisterSong(mu->data, W_LumpLength(mu->lumpnum));`
     `  I_PlaySong(mu->handle, $looping:int); }`
     set playing = m

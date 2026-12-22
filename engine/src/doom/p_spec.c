@@ -48,6 +48,7 @@
 #include "sounds.h"
 
 
+#ifndef P_SPEC_ATM   // the program's (game/specials/anims.atm)
 //
 // Animating textures and planes
 // There is another anim_t used in wi_stuff, unrelated.
@@ -126,6 +127,7 @@ animdef_t		animdefs[] =
 
 anim_t		anims[MAXANIMS];
 anim_t*		lastanim;
+#endif   // P_SPEC_ATM
 
 
 //
@@ -142,6 +144,7 @@ line_t *linespeciallist[MAXLINEANIMS1_2];
 
 
 
+#ifndef P_SPEC_ATM   // the program's (game/specials/anims.atm)
 void P_InitPicAnims (void)
 {
     int		i;
@@ -192,8 +195,7 @@ void P_InitPicAnims (void)
 //
 // UTILITIES
 //
-
-
+#endif   // P_SPEC_ATM
 
 #ifndef P_SPEC_ATM   // the program's (game/specials/sectors.atm, lines.atm, switches.atm)
 //

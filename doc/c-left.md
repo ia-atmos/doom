@@ -1,7 +1,7 @@
 # What is still C
 
-On 2026-12-22, after slice 6 and after the port of A1, A3 to A7, B1, B2
-and D (marked Done). The goal of the author:
+On 2026-12-22, after slice 6 and after the port of A1, A3 to A11, B1,
+B2 and D (marked Done). The goal of the author:
 everything but the graphics engine in Atmos. Lines of functions are
 counted without comments and blanks; lines of files, whole. What the
 tests reach was seen with a breakpoint on each function named, over the
@@ -18,10 +18,10 @@ tests reach was seen with a breakpoint on each function named, over the
 | A5 | **Done** (`game/specials/teleport.atm`). The teleport (`EV_Teleport`) | 132 (file) | `p_telept.c` | `teleport` |
 | A6 | **Done** (`game/map.atm`; the overrun of the intercepts stays, as it writes over variables of C). A thing in and out of its block and sector (`P_SetThingPosition`), the overrun of the intercepts | 116 | `p_maputl.c` | Yes, but the overrun |
 | A7 | **Done** (`game/weapons.atm`). The spray of the BFG (`A_BFGSpray`) | 22 | `p_pspr.c` | `bfg` |
-| A8 | The next weapon, the buttons of the mouse and the stick, the requests of a game, a load, a demo, the bytes of a demo | 235 | `g_game.c` | In part; the next weapon, `nextweapon` |
-| A9 | The random numbers | 72 (file) | `m_random.c` | Yes |
-| A10 | The sequences of the cheats | 89 (file) | `m_cheat.c` | In part |
-| A11 | Data: the weapons, the sounds and musics, the switches and the animated flats | 357 (files), 62 | `d_items.c`, `sounds.c`, `p_switch.c`, `p_spec.c` | Yes |
+| A8 | **Done** (`game/game.atm`; what the engine asks before the program starts stays: the requests of a game, a load, a demo, the version of the game, the memory of a demo). The next weapon, the buttons of the mouse and the stick, the requests of a game, a load, a demo, the bytes of a demo | 235 | `g_game.c` | `nextweapon`, `mouse`, `joy`, `joyanalog`, the demos |
+| A9 | **Done** (`game/random.atm`). The random numbers | 72 (file) | `m_random.c` | Yes |
+| A10 | **Done** (`cheat.atm`; the words stay in C, for DeHackEd). The sequences of the cheats | 89 (file) | `m_cheat.c` | `cheats`; not a good music, which ends the shareware |
+| A11 | **Done** (`game/info.atm`, `game/specials/switches.atm`, `anims.atm`). Data: the weapons, the sounds and musics, the switches and the animated flats | 357 (files), 62 | `d_items.c`, `sounds.c`, `p_switch.c`, `p_spec.c` | Yes; the arrays of C were also compared, item by item |
 
 ## B. The screens: logic mixed with drawing
 
@@ -62,6 +62,6 @@ and the test platform.
 
 ## F. Dead in the program
 
-`G_CmdChecksum`, `P_AllocateThinker`, `AM_getIslope`,
-`AM_updateLightLev`, and the 13 functions renamed away in the files that
-are included with no guard (`p_tick.c`, `p_switch.c`, `p_setup.c`).
+`P_AllocateThinker`, `AM_getIslope`, `AM_updateLightLev`, and the 10
+functions renamed away in the files that are included with no guard
+(`p_tick.c`, `p_setup.c`).

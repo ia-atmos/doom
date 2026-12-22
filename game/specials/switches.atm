@@ -17,25 +17,32 @@
 ;; array as a thing (whether the sound is heard, and so M_Random, depends
 ;; on it).
 ;;
-;; p_switch.c is included, with the functions that this module takes
-;; renamed; P_InitSwitchList and its table stay. P_UpdateSpecials of
-;; p_spec.c is this module's (lines.atm includes p_spec.c).
+;; p_switch.c leaves the build. P_UpdateSpecials of p_spec.c is this
+;; module's (lines.atm includes p_spec.c).
 
 import iter, vector, data
 import "../thinkers.atm"
+val anims = import "anims.atm"
 
 ```:prelude.c
-#define P_ChangeSwitchTexture P_ChangeSwitchTexture_C
-#define P_StartButton         P_StartButton_C
-#define P_UseSpecialLine      P_UseSpecialLine_C
-#include "p_switch.c"
-#undef P_ChangeSwitchTexture
-#undef P_StartButton
-#undef P_UseSpecialLine
+#include "deh_main.h"
+#include "doomdef.h"
+#include "doomstat.h"
+#include "g_game.h"
+#include "i_system.h"
+#include "p_local.h"
+#include "r_state.h"
+#include "s_sound.h"
+#include "sounds.h"
+
+button_t buttonlist[MAXBUTTONS];
+
 // of p_spec.c, included by lines.atm
 extern short numlinespecials;
 extern line_t* linespeciallist[];
-void spec_animate (void);
+
+static AVal SW_INIT = A_NIL_INIT;
+void P_InitSwitchList (void) { doom_fn(SW_INIT, 0); }
 
 // The task of this module, to which the events of C go (doom_emit_to_v).
 static AVal SW_TASK = A_NIL_INIT;
@@ -102,6 +109,46 @@ static int* sw_texture (int l, int where) {
 val BUTTONTIME = `:number.integer BUTTONTIME`
 val MAXBUTTONS = `:number.integer MAXBUTTONS`
 
+;; THE SWITCHES: a wall SW1x whose pair is SW2x, by the first version of
+;; the game that has it: the shareware, the registered, and Doom 2.
+val NAMES = &[
+    [
+        "BRCOM", "BRN1", "BRN2", "BRNGN", "BROWN", "COMM", "COMP", "DIRT", "EXIT",
+        "GRAY", "GRAY1", "METAL", "PIPE", "SLAD", "STARG", "STON1", "STON2",
+        "STONE", "STRTN",
+    ],
+    [
+        "BLUE", "CMT", "GARG", "GSTON", "HOT", "LION", "SATYR", "SKIN", "VINE",
+        "WOOD",
+    ],
+    [
+        "PANEL", "ROCK", "MET2", "WDMET", "BRIK", "MOD1", "ZIM", "STON6", "TEK",
+        "MARB", "SKULL",
+    ],
+]
+
+;; The textures of the switches, in pairs: the one of an even place has
+;; its other at the next.
+val SWITCHES = []
+
+;; P_InitSwitchList: the ones of this version.
+func init () {
+    val n = ifs {
+        `:boolean gamemode == registered || gamemode == retail` => 2
+        `:boolean gamemode == commercial` => 3
+        else => 1
+    }
+    loop i in n {
+        loop _, x in NAMES[i] {
+            val a = "SW1" ++ x
+            val b = "SW2" ++ x
+            set SWITCHES[+] = `:number.integer R_TextureNumForName(DEH_String($a:text))`
+            set SWITCHES[+] = `:number.integer R_TextureNumForName(DEH_String($b:text))`
+        }
+    }
+}
+`SW_INIT = $init; a_inc(SW_INIT);`
+
 func special (l)    { `:number.integer lines[$l:int].special` }
 func texture (l, w) { `:number.integer *sw_texture($l:int, $w:int)` }
 func set_texture (l, w, t) { `*sw_texture($l:int, $w:int) = $t:int;` }
@@ -147,13 +194,11 @@ func change (l, again) {
         `lines[$l:int].special = 0;`
     }
     val sound = if special(l) == 11 => `:number.integer sfx_swtchx` => `:number.integer sfx_swtchn`
-    val n = `:number.integer numswitches * 2`
-    loop i in n {
-        val sw = `:number.integer switchlist[$i:int]`
+    loop i, sw in SWITCHES {
         loop w in 3 {
             if sw == texture(l, w) {
                 `S_StartSound(buttonlist->soundorg, $sound:int);`
-                set_texture(l, w, `:number.integer switchlist[$i:int ^ 1]`)
+                set_texture(l, w, SWITCHES[if (i % 2) == 0 => i + 1 => i - 1])
                 if again {
                     button(l, w, sw, BUTTONTIME)
                 }
@@ -270,7 +315,7 @@ func update () {
             `G_ExitLevel();`
         }
     }
-    `spec_animate();`
+    anims.animate()
     ;; the walls that scroll (special 48)
     loop i in `:number.integer numlinespecials` {
         if `:boolean linespeciallist[$i:int]->special == 48` {

@@ -10,8 +10,7 @@
 ;;
 ;; p_spec.c is included, with what the program has (here, in sectors.atm
 ;; and in switches.atm) left out by a guard, P_SPEC_ATM: what stays of it
-;; is the table of the animations (P_InitPicAnims) and the emulation of
-;; the overrun of the donut.
+;; is the emulation of the overrun of the donut.
 
 import vector
 import "../thinkers.atm"
@@ -22,17 +21,6 @@ val teleport = import "teleport.atm"
 ```:prelude.c
 #define P_SPEC_ATM
 #include "p_spec.c"
-
-// The textures and flats that animate, at this tic (switches.atm).
-void spec_animate (void) {
-    for (anim_t* a = anims; a < lastanim; a++) {
-        for (int i = a->basepic; i < a->basepic + a->numpics; i++) {
-            int pic = a->basepic + ((leveltime / a->speed + i) % a->numpics);
-            if (a->istexture) texturetranslation[i] = pic;
-            else              flattranslation[i] = pic;
-        }
-    }
-}
 
 // The task of this module, to which the events of C go (doom_emit_to_v).
 static AVal LN_TASK = A_NIL_INIT;

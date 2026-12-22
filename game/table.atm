@@ -27,11 +27,13 @@ val info = import "info.atm"
 #include "p_mobj.h"
 #include "i_system.h"
 #include "m_argv.h"
+#include "m_misc.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
 
 state_t states[NUMSTATES];
 mobjinfo_t mobjinfo[NUMMOBJTYPES];
 weaponinfo_t weaponinfo[NUMWEAPONS];
+sfxinfo_t S_sfx[NUMSFX];        // for the device (i_sound.c)
 const char *sprnames[NUMSPRITES+1];
 
 // the actions that the rows name (C or the program)
@@ -202,12 +204,14 @@ static int tb_flag (const char* name) {
     return 0;
 }
 
-static int tb_sound (const char* name) {
-    for (int s = 1; s < NUMSFX; s++) {
-        if (strcmp(S_sfx[s].name, name) == 0) return s;
-    }
-    I_Error("game/table.atm: no sound %s", name);
-    return 0;
+static void tb_sfx (int i, const char* name, int priority, int link, int pitch, int volume) {
+    sfxinfo_t* x = &S_sfx[i];
+    M_StringCopy(x->name, name, sizeof(x->name));
+    x->priority = priority;
+    x->link = (link >= 0) ? &S_sfx[link] : NULL;
+    x->pitch = pitch;
+    x->volume = volume;
+    x->numchannels = -1;
 }
 
 // The field `j` of the kind `i`: mobjinfo_t is 23 ints.
@@ -276,13 +280,20 @@ func row (t) {
     if t => ROW[t] => 0
 }
 
+val SFX = do {
+    val ix = []
+    loop i, x in info.sounds {
+        set ix[x.name] = i
+    }
+    ix
+}
+
 ;; The index of the sound of the tag `t` (0, sfx_None, for none).
 func sound (t) {
     if !t {
         return(0)
     }
-    val n = name(t)
-    `:number.integer tb_sound($n:text)`
+    SFX[t]
 }
 
 ;; THE TABLE FOR THE PROGRAM, by the indices of C (the index of a row
@@ -295,6 +306,7 @@ func sound (t) {
 val ROWS  = []
 val KINDS = []
 val WEAPONS = []    ;; by weapontype_t: [ammo, up, down, ready, atk, flash], indices
+val SOUNDS = []     ;; by sfxenum_t: [name, priority, link (nil: none), pitch, volume]
 val DOOMED = []     ;; the first kind of each number of the map (doomednum)
 
 ;; What a patch changed of the play, and not only of its numbers: the rows
@@ -405,6 +417,8 @@ val DEH_WEAPON = [
     .[:firing_frame]   = [:flash],
 ]
 
+val DEH_SFX = [.[:value] = [:priority], .[:zero_2] = [:pitch], .[:zero_3] = [:volume]]
+
 ;; What DeHackEd changed, in order, over the tables.
 func dehacked () {
     loop d in `:number.integer TB_NDEH` {
@@ -414,6 +428,7 @@ func dehacked () {
         match `:number.integer TB_DEH[$d:int].section` {
             `:number.integer DEH_FRAME`  => change(ROWS[i], DEH_ROW[k], v)
             `:number.integer DEH_THING`  => change(KINDS[i], DEH_KIND[k], v)
+            `:number.integer DEH_SOUND`  => change(SOUNDS[i], DEH_SFX[k], v)
             `:number.integer DEH_POINTER` => {
                 val x = ROWS[i]
                 set x.act = (info.rows[v]).act
@@ -496,6 +511,12 @@ func fill () {
             atk = row(w.atk), flash = row(w.flash),
         ]
     }
+    loop i, x in info.sounds {
+        set SOUNDS[i] = [
+            name = x.name, priority = x.priority, link = x.link && SFX[x.link],
+            pitch = x.pitch || -1, volume = x.volume || -1,
+        ]
+    }
     dehacked()
     ;; and to C
     loop i, r in info.rows {
@@ -514,6 +535,14 @@ func fill () {
         val m2 = x.misc2
         val a = if x.act => name(x.act) => ""
         `tb_row($i:int, $sp:int, $frame:int, $tics:int, $a:text, $next:int, $m1:int, $m2:int);`
+    }
+    loop i, x in SOUNDS {
+        val n = name(x.name)
+        val priority = x.priority
+        val link = x.link || -1
+        val pitch = x.pitch
+        val volume = x.volume
+        `tb_sfx($i:int, $n:text, $priority:int, $link:int, $pitch:int, $volume:int);`
     }
     loop i, w in WEAPONS {
         val v = [w.ammo, w.up, w.down, w.ready, w.atk, w.flash]
@@ -541,4 +570,4 @@ func fill () {
 
 `TB_FILL = $fill; a_inc(TB_FILL);`
 
-[ROWS=ROWS, KINDS=KINDS, WEAPONS=WEAPONS, DOOMED=DOOMED, at=at, state=state, kind=kind, act=act, CHANGED=CHANGED]
+[ROWS=ROWS, KINDS=KINDS, WEAPONS=WEAPONS, SOUNDS=SOUNDS, DOOMED=DOOMED, at=at, state=state, kind=kind, act=act, CHANGED=CHANGED, name=name, MUSICS=info.musics]

@@ -1,0 +1,89 @@
+;; THE TEXTURES AND THE FLATS THAT ANIMATE (p_spec.c)
+;;
+;; An animation is a range of the textures of the walls, or of the flats,
+;; in the order of the WAD, from a first to a last: at each tic, each
+;; shows the next one of its range, by the translations that the renderer
+;; reads.
+
+import "../thinkers.atm"
+
+```:prelude.c
+#include "deh_main.h"
+#include "doomstat.h"
+#include "i_system.h"
+#include "r_data.h"
+#include "r_state.h"
+#include "w_wad.h"
+
+static AVal AN_INIT = A_NIL_INIT;
+void P_InitPicAnims (void) { doom_fn(AN_INIT, 0); }
+```
+
+val DEFS = &[
+    [wall=false, first="NUKAGE1", last="NUKAGE3", speed=8],
+    [wall=false, first="FWATER1", last="FWATER4", speed=8],
+    [wall=false, first="SWATER1", last="SWATER4", speed=8],
+    [wall=false, first="LAVA1", last="LAVA4", speed=8],
+    [wall=false, first="BLOOD1", last="BLOOD3", speed=8],
+    [wall=false, first="RROCK05", last="RROCK08", speed=8],
+    [wall=false, first="SLIME01", last="SLIME04", speed=8],
+    [wall=false, first="SLIME05", last="SLIME08", speed=8],
+    [wall=false, first="SLIME09", last="SLIME12", speed=8],
+    [wall=true, first="BLODGR1", last="BLODGR4", speed=8],
+    [wall=true, first="SLADRIP1", last="SLADRIP3", speed=8],
+    [wall=true, first="BLODRIP1", last="BLODRIP4", speed=8],
+    [wall=true, first="FIREWALA", last="FIREWALL", speed=8],
+    [wall=true, first="GSTFONT1", last="GSTFONT3", speed=8],
+    [wall=true, first="FIRELAV3", last="FIRELAVA", speed=8],
+    [wall=true, first="FIREMAG1", last="FIREMAG3", speed=8],
+    [wall=true, first="FIREBLU1", last="FIREBLU2", speed=8],
+    [wall=true, first="ROCKRED1", last="ROCKRED3", speed=8],
+    [wall=true, first="BFALL1", last="BFALL4", speed=8],
+    [wall=true, first="SFALL1", last="SFALL4", speed=8],
+    [wall=true, first="WFALL1", last="WFALL4", speed=8],
+    [wall=true, first="DBRAIN1", last="DBRAIN4", speed=8],
+]
+
+;; The animations of this WAD: [wall, base, n, speed], `base` the first of
+;; the range and `n` how many.
+val ANIMS = []
+
+;; P_InitPicAnims: the ones whose first texture or flat the WAD has.
+func init () {
+    loop _, d in DEFS {
+        val a = d.first
+        val z = d.last
+        val there = if d.wall {
+            `:boolean R_CheckTextureNumForName(DEH_String($a:text)) != -1`
+        } else {
+            `:boolean W_CheckNumForName(DEH_String($a:text)) != -1`
+        }
+        if there {
+            val last = if d.wall => `:number.integer R_TextureNumForName(DEH_String($z:text))` => `:number.integer R_FlatNumForName(DEH_String($z:text))`
+            val base = if d.wall => `:number.integer R_TextureNumForName(DEH_String($a:text))` => `:number.integer R_FlatNumForName(DEH_String($a:text))`
+            if last <= base {
+                `I_Error("P_InitPicAnims: bad cycle from %s to %s", DEH_String($a:text), DEH_String($z:text));`
+            }
+            set ANIMS[+] = [wall = d.wall, base = base, n = last - base + 1, speed = d.speed]
+        }
+    }
+}
+`AN_INIT = $init; a_inc(AN_INIT);`
+
+;; Each to the next one of its range, by the time of the level.
+func animate () {
+    val time = `:number.integer leveltime`
+    loop _, a in ANIMS {
+        val step = time // a.speed
+        loop i in (a.base, a.base + a.n) {
+            val pic = a.base + ((step + i) % a.n)
+            if a.wall {
+                `texturetranslation[$i:int] = $pic:int;`
+            } else {
+                `flattranslation[$i:int] = $pic:int;`
+            }
+        }
+    }
+}
+
+[ animate = animate ]
