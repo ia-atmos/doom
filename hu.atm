@@ -7,7 +7,8 @@
 ;;
 ;; In the engine, it was all of engine/src/doom/hu_stuff.c, which is out
 ;; of the build of this program (the engine all in C still has it). The
-;; widgets that draw the lines stay in engine/src/doom/hu_lib.c.
+;; widgets that draw and erase the lines stay in engine/src/doom/hu_lib.c,
+;; which is included with their text left out by a guard (HU_LIB_ATM).
 ;;
 ;; The engine emits, to the task Hud only:
 ;;
@@ -27,7 +28,6 @@
 #include "deh_main.h"
 #include "i_input.h"
 #include "i_swap.h"
-#include "hu_lib.h"
 #include "hu_stuff.h"
 #include "m_controls.h"
 #include "m_menu.h"
@@ -35,6 +35,9 @@
 #include "s_sound.h"
 #include "w_wad.h"
 #include "z_zone.h"
+
+#define HU_LIB_ATM
+#include "hu_lib.c"
 
 // What the engine reads or binds of the display.
 char *chat_macros[10];
@@ -48,10 +51,7 @@ boolean chat_on;
 static hu_textline_t w_title;
 static hu_stext_t    w_message;
 static hu_itext_t    w_chat;
-static hu_itext_t    w_inputbuffer[MAXPLAYERS];
 static boolean       message_on;
-static boolean       always_off = false;
-static char          chat_dest[MAXPLAYERS];
 
 #define HU_TITLEX	0
 #define HU_TITLEY	(167 - SHORT(hu_font[0]->height))
@@ -109,9 +109,6 @@ void HU_Start (void) {
                     hu_font, HU_FONTSTART, &message_on);
     HUlib_initTextLine(&w_title, HU_TITLEX, HU_TITLEY, hu_font, HU_FONTSTART);
     HUlib_initIText(&w_chat, HU_INPUTX, HU_INPUTY, hu_font, HU_FONTSTART, &chat_on);
-    for (int i=0 ; i<MAXPLAYERS ; i++) {
-        HUlib_initIText(&w_inputbuffer[i], 0, 0, 0, 0, &always_off);
-    }
     if (HU_ON) {
         doom_emit_to(HU, "hu.start");
     }
@@ -186,39 +183,11 @@ char HU_dequeueChatChar (void) {
     return c;
 }
 
-// The lines that the other players typed, a character per tic in their
-// commands: true if one ended, to this player, and went to the screen.
-static int hu_incoming (void) {
-    int i, rc, ret = 0;
-    char c;
-    for (i=0 ; i<MAXPLAYERS; i++) {
-        if (!playeringame[i])
-            continue;
-        if (i != consoleplayer && (c = players[i].cmd.chatchar)) {
-            if (c <= HU_BROADCAST)
-                chat_dest[i] = c;
-            else {
-                rc = HUlib_keyInIText(&w_inputbuffer[i], c);
-                if (rc && c == KEY_ENTER) {
-                    if (w_inputbuffer[i].l.len
-                        && (chat_dest[i] == consoleplayer+1
-                            || chat_dest[i] == HU_BROADCAST)) {
-                        HUlib_addMessageToSText(&w_message,
-                                                DEH_String(player_names[i]),
-                                                w_inputbuffer[i].l.l);
-                        ret = 1;
-                        if ( gamemode == commercial )
-                            S_StartSound(0, sfx_radio);
-                        else if (gameversion > exe_doom_1_2)
-                            S_StartSound(0, sfx_tink);
-                    }
-                    HUlib_resetIText(&w_inputbuffer[i]);
-                }
-            }
-            players[i].cmd.chatchar = 0;
-        }
-    }
-    return ret;
+// The text of a line on the screen.
+static void hu_put (hu_textline_t* l, const char* text) {
+    M_StringCopy(l->l, text, sizeof(l->l));
+    l->len = strlen(l->l);
+    l->needsupdate = 4;
 }
 
 // A message of the player, which the screen shows later: it must last,
@@ -244,6 +213,80 @@ pin H = [
     nobrainers = 0,
     maps       = nil,
 ]
+
+;; THE LINES TYPED (hu_lib.c)
+
+val LINE_MAX  = `:number HU_MAXLINELENGTH`
+val BROADCAST = `:number HU_BROADCAST`
+val ENTER     = `:number KEY_ENTER`
+val BACKSPACE = `:number KEY_BACKSPACE`
+
+;; HUlib_keyInIText: the line `line` after the key `c`, a capital letter,
+;; a sign or a digit at its end, a backspace, or enter, which changes
+;; nothing; nil for another key, which is not of a line.
+func key_in (line, c) {
+    val up = if (c >= 97) && (c <= 122) => c - 32 => c
+    ifs {
+        (up >= 32) && (up <= 95) => {
+            val s = line ++ ""
+            if #s < LINE_MAX {
+                set s[+] = up
+            }
+            s
+        }
+        up == BACKSPACE => {
+            val s = line ++ ""
+            if #s > 0 {
+                set s[#] = nil
+            }
+            s
+        }
+        up == ENTER => line
+        else => nil
+    }
+}
+
+;; A message to the screen.
+func message (text) {
+    `hu_put(&w_message.l[0], $text:text);`
+}
+
+;; The lines that the other players type, a character per tic in their
+;; commands, and who each is to (BROADCAST, or a player plus one).
+pin LINES = ["", "", "", ""]
+pin DEST  = [0, 0, 0, 0]
+
+;; The characters of this tic: true if a line ended, to this player, and
+;; went to the screen.
+func incoming () {
+    var came = false
+    loop i in `:number MAXPLAYERS` {
+        val c = if `:boolean playeringame[$i:int] && $i:int != consoleplayer` => `:number players[$i:int].cmd.chatchar` => 0
+        ifs {
+            c == 0 => nil
+            c <= BROADCAST => { set DEST[i] = c }
+            else => {
+                val line = key_in(LINES[i], c)
+                if line {
+                    set LINES[i] = line
+                }
+                if c == ENTER {
+                    val mine = (DEST[i] == BROADCAST) || (DEST[i] == (`:number consoleplayer` + 1))
+                    if mine && (#line > 0) {
+                        message(`:bytes DEH_String(player_names[$i:int])` ++ line)
+                        set came = true
+                        `if (gamemode == commercial) S_StartSound(0, sfx_radio); else if (gameversion > exe_doom_1_2) S_StartSound(0, sfx_tink);`
+                    }
+                    set LINES[i] = ""
+                }
+            }
+        }
+        if c != 0 {
+            `players[$i:int].cmd.chatchar = 0;`
+        }
+    }
+    came
+}
 
 ;; The names of the maps, as tables, once the version of the game is
 ;; known.
@@ -324,7 +367,8 @@ func hu_chat_with (key) {
 task Chat () {
     `hu_eat = true;`
     `chat_on = true;`
-    `HUlib_resetIText(&w_chat);`
+    var line = ""
+    `hu_put(&w_chat.l, "");`
     `HU_queueChatChar(HU_BROADCAST);`
     `I_StartTextInput(0, 8, SCREENWIDTH, 16);`
     loop on :hu.key {
@@ -345,10 +389,17 @@ task Chat () {
             }
             else => {
                 val c = `:number (unsigned char) hu_ev->data3`
-                `hu_eat = HUlib_keyInIText(&w_chat, a_dbl($c));`
-                `if (hu_eat) HU_queueChatChar(a_dbl($c));`
-                if c == `:number KEY_ENTER` {
-                    `if (w_chat.l.len) hu_say(w_chat.l.l);`
+                val after = key_in(line, c)
+                `hu_eat = $after.type != A_NIL;`
+                if after {
+                    set line = after
+                    `hu_put(&w_chat.l, $line:text);`
+                    `HU_queueChatChar(a_dbl($c));`
+                }
+                if c == ENTER {
+                    if #line > 0 {
+                        `hu_say($line:text);`
+                    }
                     break
                 }
                 until c == `:number KEY_ESCAPE`
@@ -366,7 +417,7 @@ func show (me, free) {
     var fixed = false
     if `:boolean showMessages` || H.stay {
         if `:boolean plr->message` && (free || H.stay) {
-            `HUlib_addMessageToSText(&w_message, 0, plr->message);`
+            message(`:bytes plr->message`)
             `plr->message = 0;`
             `message_on = true;`
             set fixed = H.stay
@@ -374,7 +425,7 @@ func show (me, free) {
             emit @me :hu.show
         }
     }
-    if `:boolean netgame && hu_incoming()` {
+    if `:boolean netgame` && incoming() {
         set fixed = true
         `message_on = true;`
         emit @me :hu.show
@@ -391,10 +442,11 @@ task Hud () {
     await :hu.start
     loop {
         set H.stay  = false
-        val title = hu_title()
-        loop _, c in title {
-            `HUlib_addCharToTextLine(&w_title, a_dbl($c));`
+        loop i in #LINES {
+            set LINES[i] = ""
         }
+        val title = hu_title()
+        `hu_put(&w_title, $title:text);`
 
         watching :hu.start {
             par {

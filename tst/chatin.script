@@ -1,0 +1,13 @@
+# The lines that another player of a net game types: to all, to this
+# player, with a character erased, to another player (not seen), longer
+# than the screen and than a line can be, and an empty one. The level
+# starts at frame 41.
+50  chat 5 hello,_marine
+54  shot all.ppm
+90  chat 1 to_youx<
+94  shot you.ppm
+130 chat 3 not_to_you
+180 chat 5 <<1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890
+184 shot long.ppm
+230 chat 5 <
+260 quit

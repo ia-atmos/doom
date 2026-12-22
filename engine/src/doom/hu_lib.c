@@ -59,6 +59,7 @@ HUlib_initTextLine
     HUlib_clearTextLine(t);
 }
 
+#ifndef HU_LIB_ATM   // the program's (hu.atm)
 boolean
 HUlib_addCharToTextLine
 ( hu_textline_t*	t,
@@ -89,6 +90,7 @@ boolean HUlib_delCharFromTextLine(hu_textline_t* t)
     }
 
 }
+#endif   // HU_LIB_ATM
 
 void
 HUlib_drawTextLine
@@ -189,6 +191,7 @@ HUlib_initSText
 
 }
 
+#ifndef HU_LIB_ATM   // the program's (hu.atm)
 void HUlib_addLineToSText(hu_stext_t* s)
 {
 
@@ -219,6 +222,7 @@ HUlib_addMessageToSText
     while (*msg)
 	HUlib_addCharToTextLine(&s->l[s->cl], *(msg++));
 }
+#endif   // HU_LIB_ATM
 
 void HUlib_drawSText(hu_stext_t* s)
 {
@@ -274,6 +278,7 @@ HUlib_initIText
 }
 
 
+#ifndef HU_LIB_ATM   // the program's (hu.atm)
 // The following deletion routines adhere to the left margin restriction
 void HUlib_delCharFromIText(hu_itext_t* it)
 {
@@ -325,6 +330,7 @@ HUlib_keyInIText
     return true; // ate the key
 
 }
+#endif   // HU_LIB_ATM
 
 void HUlib_drawIText(hu_itext_t* it)
 {

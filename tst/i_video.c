@@ -51,6 +51,12 @@
 //                              on the floor, <d> units in front of the
 //                              player: the monsters that the shareware
 //                              maps keep far away (the baron)
+//     <frame> chat <n> <text>  after <frame>, inside a net level: the
+//                              characters that the player 1, in no game,
+//                              would type in a line to <n> (5: to all; 1:
+//                              to the player 0), a tic of the messages
+//                              each; `_` is a blank, `<` a backspace, and
+//                              the line ends at the end
 //     <frame> reload           after <frame>, inside a level: saves the
 //                              game and loads it at once (the test of
 //                              the save: a run with reloads must have
@@ -81,6 +87,7 @@
 #include "config.h"
 #include "doomtype.h"
 #include "doomkeys.h"
+#include "doom/hu_stuff.h"
 #include "d_event.h"
 #include "d_loop.h"
 #include "i_system.h"
@@ -331,6 +338,15 @@ static void TST_Load (const char *file)
         else if (n >= 3 && !strcmp(cmd, "here"))
         {
             TST_Add(frame, TST_CALL, 0, "here");
+            tst_cmds[tst_ncmds - 1].n = atoi(arg);
+        }
+        else if (n >= 3 && !strcmp(cmd, "chat"))
+        {
+            char text[200], what[300];
+            if (sscanf(buf, "%*d %*s %*d %199s", text) != 1)
+                I_Error("chat: no text");
+            snprintf(what, sizeof(what), "chat %s", text);
+            TST_Add(frame, TST_CALL, 0, what);
             tst_cmds[tst_ncmds - 1].n = atoi(arg);
         }
         else if (n >= 3 && !strcmp(cmd, "spawn"))
@@ -663,6 +679,21 @@ static void TST_Call (tst_cmd_t* cmd)
     if (!strncmp(cmd->file, "dump ", 5))
     {
         if (TST_Dump != NULL) TST_Dump(cmd->file + 5);
+        return;
+    }
+    if (!strncmp(cmd->file, "chat ", 5))
+    {
+        playeringame[1] = true;
+        players[1].cmd.chatchar = cmd->n;
+        HU_Ticker();
+        for (const char* c = cmd->file + 5; ; c++)
+        {
+            players[1].cmd.chatchar = *c == '_' ? ' ' : *c == '<' ? KEY_BACKSPACE
+                                    : *c == '\0' ? KEY_ENTER : *c;
+            HU_Ticker();
+            if (*c == '\0') break;
+        }
+        playeringame[1] = false;
         return;
     }
     if (!strcmp(cmd->file, "here"))
