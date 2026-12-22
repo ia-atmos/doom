@@ -2013,6 +2013,7 @@ static void IncreaseDemoBuffer(void)
     demoend = demobuffer + new_length;
 }
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_WriteDemoTiccmd (ticcmd_t* cmd) 
 { 
     byte *demo_start;
@@ -2061,6 +2062,7 @@ void G_WriteDemoTiccmd (ticcmd_t* cmd)
 	
     G_ReadDemoTiccmd (cmd);         // make SURE it is exactly the same 
 } 
+#endif
  
  
  
@@ -2113,6 +2115,7 @@ int G_VanillaVersionCode(void)
     }
 }
 
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 void G_BeginRecording (void) 
 { 
     int             i; 
@@ -2155,6 +2158,7 @@ void G_BeginRecording (void)
     for (i=0 ; i<MAXPLAYERS ; i++) 
 	*demo_p++ = playeringame[i]; 		 
 } 
+#endif
  
 
 //
@@ -2330,6 +2334,7 @@ void G_TimeDemo (char* name)
 =================== 
 */ 
  
+#ifndef G_GAME_ATM   // these are game/game.atm's in the program
 boolean G_CheckDemoStatus (void) 
 { 
     int             endtime; 
@@ -2383,6 +2388,7 @@ boolean G_CheckDemoStatus (void)
 	 
     return false; 
 } 
+#endif
  
  
  

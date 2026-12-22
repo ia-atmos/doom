@@ -141,6 +141,19 @@ static int gg_weapon_key (void) {
 }
 
 static AVal GG_TICKER = A_NIL_INIT, GG_PLAYDEMO = A_NIL_INIT;
+static AVal GG_BEGINREC = A_NIL_INIT, GG_STATUS = A_NIL_INIT;
+
+void G_BeginRecording (void)     { doom_fn(GG_BEGINREC, 0); }
+boolean G_CheckDemoStatus (void) { return doom_fn(GG_STATUS, 0); }
+
+// The timing of a demo (-timedemo), reported at its end.
+static void gg_timed (void) {
+    int realtics = I_GetTime() - starttime;
+    float fps = ((float) gametic * TICRATE) / realtics;
+    timingdemo = false;
+    demoplayback = false;
+    I_Error("timed %i gametics in %i realtics (%f fps)", gametic, realtics, fps);
+}
 
 void G_Ticker (void)      { doom_fn(GG_TICKER, 0); }
 void G_DoPlayDemo (void)  { doom_fn(GG_PLAYDEMO, 0); }
@@ -819,6 +832,7 @@ func responder () {
 ;; until the next demo, which ends it (its number).
 
 pin demos = tasks()
+pin recordings = tasks()     ;; the recording (5, below)
 var demo_n = 0
 
 val DEMOMARKER = 0x80
@@ -899,7 +913,9 @@ func ticker () {
                     `G_CheckDemoStatus();`          ;; the end of the demo
                 }
             }
-            `if (demorecording) G_WriteDemoTiccmd(&players[$i:int].cmd);`
+            if `:boolean demorecording` {
+                emit @recordings :demo.write [player = i]
+            }
             `if (players[$i:int].cmd.forwardmove > TURBOTHRESHOLD) turbodetected[$i:int] = true;`
             if `:boolean (gametic & 31) == 0 && ((gametic >> 5) % MAXPLAYERS) == $i:int && turbodetected[$i:int]` {
                 `{ static char turbomessage[80]; M_snprintf(turbomessage, sizeof(turbomessage), "%s is turbo!", player_names[$i:int]); players[consoleplayer].message = turbomessage; turbodetected[$i:int] = false; }`
@@ -941,6 +957,109 @@ func ticker () {
     }
 }
 
+
+;; 5. THE RECORDING OF A DEMO (doc/ticcmd-labels.md, 5, approved): the
+;; header at the start (G_BeginRecording), the command of each player in
+;; game at each tic (:demo.write, from the tic), the marker and the file
+;; at the end (:demo.stop, from G_CheckDemoStatus: the quit, the key of
+;; the end, a full buffer). The bytes are the original's: a command is
+;; written, then read back, so that the game plays what the demo keeps.
+
+
+;; A byte to the demo.
+func put (b) {
+    `*demo_p++ = $b:int;`
+}
+
+;; G_BeginRecording: the header (the version, the skill, the level, the
+;; options, the players), and the task that records.
+func begin_recording () {
+    `demo_p = demobuffer;`
+    `longtics = D_NonVanillaRecord(M_ParmExists("-longtics"), "Doom 1.91 demo format");`
+    `lowres_turn = !longtics;`                  ;; a turn is a byte (Vanilla)
+    val longtics = `:boolean longtics`
+    val newer = `:boolean gameversion > exe_doom_1_2`
+    if longtics {
+        put(`:number.integer DOOM_191_VERSION`)
+    } else {
+        if newer {
+            put(`:number.integer G_VanillaVersionCode()`)
+        }
+    }
+    put(`:number.integer gameskill`)
+    put(`:number.integer gameepisode`)
+    put(gamemap())
+    if longtics || newer {
+        put(`:number.integer deathmatch`)
+        put(`:number.integer respawnparm`)
+        put(`:number.integer fastparm`)
+        put(`:number.integer nomonsters`)
+        put(`:number.integer consoleplayer`)
+    }
+    loop i in MAXPLAYERS {
+        put(`:number.integer playeringame[$i:int]`)
+    }
+    spawn @recordings Record()
+}
+
+;; The recording, until :demo.stop: at each :demo.write, the command of
+;; a player (G_WriteDemoTiccmd); the key of the end of a demo stops it.
+task Record () {
+    defer {
+        ;; the marker, the file
+        put(DEMOMARKER)
+        `M_WriteFile(demoname, demobuffer, demo_p - demobuffer); Z_Free(demobuffer); demorecording = false;`
+    }
+    watching :demo.stop {
+        loop {
+            val e = await :demo.write
+            if `:boolean gamekeydown[key_demo_quit]` {
+                `G_CheckDemoStatus();`                  ;; q: the end
+            }
+            val i = e.player
+            `{ ticcmd_t* c = &players[$i:int].cmd; byte* start = demo_p;`
+            `  *demo_p++ = c->forwardmove; *demo_p++ = c->sidemove;`
+            `  if (longtics) { *demo_p++ = c->angleturn & 0xff; *demo_p++ = (c->angleturn >> 8) & 0xff; } else { *demo_p++ = c->angleturn >> 8; }`
+            `  *demo_p++ = c->buttons; demo_p = start; }`
+            if `:boolean demo_p > demoend - 16` {
+                if `:boolean vanilla_demo_limit` {
+                    `G_CheckDemoStatus();`              ;; full: the end
+                } else {
+                    `IncreaseDemoBuffer();`
+                }
+            }
+            `G_ReadDemoTiccmd(&players[$i:int].cmd);`  ;; the same as the demo
+        }
+    }
+}
+
+;; G_CheckDemoStatus: the end of a demo. Timed (-timedemo): the time, and
+;; out; played: the options back, then out (-playdemo) or the title;
+;; recorded: the marker and the file, and out ("Demo ... recorded").
+;; False if no demo.
+func demo_status () {
+    if `:boolean timingdemo` {
+        `gg_timed();`
+    }
+    if `:boolean demoplayback` {
+        `W_ReleaseLumpName(defdemoname);`
+        `demoplayback = false; netdemo = false; netgame = false; deathmatch = false;`
+        `playeringame[1] = playeringame[2] = playeringame[3] = 0;`
+        `respawnparm = false; fastparm = false; nomonsters = false; consoleplayer = 0;`
+        if `:boolean singledemo` {
+            `I_Quit();`
+        } else {
+            `D_AdvanceDemo();`
+        }
+        return(true)
+    }
+    if `:boolean demorecording` {
+        emit @recordings :demo.stop
+        `I_Error("Demo %s recorded", demoname);`
+    }
+    false
+}
+
 `GG_FINISH   = $finish_level; a_inc(GG_FINISH);`
 `GG_REBORN   = $reborn;       a_inc(GG_REBORN);`
 `GG_DMSPAWN  = $dm_spawn;     a_inc(GG_DMSPAWN);`
@@ -953,3 +1072,5 @@ func ticker () {
 `GG_LOADLEVEL   = $load_level;    a_inc(GG_LOADLEVEL);`
 `GG_TICKER      = $ticker;        a_inc(GG_TICKER);`
 `GG_PLAYDEMO    = $play_demo;     a_inc(GG_PLAYDEMO);`
+`GG_BEGINREC    = $begin_recording; a_inc(GG_BEGINREC);`
+`GG_STATUS      = $demo_status;   a_inc(GG_STATUS);`
