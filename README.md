@@ -91,7 +91,8 @@ middle of each test), and the first and the third with AddressSanitizer.
 
 `make var` builds the variant of the study, `out/doom-var-tst` (`var.atm`): a
 door and the zombieman as tasks, with no saved games; `make test-var`
-runs the tests on it, against the same expected outputs.
+runs the tests on it, against the same expected outputs, but `save` and
+`menu` (it has no saved games) and `deh` (its zombieman ignores a patch).
 
 `tst/bench.sh` measures tics per second, and `tst/count.sh` counts the
 instructions exactly (it needs valgrind); see [`doc/bench.md`](doc/bench.md).
