@@ -50,6 +50,8 @@
 //                              writes its save as data (game/save.atm)
 //     <frame> here <n>         after <frame>, inside a level: the sector
 //                              under the player takes the special <n>
+//     <frame> frags <n>        after <frame>, inside a level: the frags of
+//                              the player over the player 1 (below 0, too)
 //     <frame> spawn <type> <d> after <frame>, inside a level: a thing of
 //                              the type <type> (its number, mobjtype_t)
 //                              on the floor, <d> units in front of the
@@ -361,6 +363,11 @@ static void TST_Load (const char *file)
                 I_Error("chat: no text");
             snprintf(what, sizeof(what), "chat %s", text);
             TST_Add(frame, TST_CALL, 0, what);
+            tst_cmds[tst_ncmds - 1].n = atoi(arg);
+        }
+        else if (n >= 3 && !strcmp(cmd, "frags"))
+        {
+            TST_Add(frame, TST_CALL, 0, "frags");
             tst_cmds[tst_ncmds - 1].n = atoi(arg);
         }
         else if (n >= 3 && !strcmp(cmd, "spawn"))
@@ -715,6 +722,11 @@ static void TST_Call (tst_cmd_t* cmd)
             if (*c == '\0') break;
         }
         playeringame[1] = false;
+        return;
+    }
+    if (!strcmp(cmd->file, "frags"))
+    {
+        players[consoleplayer].frags[1] = cmd->n;
         return;
     }
     if (!strcmp(cmd->file, "here"))

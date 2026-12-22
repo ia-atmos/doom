@@ -1,0 +1,18 @@
+# The frags of a deathmatch, in the place of the weapons: a few, many,
+# below zero, and with the map in a full screen. The level starts at
+# frame 41.
+50  frags 3
+54  shot few.ppm
+56  frags 87
+60  frags 123
+64  frags -4
+68  shot below.ppm
+70  frags -25
+74  frags 0
+80  press equals
+84  press equals
+90  frags -3
+94  press tab
+98  frags 12
+104 press tab
+110 quit
