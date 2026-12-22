@@ -27,6 +27,12 @@
 #include "m_argv.h"
 #include "m_config.h"
 
+// The test platform (tst/i_video.c) sees what the game asks of the sound
+// device, which a test runs with none: weak, absent from the other builds.
+void TST_Sound(int what, int a, int b, int c, int d) __attribute__((weak));
+#define TST_SOUND(w, a, b, c, d) do { if (TST_Sound != NULL) TST_Sound(w, a, b, c, d); } while (0)
+
+
 #ifndef DISABLE_SDL2MIXER
 
 #include "SDL_mixer.h"
@@ -338,6 +344,7 @@ static void CheckVolumeSeparation(int *vol, int *sep)
 
 void I_UpdateSoundParams(int channel, int vol, int sep)
 {
+    TST_SOUND(2, channel, vol, sep, 0);
     if (sound_module != NULL)
     {
         CheckVolumeSeparation(&vol, &sep);
@@ -347,6 +354,7 @@ void I_UpdateSoundParams(int channel, int vol, int sep)
 
 int I_StartSound(sfxinfo_t *sfxinfo, int channel, int vol, int sep, int pitch)
 {
+    TST_SOUND(1, (sfxinfo->name[0] << 24) | (sfxinfo->name[1] << 16) | (sfxinfo->name[2] << 8) | sfxinfo->name[3], channel, vol, sep * 256 + pitch);
     if (sound_module != NULL)
     {
         CheckVolumeSeparation(&vol, &sep);
@@ -360,6 +368,7 @@ int I_StartSound(sfxinfo_t *sfxinfo, int channel, int vol, int sep, int pitch)
 
 void I_StopSound(int channel)
 {
+    TST_SOUND(3, channel, 0, 0, 0);
     if (sound_module != NULL)
     {
         sound_module->StopSound(channel);
@@ -426,6 +435,7 @@ void I_ResumeSong(void)
 
 void *I_RegisterSong(void *data, int len)
 {
+    TST_SOUND(4, len, 0, 0, 0);
     // If the music pack module is active, check to see if there is a
     // valid substitution for this track. If there is, we set the
     // active_music_module pointer to the music pack module for the
@@ -464,6 +474,7 @@ void I_UnRegisterSong(void *handle)
 
 void I_PlaySong(void *handle, boolean looping)
 {
+    TST_SOUND(5, looping, 0, 0, 0);
     if (active_music_module != NULL)
     {
         active_music_module->PlaySong(handle, looping);

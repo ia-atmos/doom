@@ -58,7 +58,7 @@
 //
 // The trace, one line per frame:
 //
-//     <frame> <gametic> <gamestate> <rndindex> <prndindex> <sim> <screen> <x> <y> <angle>
+//     <frame> <gametic> <gamestate> <rndindex> <prndindex> <sim> <screen> <x> <y> <angle> <sound>
 //
 // <sim> covers the objects (position, momentum, health, row, tics), the
 // sectors (heights, light, special, flat of the floor), the sides
@@ -66,7 +66,10 @@
 // ammo, weapons, rows of the weapon sprites). <screen> covers the 64000
 // pixels and the palette in use. <x> <y> <angle> are the position of the
 // player (map units, degrees) inside a level, for who reads the trace:
-// <sim> already covers them.
+// <sim> already covers them. <sound> covers what the game asked of the
+// sound device in the frame (a sound started, its channel, volume,
+// separation, pitch; a channel moved or stopped; a music), which a test
+// runs with none (i_sound.c calls TST_Sound).
 
 #include <limits.h>
 #include <stdio.h>
@@ -694,6 +697,20 @@ static void TST_Call (tst_cmd_t* cmd)
     else I_Error("call: unknown %s", cmd->file);
 }
 
+// The sound of a frame: what the game asked of the device (i_sound.c),
+// summed; the trace shows it, and it starts again at each frame.
+static unsigned int tst_sound = 2166136261u;
+
+void TST_Sound (int what, int a, int b, int c, int d)
+{
+    int v[5] = { what, a, b, c, d };
+    unsigned char *p = (unsigned char *) v;
+    for (int i = 0; i < (int) sizeof(v); i++)
+    {
+        tst_sound = (tst_sound ^ p[i]) * 16777619u;
+    }
+}
+
 // The end of a frame.
 
 void I_FinishUpdate (void)
@@ -706,12 +723,14 @@ void I_FinishUpdate (void)
         mobj_t *mo = players[consoleplayer].mo;
         boolean in = (gamestate == GS_LEVEL) && (mo != NULL);
 
-        fprintf(tst_trace, "%d %d %d %d %d %08x %08x %d %d %d\n",
+        fprintf(tst_trace, "%d %d %d %d %d %08x %08x %d %d %d %08x\n",
                 tst_frame, gametic, (int) gamestate,
                 rndindex, prndindex, TST_SumSim(), TST_SumScreen(),
                 in ? mo->x >> FRACBITS : 0,
                 in ? mo->y >> FRACBITS : 0,
-                in ? (int) (mo->angle / (ANG90 / 90)) : 0);
+                in ? (int) (mo->angle / (ANG90 / 90)) : 0,
+                tst_sound);
+        tst_sound = 2166136261u;
     }
 
     for (i = 0; i < tst_ncmds; i++)
