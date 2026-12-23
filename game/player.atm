@@ -14,6 +14,7 @@ import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
+val objs = import "objs.atm"
 val weapons = import "weapons.atm"
 val tb = import "table.atm"
 
@@ -65,21 +66,23 @@ val ANG180     = `:number.integer ANG180`
 func fine_sin (a) { `:number.integer finesine[$a:int]` }
 func fine_cos (a) { `:number.integer finecosine[$a:int]` }
 
+;; The thing of the player `p` (objs.atm).
+func thing (p) { objs.T[`:number.integer th_find(MO($p:int))`] }
+
 ;; P_Thrust: the momentum of the thing of `p` grows by `amount` at `angle`.
 func thrust (p, angle, amount) {
     val a = fx.ushr(angle, `:number.integer ANGLETOFINESHIFT`)
-    val mx = fx.mul(amount, fine_cos(a))
-    val my = fx.mul(amount, fine_sin(a))
-    `MO($p:int)->momx += $mx:int; MO($p:int)->momy += $my:int;`
+    val me = thing(p)
+    set me.momx += fx.mul(amount, fine_cos(a))
+    set me.momy += fx.mul(amount, fine_sin(a))
 }
 
 ;; P_CalcHeight: the height of the view, which bobs while the player
 ;; walks on the ground, and goes back up after a fall.
 func height (p, onground) {
     val pl = PL[p]
-    val momx = `:number.integer MO($p:int)->momx`
-    val momy = `:number.integer MO($p:int)->momy`
-    var bob = bit.shr(fx.mul(momx, momx) + fx.mul(momy, momy), 2)
+    val me = thing(p)
+    var bob = bit.shr(fx.mul(me.momx, me.momx) + fx.mul(me.momy, me.momy), 2)
     if bob > MAXBOB {
         set bob = MAXBOB
     }
@@ -232,8 +235,9 @@ func think (p) {
         death(p)
         return(nil)
     }
-    val onground = if `:boolean MO($p:int)->reactiontime` {
-        `MO($p:int)->reactiontime--;`
+    val me = thing(p)
+    val onground = if me.reactiontime != 0 {
+        set me.reactiontime -= 1
         `:boolean pl_onground`                  ;; as C: of the last move, of any player
     } else {
         walk(p)

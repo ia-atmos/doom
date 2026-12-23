@@ -1,0 +1,119 @@
+;; THE STATE OF THE THINGS
+;;
+;; The state of a thing that is not drawn is a record of Atmos (`T`, by
+;; its slot: thinkers.atm): its health, its momentum, who it is after,
+;; its counts, where the map put it (the fields of mobj_t of p_mobj.h, by
+;; their names). The rest (its place, its size, its row, its flags) is a
+;; mobj_t of C still.
+;;
+;; A thing refers to another (`target`, `tracer`) by its record, which
+;; lasts as long as something refers to it. A thing that goes loses its
+;; slot, and lets its own references go: the ones to it say no thing
+;; (`target` and `tracer` below), and no cycle of records stays.
+
+import iter
+
+```:prelude.c
+#include "p_local.h"
+
+int doom_fn (AVal f, int n, ...);
+void* th_ptr (int slot);
+
+// The test platform (tst/i_video.c, weak there): what it sums of the
+// things, to C.
+static AVal OB_MIRROR = A_NIL_INIT;
+void TST_Things (void) { doom_fn(OB_MIRROR, 0); }
+```
+
+val T = []
+
+;; A thing with nothing. `target`: who it is after (or who shot it, for a
+;; missile); `tracer`: who a missile follows; `tics`: how long its row
+;; lasts yet (-1: for ever); `reactiontime`: it does not attack (or move)
+;; yet; `threshold`: how long it stays after its target; `movedir`,
+;; `movecount`: its walk; `lastlook`: the player it looks for next;
+;; `spawnpoint`: its place on the map (nil: made in the game).
+func new () {
+    [
+        slot = nil, health = 0, target = nil, tracer = nil,
+        momx = 0, momy = 0, momz = 0, tics = 0,
+        reactiontime = 0, threshold = 0, movedir = 0, movecount = 0, lastlook = 0,
+        spawnpoint = nil,
+    ]
+}
+
+;; A thing gets its record before its slot (P_AddThinker): `born`, then
+;; `take`, when the slot is known (things.atm).
+var newborn = nil
+func born (r) {
+    set newborn = r
+}
+func take (s) {
+    set newborn.slot = s
+    set T[s] = newborn
+    set newborn = nil
+}
+
+func gone (s) {
+    val me = T[s]
+    set me.slot = nil
+    set me.target = nil
+    set me.tracer = nil
+    set T[s] = nil
+}
+
+;; A level starts, or a game is loaded: all of them go.
+func clear () {
+    val slots = []
+    loop s, _ in iter.kv(T) {
+        set slots[+] = s
+    }
+    loop _, s in slots {
+        gone(s)
+    }
+}
+
+;; The slot of the target and of the tracer of the thing `s`; nil if it
+;; has none, or if that thing went.
+func target (s) {
+    val r = T[s].target
+    r && r.slot
+}
+func tracer (s) {
+    val r = T[s].tracer
+    r && r.slot
+}
+
+;; The thing `s` stops.
+func stop (s) {
+    val me = T[s]
+    set me.momx = 0
+    set me.momy = 0
+    set me.momz = 0
+}
+
+;; The row of the thing `s` lasts `n` tics less, but one.
+func shorter (s, n) {
+    val me = T[s]
+    val tics = me.tics - n
+    set me.tics = if tics < 1 => 1 => tics
+}
+
+;; What the tests sum of the things, to C.
+func mirror () {
+    loop s, me in iter.kv(T) {
+        val health = me.health
+        val tics = me.tics
+        val x = me.momx
+        val y = me.momy
+        val z = me.momz
+        `{ mobj_t* mo = th_ptr($s:int); mo->health = $health:int; mo->tics = $tics:int;`
+        `  mo->momx = $x:int; mo->momy = $y:int; mo->momz = $z:int; }`
+    }
+}
+`OB_MIRROR = $mirror; a_inc(OB_MIRROR);`
+
+[
+    T = T, new = new, born = born, take = take, gone = gone, clear = clear,
+    target = target, tracer = tracer, stop = stop, shorter = shorter,
+]

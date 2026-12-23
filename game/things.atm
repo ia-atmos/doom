@@ -7,11 +7,13 @@
 ;; goes to the next row of the table (P_SetMobjState, with the actions
 ;; of the row), and a monster of a kind that the program plays
 ;; (monsters/) goes on in its phase; in nightmare, a monster comes back.
-;; The thing is a struct of C still.
+;; What is not drawn of a thing is a record (objs.atm), the rest a struct
+;; of C still.
 
 import bit
 import to
 import "thinkers.atm"
+val objs = import "objs.atm"
 val rnd = import "random.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
@@ -39,6 +41,7 @@ static AVal TG_SET = A_NIL_INIT, TG_EXPLODE = A_NIL_INIT, TG_REMOVE = A_NIL_INIT
 mapthing_t itemrespawnque[ITEMQUESIZE];
 int itemrespawntime[ITEMQUESIZE];
 int iquehead, iquetail;
+static int respawned;               // the slot of the item that came back
 
 static int tg_slot (mobj_t* mo) {
     int s = th_find(mo);
@@ -145,11 +148,9 @@ func ceiling (k) {
 ;; P_ExplodeMissile: the missile `s` stops, and dies (a few tics sooner,
 ;; by chance), with its sound.
 func explode_missile (s) {
-    `MO($s:int)->momx = MO($s:int)->momy = MO($s:int)->momz = 0;`
+    objs.stop(s)
     set_state(s, tb.kind(s).rows.death)
-    val n = bit.and(rnd.play(), 3)
-    `MO($s:int)->tics -= $n:int;`
-    `if (MO($s:int)->tics < 1) MO($s:int)->tics = 1;`
+    objs.shorter(s, bit.and(rnd.play(), 3))
     `MO($s:int)->flags &= ~MF_MISSILE;`
     val snd = tb.kind(s).sounds.death
     if snd != 0 {
@@ -157,13 +158,18 @@ func explode_missile (s) {
     }
 }
 
+;; The spot of a thing that the map did not put.
+val NOWHERE = &[x = 0, y = 0, angle = 0, type = 0, options = 0]
+val FRACUNIT = 0x10000
+
 ;; In nightmare, a dead monster with no time comes back, after 12
 ;; seconds and by chance, where it was born, if nothing is there: a fog
 ;; at each place, and a new one of its kind.
 func nightmare (s) {
     if `:boolean (MO($s:int)->flags & MF_COUNTKILL) && respawnmonsters` {
-        `MO($s:int)->movecount++;`
-        if `:boolean MO($s:int)->movecount >= 12*TICRATE && !(leveltime & 31)`
+        val me = objs.T[s]
+        set me.movecount += 1
+        if (me.movecount >= `:number.integer 12*TICRATE`) && `:boolean !(leveltime & 31)`
             && (rnd.play() <= 4) {
             nightmare_respawn(s)
         }
@@ -172,18 +178,31 @@ func nightmare (s) {
 
 ;; P_NightmareRespawn
 func nightmare_respawn (s) {
-    val x = `:number.integer MO($s:int)->spawnpoint.x << FRACBITS`
-    val y = `:number.integer MO($s:int)->spawnpoint.y << FRACBITS`
+    val spot = objs.T[s].spawnpoint || NOWHERE
+    val x = spot.x * FRACUNIT
+    val y = spot.y * FRACUNIT
     if collide.check_position(s, x, y) {
         `S_StartSound(P_SpawnMobj(MO($s:int)->x, MO($s:int)->y, MO($s:int)->subsector->sector->floorheight, MT_TFOG), sfx_telept);`
         `S_StartSound(P_SpawnMobj($x:int, $y:int, R_PointInSubsector($x:int, $y:int)->sector->floorheight, MT_TFOG), sfx_telept);`
         val z = if ceiling(tb.kind(s)) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
-        `{ mobj_t* o = MO($s:int); mobj_t* mo = P_SpawnMobj($x:int, $y:int, $z:int, o->type);`
-        `  mo->spawnpoint = o->spawnpoint; mo->angle = ANG45 * (o->spawnpoint.angle / 45);`
-        `  if (o->spawnpoint.options & MTF_AMBUSH) mo->flags |= MF_AMBUSH;`
-        `  mo->reactiontime = 18; }`
+        val again = `:number.integer th_find(P_SpawnMobj($x:int, $y:int, $z:int, MO($s:int)->type))`
+        val angle = spot.angle
+        val options = spot.options
+        `MO($again:int)->angle = ANG45 * ($angle:int / 45);`
+        `if ($options:int & MTF_AMBUSH) MO($again:int)->flags |= MF_AMBUSH;`
+        set objs.T[again].spawnpoint = spot
+        set objs.T[again].reactiontime = 18
         rows.remove(s)
     }
+}
+
+;; The place on the map of the item `i` of the queue.
+func queued (i) {
+    [
+        x = `:number.integer itemrespawnque[$i:int].x`, y = `:number.integer itemrespawnque[$i:int].y`,
+        angle = `:number.integer itemrespawnque[$i:int].angle`, type = `:number.integer itemrespawnque[$i:int].type`,
+        options = `:number.integer itemrespawnque[$i:int].options`,
+    ]
 }
 
 ;; P_RespawnSpecials: in deathmatch 2, the oldest item taken comes back
@@ -200,7 +219,9 @@ func respawn_specials () {
         val z = if ceiling(tb.KINDS[i]) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
         `{ mapthing_t* mt = &itemrespawnque[iquetail]; fixed_t x = mt->x << FRACBITS, y = mt->y << FRACBITS;`
         `  mobj_t* mo = P_SpawnMobj(x, y, $z:int, $i:int);`
-        `  mo->spawnpoint = *mt; mo->angle = ANG45 * (mt->angle / 45); }`
+        `  mo->angle = ANG45 * (mt->angle / 45); respawned = th_find(mo); }`
+        val s = `:number.integer respawned`
+        set objs.T[s].spawnpoint = queued(`:number.integer iquetail`)
         `iquetail = (iquetail + 1) & (ITEMQUESIZE - 1);`
     }
 }
@@ -224,9 +245,10 @@ task Monster (s, gen, kind) {
             await :tic
             until gone()
             until motion.step(s)
-            if `:boolean ((mobj_t*) th_ptr($s:int))->tics != -1` {
-                `((mobj_t*) th_ptr($s:int))->tics--;`
-                if `:boolean !((mobj_t*) th_ptr($s:int))->tics` {
+            val it = objs.T[s]
+            if it.tics != -1 {
+                set it.tics -= 1
+                if it.tics == 0 {
                     emit @me :row
                 }
             } else {
@@ -255,9 +277,10 @@ task Thing (slot) {
         await :tic
         until `:boolean th_ptr($slot:int)==NULL || th_gen($slot:int)!=$gen:int`
         until motion.step(slot)
-        if `:boolean ((mobj_t*) th_ptr($slot:int))->tics != -1` {
-            `((mobj_t*) th_ptr($slot:int))->tics--;`
-            if `:boolean !((mobj_t*) th_ptr($slot:int))->tics` {
+        val it = objs.T[slot]
+        if it.tics != -1 {
+            set it.tics -= 1
+            if it.tics == 0 {
                 until !rows.table(slot, (tb.ROWS[tb.state(slot)]).next)
             }
         } else {
@@ -277,6 +300,7 @@ spawn {
         watching :thinkers.reset {
             loop {
                 val e = await :thing.new
+                objs.take(e.slot)
                 spawn @ts Thing(e.slot)
             }
         }

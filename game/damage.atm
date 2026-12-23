@@ -13,8 +13,11 @@
 ;; doom_fn. The rows of the thing change by P_SetMobjState, which the
 ;; monsters (things.atm) take as their events: pain, death, wake.
 
+import bit
+val fx = import "../fx.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
+val objs = import "objs.atm"
 val rnd = import "random.atm"
 val tb = import "table.atm"
 
@@ -92,11 +95,9 @@ func kill (src, t) {
 
     ;; in pieces, if hurt below its health at birth and its kind can
     val kd = tb.kind(t)
-    val death = if (`:number.integer MO($t:int)->health` < -kd.health) && (kd.rows.xdeath != 0) => kd.rows.xdeath => kd.rows.death
+    val death = if (objs.T[t].health < -kd.health) && (kd.rows.xdeath != 0) => kd.rows.xdeath => kd.rows.death
     `P_SetMobjState(MO($t:int), $death:int);`
-    val r = random()
-    `MO($t:int)->tics -= $r:int & 3;`
-    `if (MO($t:int)->tics < 1) MO($t:int)->tics = 1;`
+    objs.shorter(t, bit.and(random(), 3))
 
     ;; the zombies drop their weapons (not in Chex Quest)
     if `:boolean gameversion == exe_chex` {
@@ -121,13 +122,13 @@ func push (t, inf, n) {
     var thrust = `:number.integer (int32_t) ((uint32_t) $n:int * (FRACUNIT>>3) * 100) / (int) $mass:int`   ;; wraps, as C
     var back = 0
     val far = `:boolean MO($t:int)->z - MO($inf:int)->z > 64*FRACUNIT`
-    if (n < 40) && `:boolean $n:int > MO($t:int)->health` && far && ((random() % 2) == 1) {
+    if (n < 40) && (n > objs.T[t].health) && far && ((random() % 2) == 1) {
         set back = `:number.integer ANG180`
         set thrust = thrust * 4
     }
     val a = `:number.integer (int) ((R_PointToAngle2(MO($inf:int)->x, MO($inf:int)->y, MO($t:int)->x, MO($t:int)->y) + (unsigned) $back:int) >> ANGLETOFINESHIFT)`
-    `MO($t:int)->momx += FixedMul($thrust:int, finecosine[$a:int]);`
-    `MO($t:int)->momy += FixedMul($thrust:int, finesine[$a:int]);`
+    set objs.T[t].momx += fx.mul(thrust, `:number.integer finecosine[$a:int]`)
+    set objs.T[t].momy += fx.mul(thrust, `:number.integer finesine[$a:int]`)
 }
 
 ;; The damage `n` that the player of `t` takes, after its armor; none
@@ -137,8 +138,8 @@ func player_damage (t, src, n) {
     val p = pnum(t)
     val pl = PL[p]
     var d = n
-    if `:boolean MO($t:int)->subsector->sector->special == 11` && `:boolean $d:int >= MO($t:int)->health` {
-        set d = `:number.integer MO($t:int)->health - 1`
+    if `:boolean MO($t:int)->subsector->sector->special == 11` && (d >= objs.T[t].health) {
+        set d = objs.T[t].health - 1
     }
     if (d < 1000) && (pl.god || (pl.powers.invulnerability != 0)) {
         return(nil)
@@ -167,11 +168,12 @@ func player_damage (t, src, n) {
 ;; -1 for none). Half in the easiest skill for a player. A push but by
 ;; the chainsaw. Then death, or pain by chance, and a new target.
 func damage (t, inf, src, n) {
-    if !flags(t, `:number.integer MF_SHOOTABLE`) || `:boolean MO($t:int)->health <= 0` {
+    val me = objs.T[t]
+    if !flags(t, `:number.integer MF_SHOOTABLE`) || (me.health <= 0) {
         return(nil)
     }
     if flags(t, `:number.integer MF_SKULLFLY`) {
-        `MO($t:int)->momx = MO($t:int)->momy = MO($t:int)->momz = 0;`
+        objs.stop(t)
     }
     var d = n
     if player(t) && `:boolean gameskill == sk_baby` {
@@ -187,8 +189,8 @@ func damage (t, inf, src, n) {
             return(nil)
         }
     }
-    `MO($t:int)->health -= $d:int;`
-    if `:boolean MO($t:int)->health <= 0` {
+    set me.health -= d
+    if me.health <= 0 {
         kill(src, t)
         return(nil)
     }
@@ -198,13 +200,14 @@ func damage (t, inf, src, n) {
         `MO($t:int)->flags |= MF_JUSTHIT;`           ;; fight back!
         `P_SetMobjState(MO($t:int), $pain:int);`
     }
-    `MO($t:int)->reactiontime = 0;`                  ;; awake now
+    set me.reactiontime = 0                  ;; awake now
 
     ;; a new target (not itself after 1.5, not an arch-vile, and the
     ;; arch-vile always): a stander wakes
-    val free = `:boolean !MO($t:int)->threshold || MO($t:int)->type == MT_VILE`
+    val free = (me.threshold == 0) || `:boolean MO($t:int)->type == MT_VILE`
     if free && (src >= 0) && ((src != t) || `:boolean gameversion < exe_doom_1_5`) && `:boolean MO($src:int)->type != MT_VILE` {
-        `MO($t:int)->target = MO($src:int); MO($t:int)->threshold = $BASETHRESHOLD:int;`
+        set me.target = objs.T[src]
+        set me.threshold = BASETHRESHOLD
         if (tb.state(t) == k.rows.spawn) && (k.rows.see != 0) {
             val see = k.rows.see
             `P_SetMobjState(MO($t:int), $see:int);`

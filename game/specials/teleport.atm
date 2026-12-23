@@ -6,6 +6,7 @@
 
 val thinkers = import "../thinkers.atm"
 val pls = import "../players.atm"
+val objs = import "../objs.atm"
 val collide = import "../collide.atm"
 val spawner = import "../spawn.atm"
 val sectors = import "sectors.atm"
@@ -83,10 +84,10 @@ func go (l, side, s) {
     fog(x + (20 * `:number.integer finecosine[$an:int]`), y + (20 * `:number.integer finesine[$an:int]`),
         `:number.integer MO($s:int)->z`)
     if pl {
-        `MO($s:int)->reactiontime = 18;`      ;; a stop
+        set objs.T[s].reactiontime = 18      ;; a stop
     }
     `MO($s:int)->angle = MO($m:int)->angle;`
-    `MO($s:int)->momx = MO($s:int)->momy = MO($s:int)->momz = 0;`
+    objs.stop(s)
     true
 }
 

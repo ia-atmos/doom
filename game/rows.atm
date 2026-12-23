@@ -12,6 +12,7 @@
 ;; its rows here, and runs from the table only a row out of its phases.
 
 import "thinkers.atm"
+val objs = import "objs.atm"
 val map = import "map.atm"
 val tb = import "table.atm"
 
@@ -34,11 +35,11 @@ val NULL = tb.at(:null)       ;; the row that removes a thing
 ;; renderer and the engine read.
 func enter (s, st) {
     val r = tb.ROWS[st]
-    val tics = r.tics
     val sprite = r.sprite
     val frame = r.frame
     `MO($s:int)->state = &states[$st:int];`
-    `MO($s:int)->tics = $tics:int; MO($s:int)->sprite = $sprite:int; MO($s:int)->frame = $frame:int;`
+    set objs.T[s].tics = r.tics
+    `MO($s:int)->sprite = $sprite:int; MO($s:int)->frame = $frame:int;`
 }
 
 ;; P_SetMobjState, by the table: the thing `s` from the row `st`, each row
@@ -63,7 +64,7 @@ func table (s, st0) {
                 `I_Error("P_SetMobjState: Infinite state cycle detected!");`
             }
         }
-        until (!alive || `:boolean MO($s:int)->tics`)
+        until (!alive || (objs.T[s].tics != 0))
     }
     alive
 }
@@ -78,13 +79,23 @@ func leave (s) {
 ;; the invisibility and the soul sphere) waits to come back.
 func remove (s) {
     if `:boolean (MO($s:int)->flags & MF_SPECIAL) && !(MO($s:int)->flags & MF_DROPPED) && MO($s:int)->type != MT_INV && MO($s:int)->type != MT_INS` {
-        `itemrespawnque[iquehead] = MO($s:int)->spawnpoint;`
+        `memset(&itemrespawnque[iquehead], 0, sizeof(mapthing_t));`
+        val spot = objs.T[s].spawnpoint
+        if spot {
+            val x = spot.x
+            val y = spot.y
+            val angle = spot.angle
+            val type_ = spot.type
+            val options = spot.options
+            `{ mapthing_t* q = &itemrespawnque[iquehead]; q->x = $x:int; q->y = $y:int; q->angle = $angle:int; q->type = $type_:int; q->options = $options:int; }`
+        }
         `itemrespawntime[iquehead] = leveltime;`
         `iquehead = (iquehead + 1) & (ITEMQUESIZE - 1);`
         `if (iquehead == iquetail) iquetail = (iquetail + 1) & (ITEMQUESIZE - 1);`
     }
     map.unset_position(`:atmos a_ptr(MO($s:int))`)
     `S_StopSound(MO($s:int));`
+    objs.gone(s)
     `P_RemoveThinker((thinker_t*) MO($s:int));`
 }
 

@@ -35,6 +35,7 @@
 ;; functions renamed: only `leveltime` and `thinkercap` (unused) stay.
 
 val pls = import "players.atm"
+val objs = import "objs.atm"
 
 ```:prelude.h
 #include <stdarg.h>
@@ -414,6 +415,7 @@ func at (i) {
 
 func reset () {
     set order = []
+    objs.clear()
 }
 
 func run () {

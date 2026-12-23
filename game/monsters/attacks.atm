@@ -42,12 +42,14 @@ func spread (angle) {
 
 ;; Hurts the target of `s` by `damage`.
 func hurt (s, damage) {
-    `P_DamageMobj(MO($s:int)->target, MO($s:int), MO($s:int), $damage:int);`
+    val t = ai.target(s)
+    `P_DamageMobj(MO($t:int), MO($s:int), MO($s:int), $damage:int);`
 }
 
 ;; Fires the missile `kind` at the target of `s`.
 func missile (s, kind) {
-    `P_SpawnMissile(MO($s:int), MO($s:int)->target, $kind:int);`
+    val t = ai.target(s)
+    `P_SpawnMissile(MO($s:int), MO($t:int), $kind:int);`
 }
 
 ;; A_PosAttack: the zombieman aims, and fires its pistol, with an error.

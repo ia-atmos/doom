@@ -19,6 +19,7 @@
 import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
+val objs = import "objs.atm"
 val rnd = import "random.atm"
 val map = import "map.atm"
 val tb = import "table.atm"
@@ -42,6 +43,12 @@ line_t* spechit[MAXSPECIALCROSS];
 int     numspechit;
 mobj_t* linetarget;
 fixed_t attackrange;
+
+// If two kinds are of one species: a missile of one does not hurt the
+// other (the baron and the knight are).
+static boolean cl_same (int a, int b) {
+    return a == b || (a == MT_KNIGHT && b == MT_BRUISER) || (a == MT_BRUISER && b == MT_KNIGHT);
+}
 
 // The magic of PrBoom-plus for the overrun of spechit.
 #define DEFAULT_SPECHIT_MAGIC 0x01C09C98
@@ -337,7 +344,7 @@ func check_thing (s) {
             val damage = ((rnd.play() % 8) + 1) * tb.kind(tm).damage
             `P_DamageMobj(MO($s:int), MO($tm:int), MO($tm:int), $damage:int);`
             `MO($tm:int)->flags &= ~MF_SKULLFLY;`
-            `MO($tm:int)->momx = MO($tm:int)->momy = MO($tm:int)->momz = 0;`
+            objs.stop(tm)
             val st = tb.kind(tm).rows.spawn
             `P_SetMobjState(MO($tm:int), $st:int);`
             false
@@ -357,11 +364,12 @@ func check_thing (s) {
 ;; the species of its shooter (its shooter goes on, the others explode
 ;; it with no damage, but players), or hit.
 func missile_hits (s, flags) {
-    val same = `:boolean MO($tm:int)->target && (MO($tm:int)->target->type == MO($s:int)->type || (MO($tm:int)->target->type == MT_KNIGHT && MO($s:int)->type == MT_BRUISER) || (MO($tm:int)->target->type == MT_BRUISER && MO($s:int)->type == MT_KNIGHT))`
+    val from = objs.target(tm)
+    val same = (from != nil) && `:boolean cl_same(MO($from:int)->type, MO($s:int)->type)`
     ifs {
         `:boolean MO($tm:int)->z > MO($s:int)->z + MO($s:int)->height` => true  ;; over
         `:boolean MO($tm:int)->z + MO($tm:int)->height < MO($s:int)->z` => true ;; under
-        same && `:boolean MO($s:int) == MO($tm:int)->target` => true
+        same && (s == from) => true
         same && `:boolean MO($s:int)->type != MT_PLAYER && !deh_species_infighting` => false
         else => missile_damage(s, flags)
     }
@@ -372,7 +380,8 @@ func missile_damage (s, flags) {
         !has(flags, MF_SOLID)           ;; no damage
     } else {
         val damage = ((rnd.play() % 8) + 1) * tb.kind(tm).damage
-        `P_DamageMobj(MO($s:int), MO($tm:int), MO($tm:int)->target, $damage:int);`
+        val from = objs.target(tm) || -1
+        `P_DamageMobj(MO($s:int), MO($tm:int), $from:int < 0 ? NULL : MO($from:int), $damage:int);`
         false
     }
 }
@@ -531,6 +540,7 @@ func slide_traverse (it) {
 ;; nearest wall that its three leading corners hit, and along it, and
 ;; tries again (three times); else it moves on one axis only.
 func slide_move (s) {
+    val me = objs.T[s]
     set slide_mo = s
     var hits = 0
     var stair = false
@@ -541,8 +551,8 @@ func slide_move (s) {
         val x = `:number.integer MO($s:int)->x`
         val y = `:number.integer MO($s:int)->y`
         val r = `:number.integer MO($s:int)->radius`
-        val momx = `:number.integer MO($s:int)->momx`
-        val momy = `:number.integer MO($s:int)->momy`
+        val momx = me.momx
+        val momy = me.momy
         val leadx  = if momx > 0 => x + r => x - r
         val trailx = if momx > 0 => x - r => x + r
         val leady  = if momy > 0 => y + r => y - r
@@ -570,17 +580,18 @@ func slide_move (s) {
             set best_frac = FRACUNIT
         }
         until best_frac <= 0
-        set slide_x = fx.mul(`:number.integer MO($s:int)->momx`, best_frac)
-        set slide_y = fx.mul(`:number.integer MO($s:int)->momy`, best_frac)
+        set slide_x = fx.mul(me.momx, best_frac)
+        set slide_y = fx.mul(me.momy, best_frac)
         hit_slide_line(best_line)
         val sx = slide_x
         val sy = slide_y
-        `MO($s:int)->momx = $sx:int; MO($s:int)->momy = $sy:int;`
+        set me.momx = sx
+        set me.momy = sy
         until try_move(s, `:number.integer MO($s:int)->x` + sx, `:number.integer MO($s:int)->y` + sy)
     }
     if stair {
-        if !try_move(s, `:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y + MO($s:int)->momy`) {
-            try_move(s, `:number.integer MO($s:int)->x + MO($s:int)->momx`, `:number.integer MO($s:int)->y`)
+        if !try_move(s, `:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y` + me.momy) {
+            try_move(s, `:number.integer MO($s:int)->x` + me.momx, `:number.integer MO($s:int)->y`)
         }
     }
 }
@@ -848,7 +859,7 @@ func radius_attack (spot, source, damage) {
 func change_thing (t) {
     ifs {
         height_clip(t) => {}
-        `:boolean MO($t:int)->health <= 0` => {
+        objs.T[t].health <= 0 => {
             val gibs = tb.at(:gibs.1)
             `P_SetMobjState(MO($t:int), $gibs:int);`
             `if (gameversion > exe_doom_1_2) MO($t:int)->flags &= ~MF_SOLID;`
@@ -862,10 +873,9 @@ func change_thing (t) {
             set no_fit = true
             if (crush_change != 0) && (crush_change != false) && `:boolean !(leveltime&3)` {
                 `P_DamageMobj(MO($t:int), NULL, NULL, 10);`
-                val b = `:atmos a_ptr(P_SpawnMobj(MO($t:int)->x, MO($t:int)->y, MO($t:int)->z + MO($t:int)->height/2, MT_BLOOD))`
-                val dx = bit.shl(rnd.sub(), 12)
-                val dy = bit.shl(rnd.sub(), 12)
-                `((mobj_t*) $b:pointer)->momx = $dx:int; ((mobj_t*) $b:pointer)->momy = $dy:int;`
+                val b = `:number.integer th_find(P_SpawnMobj(MO($t:int)->x, MO($t:int)->y, MO($t:int)->z + MO($t:int)->height/2, MT_BLOOD))`
+                set objs.T[b].momx = bit.shl(rnd.sub(), 12)
+                set objs.T[b].momy = bit.shl(rnd.sub(), 12)
             }
         }
     }

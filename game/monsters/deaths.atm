@@ -5,6 +5,7 @@
 
 val thinkers = import "../thinkers.atm"
 val pls = import "../players.atm"
+val objs = import "../objs.atm"
 
 ```:prelude.c
 #include "doomstat.h"
@@ -37,13 +38,15 @@ static void dt_door (int tag, int kind) {
 
 ;; A_Explode: the blast of the thing `s`, caused by its target.
 func explode (s) {
-    `P_RadiusAttack(MO($s:int), MO($s:int)->target, 128);`
+    val t = objs.target(s) || -1
+    `P_RadiusAttack(MO($s:int), $t:int < 0 ? NULL : MO($t:int), 128);`
 }
 
 ;; A_PlayerScream: louder in Doom 2, for one that died by little less than
 ;; to go in pieces.
 func player_scream (s) {
-    `S_StartSound(MO($s:int), (gamemode == commercial && MO($s:int)->health < -50) ? sfx_pdiehi : sfx_pldeth);`
+    val health = objs.T[s].health
+    `S_StartSound(MO($s:int), (gamemode == commercial && $health:int < -50) ? sfx_pdiehi : sfx_pldeth);`
 }
 
 val FATSO   = `:number.integer MT_FATSO`
@@ -84,7 +87,7 @@ func boss_death (s) {
         return(nil)
     }
     val other = thinkers.find_thing(\(o) {
-        (o != s) && `:boolean MO($o:int)->type == $k:int && MO($o:int)->health > 0`
+        (o != s) && `:boolean MO($o:int)->type == $k:int` && (objs.T[o].health > 0)
     })
     if other {
         return(nil)

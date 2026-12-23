@@ -16,7 +16,8 @@
 ;; The players are their records (players.atm); `refs` has what C keeps
 ;; of the players in the game (their things, who hurt them), as indexes.
 ;;
-;; The things and the map are C still: their sections are
+;; A thing is what C has of it (its place, its row, ...) and the fields of
+;; its record (objs.atm). The things and the map are C still: their sections are
 ;; made here by natives that read the structs field by field, and go as
 ;; each part moves to Atmos. The specials give their records at
 ;; `:save.collect` (their modules).
@@ -24,6 +25,7 @@
 import iter, data, io
 import "thinkers.atm"
 val pls = import "players.atm"
+val objs = import "objs.atm"
 
 ```:prelude.c
 #include "g_game.h"
@@ -119,24 +121,10 @@ static AVal sv_mobj (mobj_t* mo) {
     sv_int(t, "sprite", mo->sprite); sv_int(t, "frame", mo->frame);
     sv_int(t, "floorz", mo->floorz); sv_int(t, "ceilingz", mo->ceilingz);
     sv_int(t, "radius", mo->radius); sv_int(t, "height", mo->height);
-    sv_int(t, "momx", mo->momx); sv_int(t, "momy", mo->momy); sv_int(t, "momz", mo->momz);
     sv_int(t, "validcount", mo->validcount);
-    sv_int(t, "tics", mo->tics);
     sv_int(t, "state", mo->state - states);
     sv_int(t, "flags", mo->flags);
-    sv_int(t, "health", mo->health);
-    sv_int(t, "movedir", mo->movedir); sv_int(t, "movecount", mo->movecount);
-    sv_int(t, "target", sv_ref(mo->target));
-    sv_int(t, "reactiontime", mo->reactiontime);
-    sv_int(t, "threshold", mo->threshold);
     sv_int(t, "player", mo->player ? (mo->player - players) : -1);
-    sv_int(t, "lastlook", mo->lastlook);
-    AVal sp = sv_new(NULL);
-    sv_int(sp, "x", mo->spawnpoint.x); sv_int(sp, "y", mo->spawnpoint.y);
-    sv_int(sp, "angle", mo->spawnpoint.angle); sv_int(sp, "type", mo->spawnpoint.type);
-    sv_int(sp, "options", mo->spawnpoint.options);
-    sv_put(t, "spawnpoint", sp);
-    sv_int(t, "tracer", sv_ref(mo->tracer));
     return t;
 }
 
@@ -449,20 +437,9 @@ static void sv_mobj_new (int i, AVal m) {
     mo->sprite = sv_g(m, "sprite"); mo->frame = sv_g(m, "frame");
     mo->floorz = sv_g(m, "floorz"); mo->ceilingz = sv_g(m, "ceilingz");
     mo->radius = sv_g(m, "radius"); mo->height = sv_g(m, "height");
-    mo->momx = sv_g(m, "momx"); mo->momy = sv_g(m, "momy"); mo->momz = sv_g(m, "momz");
     mo->validcount = sv_g(m, "validcount");
-    mo->tics = sv_g(m, "tics");
     mo->state = &states[sv_g(m, "state")];
     mo->flags = sv_g(m, "flags");
-    mo->health = sv_g(m, "health");
-    mo->movedir = sv_g(m, "movedir"); mo->movecount = sv_g(m, "movecount");
-    mo->reactiontime = sv_g(m, "reactiontime");
-    mo->threshold = sv_g(m, "threshold");
-    mo->lastlook = sv_g(m, "lastlook");
-    AVal sp = sv_f(m, "spawnpoint");
-    mo->spawnpoint.x = sv_g(sp, "x"); mo->spawnpoint.y = sv_g(sp, "y");
-    mo->spawnpoint.angle = sv_g(sp, "angle"); mo->spawnpoint.type = sv_g(sp, "type");
-    mo->spawnpoint.options = sv_g(sp, "options");
     mo->thinker.function.acp1 = (actionf_p1) P_MobjThinker;
     P_AddThinker(&mo->thinker);
     SV_TH[i] = &mo->thinker;
@@ -475,8 +452,6 @@ static void sv_links (AVal s) {
         AVal m = sv_x(ths, i);
         if (SV_TH[i] == NULL || SV_TH[i]->function.acp1 != (actionf_p1) P_MobjThinker) continue;
         mobj_t* mo = (mobj_t*) SV_TH[i];
-        mo->target = sv_thing(sv_g(m, "target"));
-        mo->tracer = sv_thing(sv_g(m, "tracer"));
         int p = sv_g(m, "player");
         mo->player = (p < 0) ? NULL : &players[p];
         mo->subsector = R_PointInSubsector(mo->x, mo->y);
@@ -547,6 +522,31 @@ static AVal sv_buttons (void) {
 }
 ```
 
+;; The index in `thinkers` of the thing of the slot `s` (nil: none), or
+;; -1.
+func index (s) {
+    if s == nil => -1 => `:number.integer sv_ref(th_ptr($s:int))`
+}
+
+;; What the record `r` has of a thing (objs.atm), to its table `t`; and
+;; back.
+func save_thing (t, r) {
+    loop k, v in iter.kv(r) {
+        set t[k] = v
+    }
+    set t.slot = nil
+    set t.target = index(objs.target(r.slot))
+    set t.tracer = index(objs.tracer(r.slot))
+}
+func load_thing (t) {
+    val r = objs.new()
+    loop k, _ in iter.kv(objs.new()) {
+        set r[k] = t[k]
+    }
+    set r.spawnpoint = t.spawnpoint
+    r
+}
+
 ;; The state of the level, as a table.
 func save () {
     val s = `:atmos sv_world()`
@@ -554,6 +554,9 @@ func save () {
     val specials = []
     emit @:global :save.collect [out=specials]
     loop i, t in iter.kv(s.thinkers) {
+        if tag(t) == :Mobj {
+            save_thing(t, objs.T[`:number.integer th_find(SV_TH[$i:int])`])
+        }
         if tag(t) == :Special {
             val r = specials[t.slot]
             if r == nil {
@@ -595,6 +598,7 @@ func load (s) {
     loop i in n {
         val t = s.thinkers[i]
         if tag(t) == :Mobj {
+            objs.born(load_thing(t))
             `sv_mobj_new($i:int, $t);`
         } else {
             val e = [rec=t]
@@ -603,6 +607,14 @@ func load (s) {
         }
     }
     `sv_links($s);`
+    val by = \(i) { if i < 0 => nil => objs.T[`:number.integer th_find(SV_TH[$i:int])`] }
+    loop i in n {
+        val t = s.thinkers[i]
+        if tag(t) == :Mobj {
+            set by(i).target = by(t.target)
+            set by(i).tracer = by(t.tracer)
+        }
+    }
     loop p, r in iter.kv(s.refs) {
         load_player(p, s.players[p])
     }

@@ -516,6 +516,8 @@ static void TST_SumInt (int v)
 // against the player 1). The engine all in C has none of these.
 extern void TST_Players (void) __attribute__((weak));
 extern void TST_Player (int typed, int value) __attribute__((weak));
+// The same of the things (game/objs.atm).
+extern void TST_Things (void) __attribute__((weak));
 
 static void TST_Type (int c)
 {
@@ -534,6 +536,7 @@ static unsigned int TST_SumSim (void)
         return tst_sum;
     }
 
+    if (TST_Things != NULL) TST_Things();
     for (th = P_FirstThinker(); th != NULL; th = P_NextThinker(th))
     {
         if (th->function.acp1 == (actionf_p1) P_MobjThinker)
@@ -763,6 +766,7 @@ static void TST_Call (tst_cmd_t* cmd)
         }
         for (int i = 0; i < n; i++)
         {
+            if (TST_Things != NULL) TST_Things();
             if (cmd->file[0] == 'w') P_NoiseAlert(pmo, them[i]);
             else if (them[i]->health > 0) P_DamageMobj(them[i], pmo, pmo, cmd->n);
         }

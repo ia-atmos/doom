@@ -18,6 +18,7 @@ val fx = import "../fx.atm"
 val tb = import "table.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
+val objs = import "objs.atm"
 val rnd = import "random.atm"
 
 ```:prelude.c
@@ -1000,15 +1001,16 @@ func move_psprites (p) {
 ;; fired it, over 90 degrees, each of which hurts the thing that it aims
 ;; at.
 func bfg_spray (s) {
+    val from = objs.target(s) || -1
     loop i in 40 {
-        `P_AimLineAttack(MOS($s:int)->target, MOS($s:int)->angle - ANG90/2 + ANG90/40*$i:int, 16*64*FRACUNIT);`
+        `P_AimLineAttack($from:int < 0 ? NULL : MOS($from:int), MOS($s:int)->angle - ANG90/2 + ANG90/40*$i:int, 16*64*FRACUNIT);`
         if `:boolean linetarget` {
             `P_SpawnMobj(linetarget->x, linetarget->y, linetarget->z + (linetarget->height>>2), MT_EXTRABFG);`
             var damage = 0
             loop j in 15 {
                 set damage = damage + bit.and(random(), 7) + 1
             }
-            `P_DamageMobj(linetarget, MOS($s:int)->target, MOS($s:int)->target, $damage:int);`
+            `P_DamageMobj(linetarget, $from:int < 0 ? NULL : MOS($from:int), $from:int < 0 ? NULL : MOS($from:int), $damage:int);`
         }
     }
 }

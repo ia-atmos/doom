@@ -48,6 +48,7 @@
 ;; on already (its action done): the first phase resumes there.
 
 import "../thinkers.atm"
+val objs = import "../objs.atm"
 val rows = import "../rows.atm"
 val tb = import "../table.atm"
 val d2 = import "doom2.atm"
@@ -151,7 +152,7 @@ task Rows (s, ph, again) {
             }
         }
         set cur = false
-        if `:boolean ((mobj_t*) th_ptr($s:int))->tics != 0` {
+        if objs.T[s].tics != 0 {
             await :row
         }
         set i = i + 1
@@ -174,7 +175,7 @@ func within (st, first, n) {
 ;; health at birth, if its kind has such a death (P_KillMobj).
 func in_pieces (s) {
     val k = tb.kind(s)
-    (`:number.integer MO($s:int)->health` < -k.health) && (k.rows.xdeath != 0)
+    (objs.T[s].health < -k.health) && (k.rows.xdeath != 0)
 }
 
 ;; THE LIFE

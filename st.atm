@@ -21,6 +21,7 @@ import math, bit
 import "game/thinkers.atm"
 val cheat = import "cheat.atm"
 val pls = import "game/players.atm"
+val objs = import "game/objs.atm"
 val rnd = import "game/random.atm"
 val tb = import "game/table.atm"
 val items = import "game/pickups.atm"
@@ -344,8 +345,11 @@ func st_responder () {
             typed(CHEATS.god) => {
                 set pl.god = !pl.god
                 if pl.god {
-                    `if (plyr->mo) plyr->mo->health = deh_god_mode_health;`
                     set pl.health = `:number.integer deh_god_mode_health`
+                    val s = `:number.integer plyr->mo ? th_find(plyr->mo) : -1`
+                    if s >= 0 {
+                        set objs.T[s].health = pl.health
+                    }
                     `pl_say(DEH_String(STSTR_DQDON));`
                 } else {
                     `pl_say(DEH_String(STSTR_DQDOFF));`

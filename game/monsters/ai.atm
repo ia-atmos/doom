@@ -17,6 +17,7 @@ import bit
 val fx = import "../../fx.atm"
 import "../thinkers.atm"
 val pls = import "../players.atm"
+val objs = import "../objs.atm"
 val rnd = import "../random.atm"
 val map = import "../map.atm"
 val collide = import "../collide.atm"
@@ -59,10 +60,10 @@ void A_Fall (mobj_t* actor)    { doom_fn(EN_FALL, 1, th_find(actor)); }
 // The thing that a noise wakes the monsters for (soundtarget).
 static mobj_t* en_noise_of;
 
-// The slot of the target of the thing of slot s, or -1.
-static int en_target (int s) {
-    mobj_t* t = MO(s)->target;
-    return (t == NULL) ? -1 : th_find(t);
+// The slot of the thing whose noise the sector of `mo` heard, or -1.
+static int en_heard (mobj_t* mo) {
+    mobj_t* who = mo->subsector->sector->soundtarget;
+    return who ? th_find(who) : -1;
 }
 
 // The other sector of the line `l` (of two sides) from the sector `sec`.
@@ -76,9 +77,9 @@ static int en_other (int l, int sec) {
 
 // A_Chase turns the thing an eighth toward its direction, with the
 // angles of C (unsigned, and wrapping).
-static void en_turn (mobj_t* a) {
+static void en_turn (mobj_t* a, int movedir) {
     a->angle &= (7u << 29);
-    int delta = a->angle - (a->movedir << 29);
+    int delta = a->angle - (movedir << 29);
     if (delta > 0) a->angle -= ANG90/2;
     else if (delta < 0) a->angle += ANG90/2;
 }
@@ -114,10 +115,7 @@ func flags (s) { `:number.integer MO($s:int)->flags` }
 func set_flags (s, f) { `MO($s:int)->flags = $f:int;` }
 
 ;; The target of the thing `s` (a slot), or nil.
-func target (s) {
-    val t = `:number.integer en_target($s:int)`
-    if t == -1 => nil => t
-}
+val target = objs.target
 
 ;; NOISE
 
@@ -188,7 +186,7 @@ func check_missile_range (s) {
             set_flags(s, bit.and(flags(s), bit.not(MF_JUSTHIT)))
             true
         }
-        `:boolean MO($s:int)->reactiontime` => false        ;; not yet
+        objs.T[s].reactiontime != 0 => false        ;; not yet
         else => {
             val kind = `:number.integer MO($s:int)->type`
             val is = \(k) { kind == k }
@@ -230,8 +228,8 @@ val YSPEED = [0, 47000, `:number.integer FRACUNIT`, 47000, 0, -47000, `:number.i
 val OPPOSITE = [4, 5, 6, 7, 0, 1, 2, 3, DI_NODIR]
 val DIAGS = [3, 1, 5, 7]                ;; nw, ne, sw, se
 
-func movedir (s) { `:number.integer MO($s:int)->movedir` }
-func set_movedir (s, d) { `MO($s:int)->movedir = $d:int;` }
+func movedir (s) { objs.T[s].movedir }
+func set_movedir (s, d) { set objs.T[s].movedir = d }
 
 ;; P_Move (step): a step of `s` in its direction. Blocked, a floater rises or
 ;; sinks to pass, and a monster uses the special lines that it touched
@@ -281,8 +279,7 @@ func step (s) {
 ;; P_TryWalk: a step, and a count of steps before the next choice.
 func try_walk (s) {
     if step(s) {
-        val n = bit.and(random(), 15)
-        `MO($s:int)->movecount = $n:int;`
+        set objs.T[s].movecount = bit.and(random(), 15)
         true
     } else {
         false
@@ -356,31 +353,35 @@ func new_chase_dir (s) {
 
 ;; LOOK
 
+;; The slot of the thing of the player `p`.
+func player_slot (p) { `:number.integer th_find(players[$p:int].mo)` }
+
 ;; P_LookForPlayers: the next player in sight (all around, or in front,
 ;; or behind but near) becomes the target of `s`; two looks at most,
 ;; from the last.
 func look_for_players (s, allaround) {
+    val me = objs.T[s]
     var c = 0
-    val stop = bit.and(`:number.integer MO($s:int)->lastlook` - 1, 3)
+    val stop = bit.and(me.lastlook - 1, 3)
     var found = nil
     loop {
-        val ll = `:number.integer MO($s:int)->lastlook`
+        val ll = me.lastlook
         if `:boolean playeringame[$ll:int]` {
             val first = (c == 2) || (ll == stop)
             set c = c + 1
             ifs {
                 first => { set found = false }
                 pls.PL[ll].health <= 0 => {}       ;; dead
-                !sight.check_sight(s, `:number.integer th_find(players[$ll:int].mo)`) => {}
+                !sight.check_sight(s, player_slot(ll)) => {}
                 !allaround && behind(s, ll) => {}
                 else => {
-                    `MO($s:int)->target = players[$ll:int].mo;`
+                    set me.target = objs.T[player_slot(ll)]
                     set found = true
                 }
             }
         }
         until found != nil
-        `MO($s:int)->lastlook = (MO($s:int)->lastlook + 1) & 3;`
+        set me.lastlook = bit.and(me.lastlook + 1, 3)
     }
     found
 }
@@ -399,10 +400,11 @@ func behind (s, p) {
 ;; (heard, or seen if it is in ambush), or to a player that it sees; it
 ;; says so, and goes to chase.
 func sees (s) {
-    `MO($s:int)->threshold = 0;`         ;; any shot wakes it
-    val heard = `:boolean MO($s:int)->subsector->sector->soundtarget && (MO($s:int)->subsector->sector->soundtarget->flags & MF_SHOOTABLE)`
-    val seen = if heard {
-        `MO($s:int)->target = MO($s:int)->subsector->sector->soundtarget;`
+    val me = objs.T[s]
+    set me.threshold = 0                ;; any shot wakes it
+    val who = `:number.integer en_heard(MO($s:int))`
+    val seen = if (who >= 0) && has(flags(who), MF_SHOOTABLE) {
+        set me.target = objs.T[who]
         !has(flags(s), MF_AMBUSH) || sight.check_sight(s, target(s)) || look_for_players(s, false)
     } else {
         look_for_players(s, false)
@@ -442,17 +444,20 @@ func look (s) {
 ;; looks again if it lost its target, attacks if it can (melee, else
 ;; missile by chance), else walks; now and then it growls.
 func hunt (s) {
-    `if (MO($s:int)->reactiontime) MO($s:int)->reactiontime--;`
-    if `:boolean MO($s:int)->threshold` {
-        val t0 = target(s)
-        if `:boolean gameversion > exe_doom_1_2` && ((t0 == nil) || `:boolean MO($s:int)->target->health <= 0`) {
-            `MO($s:int)->threshold = 0;`
+    val me = objs.T[s]
+    if me.reactiontime != 0 {
+        set me.reactiontime -= 1
+    }
+    if me.threshold != 0 {
+        if `:boolean gameversion > exe_doom_1_2` && ((target(s) == nil) || (me.target.health <= 0)) {
+            set me.threshold = 0
         } else {
-            `MO($s:int)->threshold--;`
+            set me.threshold -= 1
         }
     }
-    if movedir(s) < 8 {
-        `en_turn(MO($s:int));`
+    if me.movedir < 8 {
+        val d = me.movedir
+        `en_turn(MO($s:int), $d:int);`
     }
     val t = target(s)
     val skill = `:boolean gameskill != sk_nightmare && !fastparm`
@@ -472,14 +477,15 @@ func hunt (s) {
             :melee
         }
         (tb.kind(s).rows.missile != 0)
-            && !(`:boolean gameskill < sk_nightmare && !fastparm && MO($s:int)->movecount`)
+            && !((me.movecount != 0) && `:boolean gameskill < sk_nightmare && !fastparm`)
             && check_missile_range(s) => {
             set_flags(s, bit.or(flags(s), MF_JUSTATTACKED))
             :missile
         }
-        `:boolean netgame && !MO($s:int)->threshold` && !sight.check_sight(s, t) && look_for_players(s, true) => nil
+        `:boolean netgame` && (me.threshold == 0) && !sight.check_sight(s, t) && look_for_players(s, true) => nil
         else => {
-            if `:boolean --MO($s:int)->movecount < 0` || !step(s) {
+            set me.movecount -= 1
+            if (me.movecount < 0) || !step(s) {
                 new_chase_dir(s)
             }
             if (tb.kind(s).sounds.active != 0) && (random() < 3) {
@@ -504,10 +510,11 @@ func follow (s, what) {
 ;; A_FaceTarget: the monster turns to its target (with a random error
 ;; for a target in shadow), out of ambush.
 func face_target (s) {
-    if target(s) != nil {
+    val t = target(s)
+    if t != nil {
         set_flags(s, bit.and(flags(s), bit.not(MF_AMBUSH)))
-        `MO($s:int)->angle = R_PointToAngle2(MO($s:int)->x, MO($s:int)->y, MO($s:int)->target->x, MO($s:int)->target->y);`
-        if `:boolean MO($s:int)->target->flags & MF_SHADOW` {
+        `MO($s:int)->angle = R_PointToAngle2(MO($s:int)->x, MO($s:int)->y, MO($t:int)->x, MO($t:int)->y);`
+        if `:boolean MO($t:int)->flags & MF_SHADOW` {
             val turn = bit.shl(rnd.sub(), 21)
             `MO($s:int)->angle += $turn:int;`
         }
