@@ -19,6 +19,7 @@
 import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
+val objs = import "objs.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -165,24 +166,6 @@ static void mp_block_unlink (mobj_t* mo, int b) {
     else if (b >= 0) blocklinks[b] = mo->bnext;
 }
 
-// The place of a thing, for C: by its pointer, as a thing being made has
-// no slot yet.
-static AVal MP_SET = A_NIL_INIT, MP_UNSET = A_NIL_INIT;
-
-static void mp_place (AVal f, mobj_t* mo) {
-    int base = a_top;
-    a_push(a_ptr(mo));
-    AStatus st = a_call(f, base);
-    if (st != A_OK) {
-        if (st == A_ERROR) a_error_dump();
-        I_Error("mp_place: the call to the program failed (%d)", st);
-    }
-    a_settop(base);
-}
-
-void P_SetThingPosition (mobj_t* mo)   { mp_place(MP_SET, mo); }
-void P_UnsetThingPosition (mobj_t* mo) { mp_place(MP_UNSET, mo); }
-
 // The overrun of the intercepts of vanilla Doom (InterceptsOverrun),
 // for the intercept `n` of the list.
 static void mp_overrun (int n, int frac, int isaline, int ref) {
@@ -194,6 +177,7 @@ static void mp_overrun (int n, int frac, int isaline, int ref) {
 }
 ```
 
+val T = objs.T
 val FRACBITS = 16
 val FRACUNIT = fx.unit
 
@@ -206,6 +190,14 @@ func aprox_distance (dx, dy) {
     } else {
         x + y - bit.shr(y, 1)
     }
+}
+
+;; The distance between two things, and the angle from one to the other,
+;; by their records.
+func apart (me, it) { aprox_distance(it.x - me.x, it.y - me.y) }
+func toward (me, it) { angle_to(me.x, me.y, it.x, it.y) }
+func angle_to (x1, y1, x2, y2) {
+    `:number.integer (int) R_PointToAngle2($x1:int, $y1:int, $x2:int, $y2:int)`
 }
 
 ;; P_PointOnLineSide: 0 if the point is in front of the line `l`, 1 if
@@ -342,28 +334,33 @@ func block_at (x, y) {
     }
 }
 
-;; P_SetThingPosition: the thing `mo` (a pointer: a new one has no slot)
-;; enters the lists of its sector and of its block, by its position, but
-;; the ones that its flags spare (MF_NOSECTOR: not seen; MF_NOBLOCKMAP:
-;; not touched).
-func set_position (mo) {
-    `TG($mo:pointer)->subsector = R_PointInSubsector(TG($mo:pointer)->x, TG($mo:pointer)->y);`
-    if `:boolean !(TG($mo:pointer)->flags & MF_NOSECTOR)` {
+;; P_SetThingPosition: the thing of the record `me` (`mo`: its pointer, as
+;; a new one has no slot) enters the lists of its sector and of its block,
+;; by its position, but the ones that its flags spare (MF_NOSECTOR: not
+;; seen; MF_NOBLOCKMAP: not touched).
+val MF_NOSECTOR   = `:number.integer MF_NOSECTOR`
+val MF_NOBLOCKMAP = `:number.integer MF_NOBLOCKMAP`
+func set_position (me, mo) {
+    val x = me.x
+    val y = me.y
+    `TG($mo:pointer)->subsector = R_PointInSubsector($x:int, $y:int);`
+    set me.sector = `:number.integer TG($mo:pointer)->subsector->sector - sectors`
+    if bit.and(me.flags, MF_NOSECTOR) == 0 {
         `mp_sector_link(TG($mo:pointer));`
     }
-    if `:boolean !(TG($mo:pointer)->flags & MF_NOBLOCKMAP)` {
-        val b = block_at(`:number.integer TG($mo:pointer)->x`, `:number.integer TG($mo:pointer)->y`)
+    if bit.and(me.flags, MF_NOBLOCKMAP) == 0 {
+        val b = block_at(x, y)
         `mp_block_link(TG($mo:pointer), $b:int);`
     }
 }
 
 ;; P_UnsetThingPosition: it leaves them, before it moves or goes.
-func unset_position (mo) {
-    if `:boolean !(TG($mo:pointer)->flags & MF_NOSECTOR)` {
+func unset_position (me, mo) {
+    if bit.and(me.flags, MF_NOSECTOR) == 0 {
         `mp_sector_unlink(TG($mo:pointer));`
     }
-    if `:boolean !(TG($mo:pointer)->flags & MF_NOBLOCKMAP)` {
-        val b = block_at(`:number.integer TG($mo:pointer)->x`, `:number.integer TG($mo:pointer)->y`)
+    if bit.and(me.flags, MF_NOBLOCKMAP) == 0 {
+        val b = block_at(me.x, me.y)
         `mp_block_unlink(TG($mo:pointer), $b:int);`
     }
 }
@@ -494,9 +491,10 @@ func compat_add_line_intercepts (l) {
 ;; PIT_AddThingIntercepts: a thing is crossed by its diagonal that faces
 ;; the trace.
 func add_thing_intercepts (s) {
-    val x = `:number.integer ((mobj_t*) th_ptr($s:int))->x`
-    val y = `:number.integer ((mobj_t*) th_ptr($s:int))->y`
-    val r = `:number.integer ((mobj_t*) th_ptr($s:int))->radius`
+    val me = T[s]
+    val x = me.x
+    val y = me.y
+    val r = me.radius
     val x1 = x - r
     val x2 = x + r
     val up = bit.xor(tr_dx, tr_dy) > 0  ;; the trace goes up and right
@@ -639,8 +637,6 @@ func c_path_traverse (x1, y1, x2, y2, flags) {
     })
 }
 
-`MP_SET     = $set_position;    a_inc(MP_SET);`
-`MP_UNSET   = $unset_position;  a_inc(MP_UNSET);`
 `MP_BLINES  = $c_block_lines;   a_inc(MP_BLINES);`
 `MP_BTHINGS = $c_block_things;  a_inc(MP_BTHINGS);`
 `MP_PATH    = $c_path_traverse; a_inc(MP_PATH);`
@@ -661,6 +657,9 @@ func c_path_traverse (x1, y1, x2, y2, flags) {
     block_lines           = block_lines,
     block_things          = block_things,
     path_traverse         = path_traverse,
+    apart                 = apart,
+    toward                = toward,
+    angle_to              = angle_to,
     set_position          = set_position,
     unset_position        = unset_position,
 ]

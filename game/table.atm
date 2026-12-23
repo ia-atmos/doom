@@ -16,6 +16,8 @@ import to, data, io
 import "thinkers.atm"
 val info = import "info.atm"
 
+val objs = import "objs.atm"
+
 ```:prelude.c
 #include <ctype.h>
 #include <ctype.h>
@@ -267,6 +269,7 @@ func name (t) {
 }
 
 val AMMO = indices(info.ammo)
+val T = objs.T
 
 ;; The index of the row of the tag `t` (0, S_NULL, for none).
 val ROW = do {
@@ -323,12 +326,12 @@ func at (t) {
 
 ;; The row of the thing `s`, by its index.
 func state (s) {
-    `:number.integer MO($s:int)->state - states`
+    T[s].row
 }
 
 ;; The kind of the thing `s`.
 func kind (s) {
-    KINDS[`:number.integer MO($s:int)->type`]
+    KINDS[T[s].kind]
 }
 
 ;; The action of the row `st` on the thing `s`: a function of C (or of

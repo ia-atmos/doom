@@ -15,6 +15,7 @@
 
 import "thinkers.atm"
 val pls = import "players.atm"
+val objs = import "objs.atm"
 
 ```:prelude.c
 #define P_SetupLevel P_SetupLevel_C
@@ -147,6 +148,7 @@ func setup (episode, map) {
         loop i in MAXPLAYERS {
             if `:boolean playeringame[$i:int]` {
                 `players[$i:int].mo = NULL;`
+                set pls.PL[i].mo = nil
                 `G_DeathMatchSpawnPlayer($i:int);`
             }
         }
@@ -155,6 +157,7 @@ func setup (episode, map) {
     `iquehead = iquetail = 0;`              ;; the items to respawn
     `P_SpawnSpecials();`
     if `:boolean precache` {
+        objs.view()
         `R_PrecacheLevel();`
     }
     `doom_emit("g.level");`                 ;; a game the engine started (flow.atm)

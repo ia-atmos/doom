@@ -74,15 +74,6 @@ static int en_other (int l, int sec) {
     }
     return sides[ln->sidenum[0]].sector - sectors;
 }
-
-// A_Chase turns the thing an eighth toward its direction, with the
-// angles of C (unsigned, and wrapping).
-static void en_turn (mobj_t* a, int movedir) {
-    a->angle &= (7u << 29);
-    int delta = a->angle - (movedir << 29);
-    if (delta > 0) a->angle -= ANG90/2;
-    else if (delta < 0) a->angle += ANG90/2;
-}
 ```
 
 val T = objs.T
@@ -112,8 +103,8 @@ func start_sound (s, snd) {
 }
 
 ;; The flags of the thing `s`, and their change.
-func flags (s) { `:number.integer MO($s:int)->flags` }
-func set_flags (s, f) { `MO($s:int)->flags = $f:int;` }
+func flags (s) { T[s].flags }
+func set_flags (s, f) { set T[s].flags = f }
 
 ;; The target of the thing `s` (a slot), or nil.
 val target = objs.target
@@ -153,7 +144,7 @@ func recursive_sound (sec, soundblocks) {
 func noise_alert (who, emitter) {
     `en_noise_of = MO($who:int);`
     `validcount++;`
-    recursive_sound(`:number.integer MO($emitter:int)->subsector->sector - sectors`, 0)
+    recursive_sound(T[emitter].sector, 0)
 }
 
 ;; RANGES
@@ -165,8 +156,7 @@ func check_melee_range (s) {
     if t == nil {
         false
     } else {
-        val dist = map.aprox_distance(`:number.integer MO($t:int)->x - MO($s:int)->x`,
-                                      `:number.integer MO($t:int)->y - MO($s:int)->y`)
+        val dist = map.apart(T[s], T[t])
         val range = if `:boolean gameversion < exe_doom_1_5` {
             MELEERANGE
         } else {
@@ -189,10 +179,9 @@ func check_missile_range (s) {
         }
         T[s].reactiontime != 0 => false        ;; not yet
         else => {
-            val kind = `:number.integer MO($s:int)->type`
+            val kind = T[s].kind
             val is = \(k) { kind == k }
-            var dist = map.aprox_distance(`:number.integer MO($s:int)->x - MO($t:int)->x`,
-                                          `:number.integer MO($s:int)->y - MO($t:int)->y`) - (64 * FRACUNIT)
+            var dist = map.apart(T[s], T[t]) - (64 * FRACUNIT)
             if tb.kind(s).rows.melee == 0 {
                 set dist = dist - (128 * FRACUNIT)          ;; no melee: fires more
             }
@@ -244,18 +233,20 @@ func step (s) {
                 `I_Error("Weird actor->movedir!");`
             }
             val speed = tb.kind(s).speed
-            val x = `:number.integer MO($s:int)->x` + (speed * XSPEED[d])
-            val y = `:number.integer MO($s:int)->y` + (speed * YSPEED[d])
+            val x = T[s].x + (speed * XSPEED[d])
+            val y = T[s].y + (speed * YSPEED[d])
             if collide.try_move(s, x, y) {
                 set_flags(s, bit.and(flags(s), bit.not(MF_INFLOAT)))
                 if !has(flags(s), MF_FLOAT) {
-                    `MO($s:int)->z = MO($s:int)->floorz;`
+                    set T[s].z = T[s].floorz
                 }
                 true
             } else {
                 ifs {
                     has(flags(s), MF_FLOAT) && `:boolean floatok` => {
-                        `if (MO($s:int)->z < tmfloorz) MO($s:int)->z += FLOATSPEED; else MO($s:int)->z -= FLOATSPEED;`
+                        val me = T[s]
+                        val up = me.z < `:number.integer tmfloorz`
+                        set me.z += if up => `:number.integer FLOATSPEED` => `:number.integer -FLOATSPEED`
                         set_flags(s, bit.or(flags(s), MF_INFLOAT))
                         true
                     }
@@ -304,8 +295,8 @@ func new_chase_dir (s) {
     }
     val olddir = movedir(s)
     val turnaround = OPPOSITE[olddir]
-    val dx = `:number.integer MO($t:int)->x - MO($s:int)->x`
-    val dy = `:number.integer MO($t:int)->y - MO($s:int)->y`
+    val dx = T[t].x - T[s].x
+    val dy = T[t].y - T[s].y
     var d1 = ifs { dx > (10 * FRACUNIT) => 0 ; dx < (-10 * FRACUNIT) => 4 ; else => DI_NODIR }
     var d2 = ifs { dy < (-10 * FRACUNIT) => 6 ; dy > (10 * FRACUNIT) => 2 ; else => DI_NODIR }
     var walked = false
@@ -355,7 +346,7 @@ func new_chase_dir (s) {
 ;; LOOK
 
 ;; The slot of the thing of the player `p`.
-func player_slot (p) { `:number.integer th_find(players[$p:int].mo)` }
+func player_slot (p) { pls.PL[p].mo }
 
 ;; P_LookForPlayers: the next player in sight (all around, or in front,
 ;; or behind but near) becomes the target of `s`; two looks at most,
@@ -389,13 +380,20 @@ func look_for_players (s, allaround) {
 
 ;; Whether the player `p` is behind `s`, and not near.
 func behind (s, p) {
-    val an = `:number.integer R_PointToAngle2(MO($s:int)->x, MO($s:int)->y, players[$p:int].mo->x, players[$p:int].mo->y) - MO($s:int)->angle`
+    val me = T[s]
+    val it = T[player_slot(p)]
+    val an = map.toward(me, it) - me.angle
     fx.ult(`:number.integer ANG90`, an) && fx.ult(an, `:number.integer ANG270`)
-        && (map.aprox_distance(`:number.integer players[$p:int].mo->x - MO($s:int)->x`,
-                               `:number.integer players[$p:int].mo->y - MO($s:int)->y`) > MELEERANGE)
+        && (map.apart(me, it) > MELEERANGE)
 }
 
 ;; ACTIONS
+
+;; The bosses are heard everywhere.
+func loud (s) {
+    val k = T[s].kind
+    (k == `:number.integer MT_SPIDER`) || (k == `:number.integer MT_CYBORG`)
+}
 
 ;; A_Look: a monster that stands wakes up to a noise of a shootable thing
 ;; (heard, or seen if it is in ambush), or to a player that it sees; it
@@ -422,7 +420,7 @@ func sees (s) {
                 }
                 else => see
             }
-            if `:boolean MO($s:int)->type == MT_SPIDER || MO($s:int)->type == MT_CYBORG` {
+            if loud(s) {
                 `S_StartSound(NULL, $sound:int);`       ;; heard everywhere
             } else {
                 `S_StartSound(MO($s:int), $sound:int);`
@@ -438,6 +436,18 @@ func sees (s) {
 func look (s) {
     if sees(s) {
         to_row(s, tb.kind(s).rows.see)
+    }
+}
+
+;; The thing `me` turns an eighth toward its direction (its angle, from
+;; an eighth: the angles of C wrap).
+val ANG45 = `:number.integer ANG45`
+func turn (me) {
+    set me.angle = bit.and(me.angle, bit.shl(7, 29))
+    val delta = me.angle - bit.shl(me.movedir, 29)
+    ifs {
+        delta > 0 => { set me.angle -= ANG45 }
+        delta < 0 => { set me.angle += ANG45 }
     }
 }
 
@@ -457,8 +467,7 @@ func hunt (s) {
         }
     }
     if me.movedir < 8 {
-        val d = me.movedir
-        `en_turn(MO($s:int), $d:int);`
+        turn(me)
     }
     val t = target(s)
     val skill = `:boolean gameskill != sk_nightmare && !fastparm`
@@ -514,10 +523,10 @@ func face_target (s) {
     val t = target(s)
     if t != nil {
         set_flags(s, bit.and(flags(s), bit.not(MF_AMBUSH)))
-        `MO($s:int)->angle = R_PointToAngle2(MO($s:int)->x, MO($s:int)->y, MO($t:int)->x, MO($t:int)->y);`
-        if `:boolean MO($t:int)->flags & MF_SHADOW` {
-            val turn = bit.shl(rnd.sub(), 21)
-            `MO($s:int)->angle += $turn:int;`
+        val me = T[s]
+        set me.angle = map.toward(me, T[t])
+        if objs.has(t, `:number.integer MF_SHADOW`) {
+            set me.angle += bit.shl(rnd.sub(), 21)
         }
     }
 }
@@ -541,7 +550,7 @@ func scream (s) {
             }
             else => death
         }
-        if `:boolean MO($s:int)->type == MT_SPIDER || MO($s:int)->type == MT_CYBORG` {
+        if loud(s) {
             `S_StartSound(NULL, $sound:int);`
         } else {
             `S_StartSound(MO($s:int), $sound:int);`

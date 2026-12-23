@@ -6,9 +6,10 @@
 ;; of its fields).
 ;;
 ;; C keeps a player_t for what the renderer reads, and never reads back:
-;; `view` copies it before a frame is drawn. Two fields live there only,
-;; until the things move to Atmos too: the thing of the player (`mo`) and
-;; who hurt it last (`attacker`), which are pointers.
+;; `view` copies it before a frame is drawn. The thing of a player is its
+;; slot here (`mo`; objs.atm), and a pointer there, set together.
+
+val objs = import "objs.atm"
 
 ```:prelude.h
 void pl_say (const char* text);
@@ -22,7 +23,6 @@ void pl_live (int p);
 #include "p_pspr.h"
 
 int doom_fn (AVal f, int n, ...);
-void* th_ptr (int slot);
 
 static AVal PL_ALL = A_NIL_INIT, PL_MIRROR = A_NIL_INIT, PL_TEST = A_NIL_INIT;
 
@@ -78,6 +78,8 @@ val AM = &[ clip = 0, shell = 1, cell = 2, misl = 3, none = 5 ]
 ;; changing; the `state` of a sprite is its row, 0 for none.
 func new () {
     :Player [
+        mo = nil,                       ;; the slot of its thing
+        attacker = nil,                 ;; who hurt it last (a record of objs.atm)
         playerstate = :live,            ;; :live, :dead, :reborn (in the next tic)
         cmd = [forwardmove = 0, sidemove = 0, angleturn = 0, buttons = 0, chatchar = 0, consistancy = 0],
         viewz = 0, viewheight = 0, deltaviewheight = 0, bob = 0,
@@ -110,8 +112,8 @@ func me () { PL[`:number.integer consoleplayer`] }
 
 ;; The player of the thing `s`, or nil.
 func of (s) {
-    val p = `:number.integer ((mobj_t*) th_ptr($s:int))->player ? (int) (((mobj_t*) th_ptr($s:int))->player - players) : -1`
-    if p < 0 => nil => PL[p]
+    val p = objs.T[s].player
+    if p == nil => nil => PL[p]
 }
 
 func playing (p) { `:boolean playeringame[$p:int]` }

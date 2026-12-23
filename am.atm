@@ -18,6 +18,7 @@
 import bit, math
 val fx = import "fx.atm"
 val pls = import "game/players.atm"
+val objs = import "game/objs.atm"
 val cheat = import "cheat.atm"
 
 ```:prelude.c
@@ -248,7 +249,8 @@ func add_mark () {
 
 ;; Where the player of the map is.
 func player () {
-    [x = `:number.integer plr->mo->x`, y = `:number.integer plr->mo->y`]
+    val me = objs.T[pls.PL[`:number.integer (int) (plr - players)`].mo]
+    [x = me.x, y = me.y]
 }
 
 ;; The window as it is now, for when it is not `big`.

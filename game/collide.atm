@@ -11,7 +11,7 @@
 ;; heights found), as p_map.c keeps it in globals. What the rest of C
 ;; reads of it stays in the globals of C: floatok, tmfloorz, ceilingline,
 ;; spechit and numspechit (p_enemy.c, p_mobj.c), and of a shot:
-;; linetarget and attackrange.
+;; attackrange.
 ;;
 ;; The things and the lines are structs of C still: a thing is its slot
 ;; (game/thinkers.atm), a line its index. p_map.c left the build.
@@ -41,14 +41,7 @@ fixed_t tmfloorz;
 line_t* ceilingline;
 line_t* spechit[MAXSPECIALCROSS];
 int     numspechit;
-mobj_t* linetarget;
 fixed_t attackrange;
-
-// If two kinds are of one species: a missile of one does not hurt the
-// other (the baron and the knight are).
-static boolean cl_same (int a, int b) {
-    return a == b || (a == MT_KNIGHT && b == MT_BRUISER) || (a == MT_BRUISER && b == MT_KNIGHT);
-}
 
 // The magic of PrBoom-plus for the overrun of spechit.
 #define DEFAULT_SPECHIT_MAGIC 0x01C09C98
@@ -56,7 +49,7 @@ static boolean cl_same (int a, int b) {
 #define MO(s) ((mobj_t*) th_ptr(s))
 
 static AVal CL_TELE = A_NIL_INIT, CL_CHECK = A_NIL_INIT, CL_TRY = A_NIL_INIT, CL_CLIP = A_NIL_INIT, CL_SLIDE = A_NIL_INIT;
-static AVal CL_AIM = A_NIL_INIT, CL_SHOOT = A_NIL_INIT, CL_USE = A_NIL_INIT, CL_BOMB = A_NIL_INIT, CL_CHANGE = A_NIL_INIT;
+static AVal CL_SHOOT = A_NIL_INIT, CL_USE = A_NIL_INIT, CL_BOMB = A_NIL_INIT, CL_CHANGE = A_NIL_INIT;
 
 static int cl_slot (mobj_t* mo) {
     int s = th_find(mo);
@@ -82,17 +75,6 @@ boolean P_ThingHeightClip (mobj_t* mo) {
 
 void P_SlideMove (mobj_t* mo) {
     doom_fn(CL_SLIDE, 1, cl_slot(mo));
-}
-
-// A shooter of NULL is a dummy (P_SubstNullMobj), which gets a slot.
-static int cl_shooter (mobj_t* mo) {
-    mo = P_SubstNullMobj(mo);
-    int s = th_find(mo);
-    return (s >= 0) ? s : th_add(mo);
-}
-
-fixed_t P_AimLineAttack (mobj_t* t1, angle_t angle, fixed_t distance) {
-    return doom_fn(CL_AIM, 3, cl_shooter(t1), angle, distance);
 }
 
 void P_LineAttack (mobj_t* t1, angle_t angle, fixed_t distance, fixed_t slope, int damage) {
@@ -177,9 +159,9 @@ func tm_floor () { `:number.integer tmfloorz` }
 ;; The start of a check of the thing `s` at (x, y): its box, and the
 ;; floor and the ceiling of the sector there.
 func check_start (s, x, y) {
-    val r = `:number.integer MO($s:int)->radius`
+    val r = T[s].radius
     set tm = s
-    set tm_flags = `:number.integer MO($s:int)->flags`
+    set tm_flags = T[s].flags
     set tm_x = x
     set tm_y = y
     set tm_top = y + r
@@ -234,9 +216,9 @@ func blocks (xl, xh, yl, yh, g) {
 
 ;; Whether the thing `s` touches the thing of the check, at its box.
 func touches (s) {
-    val dist = `:number.integer MO($s:int)->radius` + `:number.integer MO($tm:int)->radius`
-    (abs(`:number.integer MO($s:int)->x` - tm_x) < dist) &&
-        (abs(`:number.integer MO($s:int)->y` - tm_y) < dist)
+    val dist = T[s].radius + T[tm].radius
+    (abs(T[s].x - tm_x) < dist) &&
+        (abs(T[s].y - tm_y) < dist)
 }
 
 ;; the sector changes (below), over which spechit writes
@@ -249,10 +231,10 @@ var no_fit       = false
 ;; monster only on the level 30.
 func stomp_thing (s) {
     ifs {
-        !has(`:number.integer MO($s:int)->flags`, MF_SHOOTABLE) => true
+        !has(T[s].flags, MF_SHOOTABLE) => true
         !touches(s) => true
         s == tm => true                 ;; itself
-        `:boolean !MO($tm:int)->player && gamemap != 30` => false
+        (T[tm].player == nil) && `:boolean gamemap != 30` => false
         else => {
             `P_DamageMobj(MO($s:int), MO($tm:int), MO($tm:int), 10000);`
             true
@@ -273,12 +255,14 @@ func teleport_move (s, x, y) {
 
 ;; The thing `s` at (x, y), between the heights of the check.
 func place (s, x, y) {
-    val ceil = tm_ceiling
+    val me = T[s]
     val mo = `:atmos a_ptr(MO($s:int))`
-    map.unset_position(mo)
-    `MO($s:int)->floorz = tmfloorz; MO($s:int)->ceilingz = $ceil:int;`
-    `MO($s:int)->x = $x:int; MO($s:int)->y = $y:int;`
-    map.set_position(mo)
+    map.unset_position(me, mo)
+    set me.floorz = tm_floor()
+    set me.ceilingz = tm_ceiling
+    set me.x = x
+    set me.y = y
+    map.set_position(me, mo)
 }
 
 ;; MOVEMENT
@@ -310,7 +294,7 @@ func check_line (l) {
         map.box_on_line_side(tm_top, tm_bottom, tm_left, tm_right, l) != -1 => true
         `:boolean lines[$l:int].backsector == NULL` => false        ;; one side
         !has(tm_flags, MF_MISSILE) && `:boolean lines[$l:int].flags & ML_BLOCKING` => false
-        !has(tm_flags, MF_MISSILE) && `:boolean !MO($tm:int)->player && (lines[$l:int].flags & ML_BLOCKMONSTERS)` => false
+        !has(tm_flags, MF_MISSILE) && (T[tm].player == nil) && `:boolean lines[$l:int].flags & ML_BLOCKMONSTERS` => false
         else => {
             map.line_opening(l)
             if `:boolean opentop < $tm_ceiling:int` {
@@ -335,7 +319,7 @@ func check_line (l) {
 ;; PIT_CheckThing: a thing that the box touches blocks, or is hit by a
 ;; skull or a missile, or is picked up.
 func check_thing (s) {
-    val flags = `:number.integer MO($s:int)->flags`
+    val flags = T[s].flags
     ifs {
         !has(flags, MF_SOLID + MF_SPECIAL + MF_SHOOTABLE) => true
         !touches(s) => true
@@ -344,7 +328,7 @@ func check_thing (s) {
             ;; a skull slams into it
             val damage = ((rnd.play() % 8) + 1) * tb.kind(tm).damage
             `P_DamageMobj(MO($s:int), MO($tm:int), MO($tm:int), $damage:int);`
-            `MO($tm:int)->flags &= ~MF_SKULLFLY;`
+            objs.clear_flags(tm, `:number.integer MF_SKULLFLY`)
             objs.stop(tm)
             val st = tb.kind(tm).rows.spawn
             `P_SetMobjState(MO($tm:int), $st:int);`
@@ -361,17 +345,27 @@ func check_thing (s) {
     }
 }
 
+;; If two kinds are of one species: a missile of one does not hurt the
+;; other (the baron and the knight are).
+val KNIGHT  = `:number.integer MT_KNIGHT`
+val BRUISER = `:number.integer MT_BRUISER`
+func same_species (a, b) {
+    (a == b) || ((a == KNIGHT) && (b == BRUISER)) || ((a == BRUISER) && (b == KNIGHT))
+}
+
 ;; The missile of the check and the thing `s`: over or under it, or of
 ;; the species of its shooter (its shooter goes on, the others explode
 ;; it with no damage, but players), or hit.
 func missile_hits (s, flags) {
     val from = objs.target(tm)
-    val same = (from != nil) && `:boolean cl_same(MO($from:int)->type, MO($s:int)->type)`
+    val me = T[tm]
+    val it = T[s]
+    val same = (from != nil) && same_species(T[from].kind, it.kind)
     ifs {
-        `:boolean MO($tm:int)->z > MO($s:int)->z + MO($s:int)->height` => true  ;; over
-        `:boolean MO($tm:int)->z + MO($tm:int)->height < MO($s:int)->z` => true ;; under
+        me.z > (it.z + it.height)  => true          ;; over
+        (me.z + me.height) < it.z  => true          ;; under
         same && (s == from) => true
-        same && `:boolean MO($s:int)->type != MT_PLAYER && !deh_species_infighting` => false
+        same && (it.kind != `:number.integer MT_PLAYER`) && `:boolean !deh_species_infighting` => false
         else => missile_damage(s, flags)
     }
 }
@@ -404,9 +398,9 @@ func check_position (s, x, y) {
 func try_move (s, x, y) {
     `floatok = false;`
     val fits = \{
-        val flags = `:number.integer MO($s:int)->flags`
-        val z = `:number.integer MO($s:int)->z`
-        val height = `:number.integer MO($s:int)->height`
+        val flags = T[s].flags
+        val z = T[s].z
+        val height = T[s].height
         val floor = tm_floor()
         ifs {
             has(flags, MF_NOCLIP) => true
@@ -423,14 +417,14 @@ func try_move (s, x, y) {
         }
     }
     if check_position(s, x, y) && fits() {
-        val ox = `:number.integer MO($s:int)->x`
-        val oy = `:number.integer MO($s:int)->y`
+        val ox = T[s].x
+        val oy = T[s].y
         place(s, x, y)
-        if !has(`:number.integer MO($s:int)->flags`, MF_TELEPORT + MF_NOCLIP) {
+        if !has(T[s].flags, MF_TELEPORT + MF_NOCLIP) {
             loop {
                 until `:boolean numspechit-- == 0`
                 val l = `:number.integer spechit[numspechit] - lines`
-                val side = map.point_on_line_side(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`, l)
+                val side = map.point_on_line_side(T[s].x, T[s].y, l)
                 val oldside = map.point_on_line_side(ox, oy, l)
                 if (side != oldside) && `:boolean lines[$l:int].special` {
                     `P_CrossSpecialLine($l:int, $oldside:int, MO($s:int));`
@@ -447,16 +441,16 @@ func try_move (s, x, y) {
 ;; sector moved; on the floor, it goes with the floor; false if it does
 ;; not fit.
 func height_clip (s) {
-    val onfloor = `:boolean MO($s:int)->z == MO($s:int)->floorz`
-    check_position(s, `:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`)
-    val ceil = tm_ceiling
-    `MO($s:int)->floorz = tmfloorz; MO($s:int)->ceilingz = $ceil:int;`
-    if onfloor {
-        `MO($s:int)->z = MO($s:int)->floorz;`
-    } else {
-        `if (MO($s:int)->z + MO($s:int)->height > MO($s:int)->ceilingz) MO($s:int)->z = MO($s:int)->ceilingz - MO($s:int)->height;`
+    val me = T[s]
+    val onfloor = me.z == me.floorz
+    check_position(s, me.x, me.y)
+    set me.floorz = tm_floor()
+    set me.ceilingz = tm_ceiling
+    ifs {
+        onfloor => { set me.z = me.floorz }
+        (me.z + me.height) > me.ceilingz => { set me.z = me.ceilingz - me.height }
     }
-    `:boolean MO($s:int)->ceilingz - MO($s:int)->floorz >= MO($s:int)->height`
+    (me.ceilingz - me.floorz) >= me.height
 }
 
 ;; SLIDE
@@ -480,7 +474,7 @@ func hit_slide_line (l) {
         st == `:number.integer ST_HORIZONTAL` => { set slide_y = 0 }
         st == `:number.integer ST_VERTICAL` => { set slide_x = 0 }
         else => {
-            val side = map.point_on_line_side(`:number.integer MO($slide_mo:int)->x`, `:number.integer MO($slide_mo:int)->y`, l)
+            val side = map.point_on_line_side(T[slide_mo].x, T[slide_mo].y, l)
             var lineangle = `:number.integer R_PointToAngle2(0, 0, lines[$l:int].dx, lines[$l:int].dy)`
             if side == 1 {
                 set lineangle = lineangle + ANG180
@@ -510,18 +504,18 @@ func slide_traverse (it) {
     if l == nil {
         `I_Error("PTR_SlideTraverse: not a line?");`
     }
-    val s = slide_mo
+    val me = T[slide_mo]
     val blocking = ifs {
         `:boolean !(lines[$l:int].flags & ML_TWOSIDED)` => {
             ;; its back does not block
-            map.point_on_line_side(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`, l) == 0
+            map.point_on_line_side(me.x, me.y, l) == 0
         }
         else => {
             map.line_opening(l)
             ifs {
-                `:boolean openrange < MO($s:int)->height` => true                   ;; does not fit
-                `:boolean opentop - MO($s:int)->z < MO($s:int)->height` => true     ;; too high
-                `:boolean openbottom - MO($s:int)->z > 24*FRACUNIT` => true         ;; too big a step
+                `:number.integer openrange` < me.height => true                     ;; does not fit
+                (`:number.integer opentop` - me.z) < me.height => true              ;; too high
+                (`:number.integer openbottom` - me.z) > (24 * FRACUNIT) => true     ;; too big a step
                 else => false
             }
         }
@@ -549,9 +543,9 @@ func slide_move (s) {
         set hits = hits + 1
         set stair = (hits == 3)
         until stair
-        val x = `:number.integer MO($s:int)->x`
-        val y = `:number.integer MO($s:int)->y`
-        val r = `:number.integer MO($s:int)->radius`
+        val x = T[s].x
+        val y = T[s].y
+        val r = T[s].radius
         val momx = me.momx
         val momy = me.momy
         val leadx  = if momx > 0 => x + r => x - r
@@ -588,16 +582,19 @@ func slide_move (s) {
         val sy = slide_y
         set me.momx = sx
         set me.momy = sy
-        until try_move(s, `:number.integer MO($s:int)->x` + sx, `:number.integer MO($s:int)->y` + sy)
+        until try_move(s, T[s].x + sx, T[s].y + sy)
     }
     if stair {
-        if !try_move(s, `:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y` + me.momy) {
-            try_move(s, `:number.integer MO($s:int)->x` + me.momx, `:number.integer MO($s:int)->y`)
+        if !try_move(s, T[s].x, T[s].y + me.momy) {
+            try_move(s, T[s].x + me.momx, T[s].y)
         }
     }
 }
 
 ;; ATTACKS: the aim of a shot, the shot, the use of a line, the blast
+
+;; The target of the last aim: its slot, or nil.
+pin AIM = [target = nil]
 
 var shoot_mo     = 0                    ;; the shooter (its slot)
 var shoot_z      = 0                    ;; the height of the shot
@@ -614,19 +611,19 @@ func attack_range () { `:number.integer attackrange` }
 func shot_start (s, angle, distance) {
     val a = fx.ushr(angle, ANGLETOFINESHIFT)
     set shoot_mo = s
-    set shoot_z = `:number.integer MO($s:int)->z + (MO($s:int)->height>>1) + 8*FRACUNIT`
+    set shoot_z = T[s].z + bit.shr(T[s].height, 1) + (8 * FRACUNIT)
     `attackrange = $distance:int;`
     val d = bit.shr(distance, FRACBITS)
-    [ `:number.integer MO($s:int)->x` + (d * `:number.integer finecosine[$a:int]`),
-      `:number.integer MO($s:int)->y` + (d * `:number.integer finesine[$a:int]`) ]
+    [ T[s].x + (d * `:number.integer finecosine[$a:int]`),
+      T[s].y + (d * `:number.integer finesine[$a:int]`) ]
 }
 
 ;; The slopes from the shooter to the top and the bottom of the thing
 ;; `t`, at the fraction `frac` of the shot.
 func thing_slopes (t, frac) {
     val dist = fx.mul(attack_range(), frac)
-    [ fx.div(`:number.integer MO($t:int)->z + MO($t:int)->height` - shoot_z, dist),
-      fx.div(`:number.integer MO($t:int)->z` - shoot_z, dist) ]
+    [ fx.div(T[t].z + T[t].height - shoot_z, dist),
+      fx.div(T[t].z - shoot_z, dist) ]
 }
 
 ;; PTR_AimTraverse: a line narrows the slopes of the aim, or stops it; the
@@ -659,7 +656,7 @@ func aim_traverse (it) {
         val t = it.thing
         ifs {
             t == shoot_mo => true       ;; itself
-            !has(`:number.integer MO($t:int)->flags`, MF_SHOOTABLE) => true
+            !has(T[t].flags, MF_SHOOTABLE) => true
             else => {
                 val sl = thing_slopes(t, it.frac)
                 val top = sl[0]
@@ -671,7 +668,7 @@ func aim_traverse (it) {
                         val t2 = if top > top_slope => top_slope => top
                         val b2 = if bottom < bottom_slope => bottom_slope => bottom
                         set aim_slope = (t2 + b2) // 2
-                        `linetarget = MO($t:int);`
+                        set AIM.target = t
                         false
                     }
                 }
@@ -681,15 +678,15 @@ func aim_traverse (it) {
 }
 
 ;; P_AimLineAttack: the slope to the target of `s` at `angle` up to
-;; `distance` (in linetarget), or 0.
+;; `distance` (whose slot is in AIM.target; nil: none), or 0.
 func aim_line_attack (s, angle, distance) {
     val end = shot_start(s, angle, distance)
     set top_slope = `:number.integer (SCREENHEIGHT/2)*FRACUNIT/(SCREENWIDTH/2)`
     set bottom_slope = `:number.integer -(SCREENHEIGHT/2)*FRACUNIT/(SCREENWIDTH/2)`
-    `linetarget = NULL;`
-    map.path_traverse(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`,
+    set AIM.target = nil
+    map.path_traverse(T[s].x, T[s].y,
         end[0], end[1], `:number.integer PT_ADDLINES|PT_ADDTHINGS`, aim_traverse)
-    if `:boolean linetarget` => aim_slope => 0
+    if AIM.target => aim_slope => 0
 }
 
 ;; The point of the shot at the fraction `frac`, a bit before.
@@ -744,7 +741,7 @@ func shoot_traverse (it) {
         val t = it.thing
         ifs {
             t == shoot_mo => true       ;; itself
-            !has(`:number.integer MO($t:int)->flags`, MF_SHOOTABLE) => true
+            !has(T[t].flags, MF_SHOOTABLE) => true
             else => {
                 val sl = thing_slopes(t, it.frac)
                 ifs {
@@ -756,7 +753,7 @@ func shoot_traverse (it) {
                         val y = p[1]
                         val z = p[2]
                         val dmg = la_damage
-                        if has(`:number.integer MO($t:int)->flags`, MF_NOBLOOD) {
+                        if has(T[t].flags, MF_NOBLOOD) {
                             `P_SpawnPuff($x:int, $y:int, $z:int);`
                         } else {
                             `P_SpawnBlood($x:int, $y:int, $z:int, $dmg:int);`
@@ -773,21 +770,21 @@ func shoot_traverse (it) {
 }
 
 ;; P_LineAttack: the shot of `s` at `angle`, `distance` and `slope`; with
-;; no damage, a test that leaves linetarget.
+;; no damage, a test that leaves the target of the aim.
 func line_attack (s, angle, distance, slope, damage) {
     val end = shot_start(s, angle, distance)
     set la_damage = damage
     set aim_slope = slope
-    map.path_traverse(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`,
+    map.path_traverse(T[s].x, T[s].y,
         end[0], end[1], `:number.integer PT_ADDLINES|PT_ADDTHINGS`, shoot_traverse)
 }
 
 ;; P_UseLines: the first special line in front of the player, in range,
 ;; is used; a wall before it says no.
 func use_lines (s) {
-    val a = fx.ushr(`:number.integer MO($s:int)->angle`, ANGLETOFINESHIFT)
-    val x1 = `:number.integer MO($s:int)->x`
-    val y1 = `:number.integer MO($s:int)->y`
+    val a = fx.ushr(T[s].angle, ANGLETOFINESHIFT)
+    val x1 = T[s].x
+    val y1 = T[s].y
     val d = bit.shr(`:number.integer USERANGE`, FRACBITS)
     val x2 = x1 + (d * `:number.integer finecosine[$a:int]`)
     val y2 = y1 + (d * `:number.integer finesine[$a:int]`)
@@ -802,7 +799,7 @@ func use_lines (s) {
                 true
             }
         } else {
-            val side = map.point_on_line_side(`:number.integer MO($s:int)->x`, `:number.integer MO($s:int)->y`, l)
+            val side = map.point_on_line_side(T[s].x, T[s].y, l)
             `P_UseSpecialLine(MO($s:int), &lines[$l:int], $side:int);`
             false                       ;; one at a time
         }
@@ -815,8 +812,8 @@ func use_lines (s) {
 func radius_attack (spot, source, damage) {
     ;; as C, in 32 bits: MAXRADIUS wraps away
     val dist = `:number.integer (int32_t) ((uint32_t) ($damage:int + MAXRADIUS) << FRACBITS)`
-    val sx = `:number.integer MO($spot:int)->x`
-    val sy = `:number.integer MO($spot:int)->y`
+    val sx = T[spot].x
+    val sy = T[spot].y
     val ox = `:number.integer bmaporgx`
     val oy = `:number.integer bmaporgy`
     val yh = bit.shr(sy + dist - oy, MAPBLOCKSHIFT)
@@ -825,12 +822,12 @@ func radius_attack (spot, source, damage) {
     val xl = bit.shr(sx - dist - ox, MAPBLOCKSHIFT)
     val hit = \(t) {
         ifs {
-            !has(`:number.integer MO($t:int)->flags`, MF_SHOOTABLE) => {}
-            `:boolean MO($t:int)->type == MT_CYBORG || MO($t:int)->type == MT_SPIDER` => {}
+            !has(T[t].flags, MF_SHOOTABLE) => {}
+            (T[t].kind == `:number.integer MT_CYBORG`) || (T[t].kind == `:number.integer MT_SPIDER`) => {}
             else => {
-                val dx = abs(`:number.integer MO($t:int)->x` - sx)
-                val dy = abs(`:number.integer MO($t:int)->y` - sy)
-                var d = bit.shr((if dx > dy => dx => dy) - `:number.integer MO($t:int)->radius`, FRACBITS)
+                val dx = abs(T[t].x - sx)
+                val dy = abs(T[t].y - sy)
+                var d = bit.shr((if dx > dy => dx => dy) - T[t].radius, FRACBITS)
                 if d < 0 { set d = 0 }
                 if (d < damage) && `:boolean P_CheckSight(MO($t:int), MO($spot:int))` {
                     val dmg = damage - d
@@ -863,18 +860,24 @@ func change_thing (t) {
         T[t].health <= 0 => {
             val gibs = tb.at(:gibs.1)
             `P_SetMobjState(MO($t:int), $gibs:int);`
-            `if (gameversion > exe_doom_1_2) MO($t:int)->flags &= ~MF_SOLID;`
-            `MO($t:int)->height = 0; MO($t:int)->radius = 0;`
+            if `:boolean gameversion > exe_doom_1_2` {
+                objs.clear_flags(t, MF_SOLID)
+            }
+            set T[t].height = 0
+            set T[t].radius = 0
         }
-        `:boolean MO($t:int)->flags & MF_DROPPED` => {
+        objs.has(t, `:number.integer MF_DROPPED`) => {
             `P_RemoveMobj(MO($t:int));`
         }
-        !has(`:number.integer MO($t:int)->flags`, MF_SHOOTABLE) => {}
+        !has(T[t].flags, MF_SHOOTABLE) => {}
         else => {
             set no_fit = true
             if (crush_change != 0) && (crush_change != false) && `:boolean !(leveltime&3)` {
                 `P_DamageMobj(MO($t:int), NULL, NULL, 10);`
-                val b = `:number.integer th_find(P_SpawnMobj(MO($t:int)->x, MO($t:int)->y, MO($t:int)->z + MO($t:int)->height/2, MT_BLOOD))`
+                val x = T[t].x
+                val y = T[t].y
+                val z = T[t].z + (T[t].height // 2)
+                val b = `:number.integer th_find(P_SpawnMobj($x:int, $y:int, $z:int, MT_BLOOD))`
                 set T[b].momx = bit.shl(rnd.sub(), 12)
                 set T[b].momy = bit.shl(rnd.sub(), 12)
             }
@@ -899,7 +902,6 @@ func change_sector (sec, crunch) {
     no_fit
 }
 
-`CL_AIM    = $aim_line_attack; a_inc(CL_AIM);`
 `CL_SHOOT  = $line_attack;     a_inc(CL_SHOOT);`
 `CL_USE    = $use_lines;       a_inc(CL_USE);`
 `CL_BOMB   = $radius_attack;   a_inc(CL_BOMB);`
@@ -917,6 +919,7 @@ func change_sector (sec, crunch) {
     height_clip    = height_clip,
     slide_move     = slide_move,
     aim_line_attack = aim_line_attack,
+    AIM            = AIM,
     line_attack    = line_attack,
     use_lines      = use_lines,
     radius_attack  = radius_attack,

@@ -4,6 +4,7 @@
 ;; landing of a sector of its tag, where it kills what is there, with a
 ;; fog at both ends.
 
+val fx = import "../../fx.atm"
 val thinkers = import "../thinkers.atm"
 val pls = import "../players.atm"
 val objs = import "../objs.atm"
@@ -40,7 +41,7 @@ func landing (t) {
             return(nil)
         }
         val m = thinkers.find_thing(\(s) {
-            `:boolean MO($s:int)->type == MT_TELEPORTMAN && MO($s:int)->subsector->sector == &sectors[$sec:int]`
+            (T[s].kind == `:number.integer MT_TELEPORTMAN`) && (T[s].sector == sec)
         })
         if m {
             return(m)
@@ -59,35 +60,38 @@ func fog (x, y, z) {
 ;; went. A missile does not go, nor one that comes from behind (which so
 ;; can leave the teleport).
 func go (l, side, s) {
-    if `:boolean MO($s:int)->flags & MF_MISSILE` || (side == 1) {
+    if objs.has(s, `:number.integer MF_MISSILE`) || (side == 1) {
         return(false)
     }
     val m = landing(`:number.integer lines[$l:int].tag`)
     if m == nil {
         return(false)
     }
-    val oldx = `:number.integer MO($s:int)->x`
-    val oldy = `:number.integer MO($s:int)->y`
-    val oldz = `:number.integer MO($s:int)->z`
-    val x = `:number.integer MO($m:int)->x`
-    val y = `:number.integer MO($m:int)->y`
+    val oldx = T[s].x
+    val oldy = T[s].y
+    val oldz = T[s].z
+    val x = T[m].x
+    val y = T[m].y
     if !collide.teleport_move(s, x, y) {
         return(false)
     }
     ;; the first executable of Final Doom leaves the height
-    `if (gameversion != exe_final) MO($s:int)->z = MO($s:int)->floorz;`
+    val me = T[s]
+    if `:boolean gameversion != exe_final` {
+        set me.z = me.floorz
+    }
     val pl = pls.of(s)
     if pl {
-        set pl.viewz = `:number.integer MO($s:int)->z` + pl.viewheight
+        set pl.viewz = T[s].z + pl.viewheight
     }
     fog(oldx, oldy, oldz)
-    val an = `:number.integer MO($m:int)->angle >> ANGLETOFINESHIFT`
+    val an = fx.ushr(T[m].angle, `:number.integer ANGLETOFINESHIFT`)
     fog(x + (20 * `:number.integer finecosine[$an:int]`), y + (20 * `:number.integer finesine[$an:int]`),
-        `:number.integer MO($s:int)->z`)
+        T[s].z)
     if pl {
         set T[s].reactiontime = 18      ;; a stop
     }
-    `MO($s:int)->angle = MO($m:int)->angle;`
+    set me.angle = T[m].angle
     objs.stop(s)
     true
 }

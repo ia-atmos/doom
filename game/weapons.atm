@@ -19,6 +19,8 @@ val tb = import "table.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
+val map = import "map.atm"
+val collide = import "collide.atm"
 val rnd = import "random.atm"
 
 ```:prelude.c
@@ -26,16 +28,19 @@ val rnd = import "random.atm"
 #include "p_local.h"
 #include "p_pspr.h"
 
-fixed_t bulletslope;
-
 #include "m_random.h"
 #include "s_sound.h"
 #include "sounds.h"
 #include "deh_misc.h"
 
+// The slope of the bullets: in C, as the overrun of the intercepts
+// (map.atm) writes over it.
+fixed_t bulletslope;
+
 static AVal WP_SPRAY = A_NIL_INIT;
 void A_BFGSpray (mobj_t* mo) { doom_fn(WP_SPRAY, 1, th_find(mo)); }
 #define MOS(s) ((mobj_t*) th_ptr(s))
+#define MOZ(s) ((s) < 0 ? NULL : MOS(s))
 
 // The task of this module, which C keeps with no reference.
 static AVal WP_TASK = A_NIL_INIT;
@@ -112,22 +117,11 @@ void A_LoadShotgun2 (player_t* p, pspdef_t* s)  { wp_act(WA_LOAD2, p, s); }
 void A_CloseShotgun2 (player_t* p, pspdef_t* s) { wp_act(WA_CLOSE2, p, s); }
 
 
-// A_Saw: the player turns to what it cuts, a little at a time.
-static void wp_saw_turn (int p) {
-    mobj_t* mo = players[p].mo;
-    angle_t angle = R_PointToAngle2(mo->x, mo->y, linetarget->x, linetarget->y);
-    if (angle - mo->angle > ANG180) {
-        if ((signed int) (angle - mo->angle) < -ANG90/20) mo->angle = angle + ANG90/21;
-        else mo->angle -= ANG90/20;
-    } else {
-        if (angle - mo->angle > ANG90/20) mo->angle = angle - ANG90/21;
-        else mo->angle += ANG90/20;
-    }
-    mo->flags |= MF_JUSTATTACKED;
-}
 #define MO(p) (players[p].mo)
 ```
 
+val T = objs.T
+val AIM = collide.AIM
 val PL = pls.PL
 val WP = pls.WP
 val AM = pls.AM
@@ -190,13 +184,16 @@ func to_row (p, t) {
     `P_SetMobjState(MO($p:int), $st:int);`
 }
 
+;; The thing of the player `p` (objs.atm).
+func body (p) { T[PL[p].mo] }
+
 ;; The row of the sprite `k` of `p` (0: none), and if the player of `p` shows its
 ;; attack (its two rows).
 func row_of (p, k) {
     PL[p].psprites[k].state
 }
 func attacking (p) {
-    val st = `:number.integer MO($p:int)->state - states`
+    val st = body(p).row
     (st == tb.at(:play.atk.1)) || (st == tb.at(:play.atk.2))
 }
 
@@ -325,14 +322,22 @@ func ammo_less (p, n) {
 func random () { rnd.play() }
 func subrandom () { rnd.sub() }
 
+;; The slope of the bullets.
+func slope () { `:number.integer bulletslope` }
+val MISSILERANGE = `:number.integer MISSILERANGE`
+val MELEERANGE   = `:number.integer MELEERANGE`
+
 ;; P_BulletSlope: the slope to a target ahead, or a little to a side.
 func bullet_slope (p) {
-    val an = `:number.integer (int) MO($p:int)->angle`
-    val aim = \(a) { `bulletslope = P_AimLineAttack(MO($p:int), (angle_t) $a:int, 16*64*FRACUNIT);` }
+    val an = body(p).angle
+    val aim = \(a) {
+        val up = collide.aim_line_attack(PL[p].mo, a, 16 * 64 * FRACUNIT)
+        `bulletslope = $up:int;`
+    }
     aim(an)
-    if `:boolean !linetarget` {
+    if !AIM.target {
         aim(an + bit.shl(1, 26))
-        if `:boolean !linetarget` {
+        if !AIM.target {
             aim(an - bit.shl(1, 26))
         }
     }
@@ -341,11 +346,11 @@ func bullet_slope (p) {
 ;; P_GunShot.
 func gun_shot (p, accurate) {
     val damage = 5 * ((random() % 3) + 1)
-    var angle = `:number.integer (int) MO($p:int)->angle`
+    var angle = body(p).angle
     if !accurate {
         set angle = angle + bit.shl(subrandom(), 18)
     }
-    `P_LineAttack(MO($p:int), (angle_t) $angle:int, MISSILERANGE, bulletslope, $damage:int);`
+    collide.line_attack(PL[p].mo, angle, MISSILERANGE, slope(), damage)
 }
 
 func flash (p, st) {
@@ -398,6 +403,29 @@ func again (p) {
     val more = (bit.and(pl.cmd.buttons, BT_ATTACK) != 0) && !leaves(p)
     set pl.refire = if more => (pl.refire + 1) => 0
     more
+}
+
+;; A blow of `p` at `angle`, in reach: at the height of what is there.
+func stab (p, angle, range, damage) {
+    val up = collide.aim_line_attack(PL[p].mo, angle, range)
+    collide.line_attack(PL[p].mo, angle, range, up, damage)
+}
+
+;; A_Saw: the player (its thing `me`) turns to what it cuts, a little at
+;; a time.
+val ANG90  = `:number.integer ANG90`
+val ANG180 = `:number.integer (int) ANG180`
+func saw_turn (me, it) {
+    val angle = map.toward(me, it)
+    val delta = angle - me.angle
+    val step = ANG90 // 20
+    val off  = ANG90 // 21
+    set me.angle = ifs {
+        fx.ult(ANG180, delta) => if delta < -step => (angle + off) => (me.angle - step)
+        fx.ult(step, delta)   => angle - off
+        else                  => me.angle + step
+    }
+    objs.set_flags(me.slot, `:number.integer MF_JUSTATTACKED`)
 }
 
 ;; The actions of the rows, by their number (WA_ of C).
@@ -460,24 +488,24 @@ set ACTIONS = [
         if PL[p].powers.strength != 0 {
             set damage = damage * 10
         }
-        val angle = `:number.integer (int) MO($p:int)->angle` + bit.shl(subrandom(), 18)
-        `{ int slope = P_AimLineAttack(MO($p:int), (angle_t) $angle:int, MELEERANGE); P_LineAttack(MO($p:int), (angle_t) $angle:int, MELEERANGE, slope, $damage:int); }`
-        if `:boolean linetarget` {
+        val angle = body(p).angle + bit.shl(subrandom(), 18)
+        stab(p, angle, MELEERANGE, damage)
+        if AIM.target {
             `S_StartSound(MO($p:int), sfx_punch);`
-            `MO($p:int)->angle = R_PointToAngle2(MO($p:int)->x, MO($p:int)->y, linetarget->x, linetarget->y);`
+            set body(p).angle = map.toward(body(p), T[AIM.target])
         }
     },
     ;; A_Saw: the chainsaw cuts, and turns the player to what it cuts
     .[`:number.integer WA_SAW`] = \(p, k) {
         val damage = 2 * ((random() % 10) + 1)
-        val angle = `:number.integer (int) MO($p:int)->angle` + bit.shl(subrandom(), 18)
-        `{ int slope = P_AimLineAttack(MO($p:int), (angle_t) $angle:int, MELEERANGE+1); P_LineAttack(MO($p:int), (angle_t) $angle:int, MELEERANGE+1, slope, $damage:int); }`
-        if `:boolean !linetarget` {
+        val angle = body(p).angle + bit.shl(subrandom(), 18)
+        stab(p, angle, MELEERANGE + 1, damage)
+        if !AIM.target {
             `S_StartSound(MO($p:int), sfx_sawful);`
             return(nil)
         }
         `S_StartSound(MO($p:int), sfx_sawhit);`
-        `wp_saw_turn($p:int);`
+        saw_turn(body(p), T[AIM.target])
     },
     ;; A_FireMissile
     .[`:number.integer WA_MISSILE`] = \(p, k) {
@@ -524,9 +552,9 @@ set ACTIONS = [
         bullet_slope(p)
         loop _ in 20 {
             val damage = 5 * ((random() % 3) + 1)
-            val angle = `:number.integer (int) MO($p:int)->angle` + bit.shl(subrandom(), `:number.integer ANGLETOFINESHIFT`)
-            val slope = bit.shl(subrandom(), 5)
-            `P_LineAttack(MO($p:int), (angle_t) $angle:int, MISSILERANGE, bulletslope + $slope:int, $damage:int);`
+            val angle = body(p).angle + bit.shl(subrandom(), `:number.integer ANGLETOFINESHIFT`)
+            val up = bit.shl(subrandom(), 5)
+            collide.line_attack(PL[p].mo, angle, MISSILERANGE, slope() + up, damage)
         }
     },
     ;; A_FireCGun: the flash of the frame of the gun
@@ -1002,15 +1030,21 @@ func move_psprites (p) {
 ;; at.
 func bfg_spray (s) {
     val from = objs.target(s) || -1
+    val shooter = if from < 0 => objs.nowhere() => from
     loop i in 40 {
-        `P_AimLineAttack($from:int < 0 ? NULL : MOS($from:int), MOS($s:int)->angle - ANG90/2 + ANG90/40*$i:int, 16*64*FRACUNIT);`
-        if `:boolean linetarget` {
-            `P_SpawnMobj(linetarget->x, linetarget->y, linetarget->z + (linetarget->height>>2), MT_EXTRABFG);`
+        val an = T[s].angle - (ANG90 // 2) + ((ANG90 // 40) * i)
+        collide.aim_line_attack(shooter, an, 16 * 64 * FRACUNIT)
+        val t = AIM.target
+        if t {
+            val x = T[t].x
+            val y = T[t].y
+            val z = T[t].z + bit.shr(T[t].height, 2)
+            `P_SpawnMobj($x:int, $y:int, $z:int, MT_EXTRABFG);`
             var damage = 0
             loop j in 15 {
                 set damage = damage + bit.and(random(), 7) + 1
             }
-            `P_DamageMobj(linetarget, $from:int < 0 ? NULL : MOS($from:int), $from:int < 0 ? NULL : MOS($from:int), $damage:int);`
+            `P_DamageMobj(MOS($t:int), MOZ($from:int), MOZ($from:int), $damage:int);`
         }
     }
 }

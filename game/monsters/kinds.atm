@@ -18,11 +18,13 @@ val deaths = import "deaths.atm"
 val d2 = import "doom2.atm"
 val tb = import "../table.atm"
 
+val objs = import "../objs.atm"
+
 ```:prelude.c
 #include "p_local.h"
-#define MO(s) ((mobj_t*) th_ptr(s))
 ```
 
+val T = objs.T
 val look   = ai.sees
 val chase  = ai.hunt
 val face   = ai.face_target
@@ -364,7 +366,7 @@ val TYPES = [
 
 ;; The kind of the thing `s`, or nil (the table plays it).
 func kind_of (s) {
-    val t = `:number.integer MO($s:int)->type`
+    val t = T[s].kind
     val k = TYPES[t]
     if k && (SAME[t] == nil) {
         set SAME[t] = same(k, t)

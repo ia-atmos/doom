@@ -36,11 +36,11 @@ val NULL = tb.at(:null)       ;; the row that removes a thing
 ;; renderer and the engine read.
 func enter (s, st) {
     val r = tb.ROWS[st]
-    val sprite = r.sprite
-    val frame = r.frame
-    `MO($s:int)->state = &states[$st:int];`
-    set T[s].tics = r.tics
-    `MO($s:int)->sprite = $sprite:int; MO($s:int)->frame = $frame:int;`
+    val me = T[s]
+    set me.row = st
+    set me.tics = r.tics
+    set me.sprite = r.sprite
+    set me.frame = r.frame
 }
 
 ;; P_SetMobjState, by the table: the thing `s` from the row `st`, each row
@@ -72,16 +72,17 @@ func table (s, st0) {
 
 ;; The end of the rows of the thing `s`: it goes (the row :null).
 func leave (s) {
-    `MO($s:int)->state = NULL;`
     remove(s)
 }
 
 ;; P_RemoveMobj: the thing `s` goes; an item that was not dropped (but
 ;; the invisibility and the soul sphere) waits to come back.
 func remove (s) {
-    if `:boolean (MO($s:int)->flags & MF_SPECIAL) && !(MO($s:int)->flags & MF_DROPPED) && MO($s:int)->type != MT_INV && MO($s:int)->type != MT_INS` {
+    val me = T[s]
+    if objs.has(s, `:number.integer MF_SPECIAL`) && !objs.has(s, `:number.integer MF_DROPPED`)
+        && (me.kind != `:number.integer MT_INV`) && (me.kind != `:number.integer MT_INS`) {
         `memset(&itemrespawnque[iquehead], 0, sizeof(mapthing_t));`
-        val spot = T[s].spawnpoint
+        val spot = me.spawnpoint
         if spot {
             val x = spot.x
             val y = spot.y
@@ -94,7 +95,7 @@ func remove (s) {
         `iquehead = (iquehead + 1) & (ITEMQUESIZE - 1);`
         `if (iquehead == iquetail) iquetail = (iquetail + 1) & (ITEMQUESIZE - 1);`
     }
-    map.unset_position(`:atmos a_ptr(MO($s:int))`)
+    map.unset_position(me, `:atmos a_ptr(MO($s:int))`)
     `S_StopSound(MO($s:int));`
     objs.gone(s)
     `P_RemoveThinker((thinker_t*) MO($s:int));`

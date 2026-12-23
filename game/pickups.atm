@@ -82,7 +82,7 @@ func pow_sound () { `:boolean gameversion > exe_doom_1_2` }
 ;; The health of the player `p`, and of its thing, at `h`.
 func health (p, h) {
     set PL[p].health = h
-    set T[`:number.integer th_find(players[$p:int].mo)`].health = h
+    set T[PL[p].mo].health = h
 }
 
 ;; The message of the item of sprite `m` (or MSG_MEDINEED) to the player.
@@ -200,7 +200,7 @@ func give_power (p, power) {
         tics != nil => {
             set powers[power] = tics
             if power == :invisibility {
-                `players[$p:int].mo->flags |= MF_SHADOW;`
+                objs.set_flags(PL[p].mo, `:number.integer MF_SHADOW`)
             }
         }
         power == :strength => {
@@ -318,7 +318,7 @@ func give (p, s, spr, it) {
             }
         }
         :clip => {
-            val dropped = `:boolean MO($s:int)->flags & MF_DROPPED`
+            val dropped = objs.has(s, `:number.integer MF_DROPPED`)
             give_ammo(p, it.n, if dropped => 0 => 1) && spr
         }
         :ammo => give_ammo(p, it.n, it.w) && spr
@@ -336,7 +336,7 @@ func give (p, s, spr, it) {
         }
         :weapon => {
             ;; some weapons dropped by a monster give less ammo
-            val dropped = it.drop && `:boolean MO($s:int)->flags & MF_DROPPED`
+            val dropped = it.drop && objs.has(s, `:number.integer MF_DROPPED`)
             give_weapon(p, it.w, dropped) && spr
         }
     }
@@ -347,15 +347,15 @@ func give (p, s, spr, it) {
 ;; key in a cooperative game, for the other players), the screen
 ;; flashes, and the player hears it.
 func touch (s, t) {
-    val delta = `:number.integer MO($s:int)->z - MO($t:int)->z`
-    if (delta > `:number.integer MO($t:int)->height`) || (delta < (-8 * `:number.integer FRACUNIT`)) {
+    val delta = T[s].z - T[t].z
+    if (delta > T[t].height) || (delta < (-8 * `:number.integer FRACUNIT`)) {
         return(nil)
     }
     if T[t].health <= 0 {
         return(nil)
     }
-    val p = `:number.integer MO($t:int)->player - players`
-    val spr = `:number.integer MO($s:int)->sprite`
+    val p = T[t].player
+    val spr = T[s].sprite
     val it = ITEMS[spr]
     if it == nil {
         `I_Error("P_SpecialThing: Unknown gettable thing");`
@@ -370,7 +370,7 @@ func touch (s, t) {
     if (it.give == :key) && netgame() {
         return(nil)
     }
-    if `:boolean MO($s:int)->flags & MF_COUNTITEM` {
+    if objs.has(s, `:number.integer MF_COUNTITEM`) {
         set PL[p].itemcount += 1
     }
     `P_RemoveMobj(MO($s:int));`

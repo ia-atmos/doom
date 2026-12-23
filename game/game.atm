@@ -18,6 +18,7 @@ import bit, math, to
 val fx = import "../fx.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
+val objs = import "objs.atm"
 val rnd = import "random.atm"
 val collide = import "collide.atm"
 val tb = import "table.atm"
@@ -129,6 +130,7 @@ static int gg_par33 (void) {
 }
 ```
 
+val T = objs.T
 val PL = pls.PL
 val WP = pls.WP
 val FRACBITS = 16
@@ -145,7 +147,7 @@ func finish_level (p) {
     val none = pls.new()
     set pl.powers = none.powers
     set pl.cards = none.cards
-    `players[$p:int].mo->flags &= ~MF_SHADOW;`    ;; invisible no more
+    objs.clear_flags(pl.mo, `:number.integer MF_SHADOW`)    ;; invisible no more
     set pl.extralight = 0                         ;; the flashes of the gun
     set pl.fixedcolormap = 0                      ;; the goggles
     set pl.damagecount = 0
@@ -202,15 +204,16 @@ func ahead (an) {
 func check_spot (p, mt) {
     val x = `:number.integer MT($mt:pointer)->x << FRACBITS`
     val y = `:number.integer MT($mt:pointer)->y << FRACBITS`
-    if `:boolean !players[$p:int].mo` {
+    if PL[p].mo == nil {
         loop i in p {
-            if `:boolean players[$i:int].mo->x == $x:int && players[$i:int].mo->y == $y:int` {
+            val it = T[PL[i].mo]
+            if (it.x == x) && (it.y == y) {
                 return(false)
             }
         }
         return(true)
     }
-    if !collide.check_position(`:number.integer th_find(players[$p:int].mo)`, x, y) {
+    if !collide.check_position(PL[p].mo, x, y) {
         return(false)
     }
     if `:boolean bodyqueslot >= BODYQUESIZE` {
@@ -256,6 +259,7 @@ func do_reborn (p) {
         `gameaction = ga_loadlevel;`
         return(nil)
     }
+    set T[PL[p].mo].player = nil
     `players[$p:int].mo->player = NULL;`             ;; its corpse
     if `:boolean deathmatch` {
         dm_spawn(p)
@@ -1087,7 +1091,9 @@ func ticker () {
                 if `:boolean gametic > BACKUPTICS && consistancy[$i:int][$buf:int] != $c:int` {
                     `I_Error("consistency failure (%i should be %i)", $c:int, consistancy[$i:int][$buf:int]);`
                 }
-                `consistancy[$i:int][$buf:int] = players[$i:int].mo ? players[$i:int].mo->x : rndindex;`
+                val it = PL[i].mo && T[PL[i].mo]
+                val x = if it => it.x => `:number.integer rndindex`
+                `consistancy[$i:int][$buf:int] = $x:int;`
             }
         }
     }

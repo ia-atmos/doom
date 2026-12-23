@@ -839,6 +839,7 @@ void I_FinishUpdate (void)
     if (tst_trace != NULL)
     {
         mobj_t *mo = players[consoleplayer].mo;
+        if (TST_Things != NULL) TST_Things();
         boolean in = (gamestate == GS_LEVEL) && (mo != NULL);
 
         fprintf(tst_trace, "%d %d %d %d %d %08x %08x %d %d %d %08x\n",

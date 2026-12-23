@@ -15,6 +15,7 @@
 
 import bit
 import "thinkers.atm"
+val objs = import "objs.atm"
 val rnd = import "random.atm"
 val tb = import "table.atm"
 
@@ -212,19 +213,31 @@ func get_channel (o, s) {
     i
 }
 
+;; Where the source `o` is: the record of a thing, or the middle of a
+;; sector (a door, a lift), which is of C.
+func place (o) {
+    val s = `:number.integer th_find($o:pointer)`
+    if s != -1 => objs.T[s] => [x = `:number.integer MO($o:pointer)->x`, y = `:number.integer MO($o:pointer)->y`]
+}
+
 ;; S_AdjustSoundParams: the volume and the side of the sound of `src`
 ;; heard by `l` (from the volume of the sounds: a linked sound loses its
 ;; own here, as the original), or nil if out of hearing (but in MAP08,
 ;; which hears all, at least softly).
 func adjust (l, src) {
-    val adx = `:number.integer abs(MO($l:pointer)->x - MO($src:pointer)->x)`
-    val ady = `:number.integer abs(MO($l:pointer)->y - MO($src:pointer)->y)`
+    val sx = src.x
+    val sy = src.y
+    val lx = l.x
+    val ly = l.y
+    val la = l.angle
+    val adx = `:number.integer abs($lx:int - $sx:int)`
+    val ady = `:number.integer abs($ly:int - $sy:int)`
     var dist = `:number.integer $adx:int + $ady:int - (($adx:int < $ady:int ? $adx:int : $ady:int) >> 1)`
     val map8 = `:boolean gamemap == 8`
     if !map8 && (dist > CLIPPING) {
         return(nil)
     }
-    val sep = `:number.integer ({ angle_t a = R_PointToAngle2(MO($l:pointer)->x, MO($l:pointer)->y, MO($src:pointer)->x, MO($src:pointer)->y); if (a > MO($l:pointer)->angle) a = a - MO($l:pointer)->angle; else a = a + (0xffffffff - MO($l:pointer)->angle); a >>= ANGLETOFINESHIFT; 128 - (FixedMul($SWING:int, finesine[a]) >> FRACBITS); })`
+    val sep = `:number.integer ({ angle_t a = R_PointToAngle2($lx:int, $ly:int, $sx:int, $sy:int); angle_t b = $la:int; if (a > b) a = a - b; else a = a + (0xffffffff - b); a >>= ANGLETOFINESHIFT; 128 - (FixedMul($SWING:int, finesine[a]) >> FRACBITS); })`
     val v = ifs {
         dist < CLOSE => volume
         map8 => {
@@ -261,8 +274,10 @@ func start_sound (o, s) {
     var sep = NORM_SEP
     val me = `:atmos a_ptr(players[consoleplayer].mo)`
     if (o != nil) && (o != me) {
-        val a = adjust(me, o)
-        if `:boolean MO($o:pointer)->x == players[consoleplayer].mo->x && MO($o:pointer)->y == players[consoleplayer].mo->y` {
+        val from = place(o)
+        val to = place(me)
+        val a = adjust(to, from)
+        if (from.x == to.x) && (from.y == to.y) {
             set sep = NORM_SEP
         } else {
             if a != nil {
@@ -333,7 +348,7 @@ func update (l) {
                     }
                 }
                 if !stopped && (c.origin != nil) && (l != c.origin) {
-                    val a = adjust(l, c.origin)
+                    val a = adjust(place(l), place(c.origin))
                     if a == nil {
                         stop_channel(i)
                     } else {

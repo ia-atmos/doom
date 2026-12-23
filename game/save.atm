@@ -4,7 +4,7 @@
 ;; data.load (plan 261216-doom-impl, slice 2):
 ;;
 ;;      :Save [game, time, random, level, sectors, sides, lines,
-;;             scrollers, blocks, thinkers, refs, players, buttons]
+;;             scrollers, blocks, thinkers, players, buttons]
 ;;
 ;; `thinkers` is the list of C in its order (the order of the tics, and
 ;; so of P_Random): a thing (`:Mobj [...]`) or a special, as the record
@@ -13,11 +13,8 @@
 ;; target of a sector, the order of the things of a sector or of a block
 ;; of the map) is its index in `thinkers`, or -1.
 ;;
-;; The players are their records (players.atm); `refs` has what C keeps
-;; of the players in the game (their things, who hurt them), as indexes.
-;;
-;; A thing is what C has of it (its place, its row, ...) and the fields of
-;; its record (objs.atm). The things and the map are C still: their sections are
+;; The players and the things are their records (players.atm, objs.atm).
+;; The map is C still: its sections are
 ;; made here by natives that read the structs field by field, and go as
 ;; each part moves to Atmos. The specials give their records at
 ;; `:save.collect` (their modules).
@@ -113,30 +110,6 @@ static int sv_ref (const void* p) {
     return -1;
 }
 
-static AVal sv_mobj (mobj_t* mo) {
-    AVal t = sv_new("Mobj");
-    sv_int(t, "type", mo->type);
-    sv_int(t, "x", mo->x); sv_int(t, "y", mo->y); sv_int(t, "z", mo->z);
-    sv_int(t, "angle", (int) mo->angle);
-    sv_int(t, "sprite", mo->sprite); sv_int(t, "frame", mo->frame);
-    sv_int(t, "floorz", mo->floorz); sv_int(t, "ceilingz", mo->ceilingz);
-    sv_int(t, "radius", mo->radius); sv_int(t, "height", mo->height);
-    sv_int(t, "validcount", mo->validcount);
-    sv_int(t, "state", mo->state - states);
-    sv_int(t, "flags", mo->flags);
-    sv_int(t, "player", mo->player ? (mo->player - players) : -1);
-    return t;
-}
-
-// What C has of a player (game/players.atm has the rest): its thing, and
-// who hurt it last.
-static AVal sv_player (player_t* p) {
-    AVal t = sv_new("Refs");
-    sv_int(t, "mo", sv_ref(p->mo));
-    sv_int(t, "attacker", sv_ref(p->attacker));
-    return t;
-}
-
 // The sections of C, and the thinkers with a slot of a special in its
 // place (:Special [slot]), which the program fills.
 static AVal sv_world (void) {
@@ -230,7 +203,7 @@ static AVal sv_world (void) {
     for (int i = 0; i < SV_N; i++) {
         thinker_t* th = SV_TH[i];
         if (th->function.acp1 == (actionf_p1) P_MobjThinker) {
-            sv_at(ths, i, sv_mobj((mobj_t*) th));
+            sv_at(ths, i, sv_new("Mobj"));      // the program fills it
         } else {
             AVal t = sv_new("Special");
             sv_int(t, "slot", th_find(th));
@@ -239,12 +212,6 @@ static AVal sv_world (void) {
         }
     }
     sv_put(s, "thinkers", ths);
-
-    AVal pls = sv_new(NULL);
-    for (int i = 0; i < MAXPLAYERS; i++) {
-        if (playeringame[i]) sv_at(pls, i, sv_player(&players[i]));
-    }
-    sv_put(s, "refs", pls);
 
     return s;
 }
@@ -430,16 +397,10 @@ static void sv_apply (AVal s) {
 static void sv_mobj_new (int i, AVal m) {
     mobj_t* mo = Z_Malloc(sizeof(*mo), PU_LEVEL, NULL);
     memset(mo, 0, sizeof(*mo));
-    mo->type = sv_g(m, "type");
-    mo->info = &mobjinfo[mo->type];
-    mo->x = sv_g(m, "x"); mo->y = sv_g(m, "y"); mo->z = sv_g(m, "z");
-    mo->angle = (angle_t) (int) sv_g(m, "angle");
-    mo->sprite = sv_g(m, "sprite"); mo->frame = sv_g(m, "frame");
-    mo->floorz = sv_g(m, "floorz"); mo->ceilingz = sv_g(m, "ceilingz");
-    mo->radius = sv_g(m, "radius"); mo->height = sv_g(m, "height");
-    mo->validcount = sv_g(m, "validcount");
-    mo->state = &states[sv_g(m, "state")];
-    mo->flags = sv_g(m, "flags");
+    mo->type = sv_g(m, "kind");
+    int p = sv_g(m, "player");
+    mo->player = (p < 0) ? NULL : &players[p];
+    mo->subsector = R_PointInSubsector(sv_g(m, "x"), sv_g(m, "y"));
     mo->thinker.function.acp1 = (actionf_p1) P_MobjThinker;
     P_AddThinker(&mo->thinker);
     SV_TH[i] = &mo->thinker;
@@ -447,15 +408,6 @@ static void sv_mobj_new (int i, AVal m) {
 
 // The references and the links of the things, the players, the buttons.
 static void sv_links (AVal s) {
-    AVal ths = sv_f(s, "thinkers");
-    for (int i = 0; i < SV_N; i++) {
-        AVal m = sv_x(ths, i);
-        if (SV_TH[i] == NULL || SV_TH[i]->function.acp1 != (actionf_p1) P_MobjThinker) continue;
-        mobj_t* mo = (mobj_t*) SV_TH[i];
-        int p = sv_g(m, "player");
-        mo->player = (p < 0) ? NULL : &players[p];
-        mo->subsector = R_PointInSubsector(mo->x, mo->y);
-    }
     AVal secs = sv_f(s, "sectors");
     for (int i = 0; i < numsectors; i++) {
         AVal x = sv_x(secs, i);
@@ -485,14 +437,6 @@ static void sv_links (AVal s) {
     }
     AVal bq = sv_f(sv_f(s, "level"), "bodyque");
     for (int i = 0; i < 32; i++) bodyque[i] = sv_thing(sv_xi(bq, i));
-
-    AVal pls = sv_f(s, "refs");
-    for (int i = 0; i < MAXPLAYERS; i++) {
-        AVal x = sv_x(pls, i);
-        if (x.type == A_NIL) continue;
-        players[i].mo = sv_thing(sv_g(x, "mo"));
-        players[i].attacker = sv_thing(sv_g(x, "attacker"));
-    }
 }
 
 // The test platform writes the save at a frame (`<frame> dump <file>`):
@@ -539,6 +483,7 @@ func save_thing (t, r) {
     set t.slot = nil
     set t.target = index(objs.target(r.slot))
     set t.tracer = index(objs.tracer(r.slot))
+    set t.player = if r.player == nil => -1 => r.player
 }
 func load_thing (t) {
     val r = objs.new()
@@ -546,7 +491,20 @@ func load_thing (t) {
         set r[k] = t[k]
     }
     set r.spawnpoint = t.spawnpoint
+    set r.player = if t.player < 0 => nil => t.player
     r
+}
+
+;; A player: its record (players.atm), with its thing, and who hurt it
+;; last, as indexes.
+func save_player (r) {
+    val t = :Player []
+    loop k, v in iter.kv(r) {
+        set t[k] = v
+    }
+    set t.mo = index(r.mo)
+    set t.attacker = index(r.attacker && r.attacker.slot)
+    t
 }
 
 ;; The state of the level, as a table.
@@ -571,7 +529,10 @@ func save () {
         }
     }
     set s.buttons = `:atmos sv_buttons()`
-    set s.players = pls.PL
+    set s.players = []
+    loop p, r in pls.PL {
+        set s.players[p] = save_player(r)
+    }
     s
 }
 
@@ -584,7 +545,14 @@ val RESTORE = &[
 
 ;; The player `p` as the record `r` says; its command and its message
 ;; are of now.
-func load_player (p, r) {
+func load_player (p, r, by) {
+    val me = by(r.mo)
+    set r.mo = me && me.slot
+    set r.attacker = by(r.attacker)
+    val s = r.mo
+    if s != nil {
+        `players[$p:int].mo = th_ptr($s:int);`
+    }
     set r.cmd = pls.PL[p].cmd
     set r.message = pls.PL[p].message
     set pls.PL[p] = r
@@ -617,8 +585,8 @@ func load (s) {
             set by(i).tracer = by(t.tracer)
         }
     }
-    loop p, r in iter.kv(s.refs) {
-        load_player(p, s.players[p])
+    loop p, r in s.players {
+        load_player(p, r, by)
     }
     emit @:global :switch.ev.restore [buttons=s.buttons]
     emit @:global :wp.restore          ;; the weapons go on where their rows say

@@ -22,6 +22,8 @@ import "game/thinkers.atm"
 val cheat = import "cheat.atm"
 val pls = import "game/players.atm"
 val objs = import "game/objs.atm"
+val fx = import "fx.atm"
+val geo = import "game/map.atm"
 val rnd = import "game/random.atm"
 val tb = import "game/table.atm"
 val items = import "game/pickups.atm"
@@ -132,30 +134,6 @@ void ST_updateFaceWidget (void) {
         doom_emit_to(ST_FACE, "st.face");
     }
 }
-
-// The player is hurt by another: where the attacker is, as an offset of
-// the faces of a level of pain (7: ahead, 3: to the right, 4: to the
-// left).
-static int st_turn (void) {
-    angle_t diffang;
-    int right;
-    angle_t badguyangle = R_PointToAngle2(plyr->mo->x, plyr->mo->y,
-                                          plyr->attacker->x, plyr->attacker->y);
-    if (badguyangle > plyr->mo->angle) {
-        diffang = badguyangle - plyr->mo->angle;
-        right = diffang > ANG180;
-    } else {
-        diffang = plyr->mo->angle - badguyangle;
-        right = diffang <= ANG180;
-    }
-    if (diffang < ANG45) {
-        return 7;       // ST_RAMPAGEOFFSET
-    } else if (right) {
-        return 3;       // ST_TURNOFFSET
-    } else {
-        return 4;       // ST_TURNOFFSET+1
-    }
-}
 ```
 
 val T = objs.T
@@ -196,6 +174,22 @@ func new_weapon () {
         }
     }
     ret
+}
+
+;; The player (its thing `me`) is hurt by another: where that is, as an
+;; offset of the faces of a level of pain (7: ahead, 3: to the right, 4:
+;; to the left).
+func turned (me, it) {
+    val to = geo.toward(me, it)
+    val ang180 = `:number.integer (int) ANG180`
+    val over = fx.ult(me.angle, to)
+    val diff = if over => (to - me.angle) => (me.angle - to)
+    val right = if over => fx.ult(ang180, diff) => !fx.ult(ang180, diff)
+    ifs {
+        fx.ult(diff, `:number.integer ANG45`) => 7      ;; ST_RAMPAGEOFFSET
+        right => 3                                      ;; ST_TURNOFFSET
+        else  => 4
+    }
 }
 
 ;; The first face of the level of pain of the player.
@@ -244,11 +238,11 @@ task Face () {
             }
         }
         if prio < 8 {
-            if (damage != 0) && `:boolean plyr->attacker && plyr->attacker != plyr->mo` {
+            if (damage != 0) && pl.attacker && (pl.attacker != T[pl.mo]) {
                 if muchpain {
                     show(7, st_pain() + ST_OUCH, 35)
                 } else {
-                    show(7, st_pain() + `:number st_turn()`, 35)
+                    show(7, st_pain() + turned(T[pl.mo], pl.attacker), 35)
                 }
             }
         }
@@ -348,9 +342,8 @@ func st_responder () {
                 set pl.god = !pl.god
                 if pl.god {
                     set pl.health = `:number.integer deh_god_mode_health`
-                    val s = `:number.integer plyr->mo ? th_find(plyr->mo) : -1`
-                    if s >= 0 {
-                        set T[s].health = pl.health
+                    if pl.mo != nil {
+                        set T[pl.mo].health = pl.health
                     }
                     `pl_say(DEH_String(STSTR_DQDON));`
                 } else {
@@ -402,7 +395,11 @@ func st_responder () {
                 `pl_say(DEH_String(STSTR_CHOPPERS));`
             }
             typed(CHEATS.mypos) => {
-                `{ char buf[ST_MSGWIDTH]; M_snprintf(buf, sizeof(buf), "ang=0x%x;x,y=(0x%x,0x%x)", players[consoleplayer].mo->angle, players[consoleplayer].mo->x, players[consoleplayer].mo->y); pl_say(buf); }`
+                val me = T[pl.mo]
+                val a = me.angle
+                val x = me.x
+                val y = me.y
+                `{ char buf[ST_MSGWIDTH]; M_snprintf(buf, sizeof(buf), "ang=0x%x;x,y=(0x%x,0x%x)", $a:int, $x:int, $y:int); pl_say(buf); }`
             }
             else => nil
         }
@@ -637,7 +634,6 @@ func start () {
     }
     set started = true
     val pl = pls.me()
-    `plyr = &players[consoleplayer];`
     set OWNED = []
     new_weapon()
     set BAR.first = true

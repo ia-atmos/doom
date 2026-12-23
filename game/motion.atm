@@ -45,8 +45,9 @@ val MF_INFLOAT   = `:number.integer MF_INFLOAT`
 val MF_NOCLIP    = `:number.integer MF_NOCLIP`
 val MF_NOGRAVITY = `:number.integer MF_NOGRAVITY`
 
+func floor_of (sec) { `:number.integer sectors[$sec:int].floorheight` }
 func has (fl, f) { bit.and(fl, f) != 0 }
-func flags (s) { `:number.integer MO($s:int)->flags` }
+func flags (s) { T[s].flags }
 func clamp (v, m) { ifs { v > m => m ; v < -m => -m ; else => v } }
 
 ;; P_XYMovement: the move of the thing `s` by its momentum in x and y.
@@ -55,7 +56,7 @@ func xy_movement (s) {
     if (me.momx == 0) && (me.momy == 0) {
         ;; a lost soul at rest: its flight is over
         if has(flags(s), MF_SKULLFLY) {
-            `MO($s:int)->flags &= ~MF_SKULLFLY;`
+            objs.clear_flags(s, `:number.integer MF_SKULLFLY`)
             objs.stop(s)
             val st = tb.kind(s).rows.spawn
             `P_SetMobjState(MO($s:int), $st:int);`
@@ -73,13 +74,13 @@ func xy_movement (s) {
         var tx = 0
         var ty = 0
         if (xmove > (MAXMOVE // 2)) || (ymove > (MAXMOVE // 2)) {
-            set tx = `:number.integer MO($s:int)->x` + (xmove // 2)
-            set ty = `:number.integer MO($s:int)->y` + (ymove // 2)
+            set tx = T[s].x + (xmove // 2)
+            set ty = T[s].y + (ymove // 2)
             set xmove = bit.shr(xmove, 1)
             set ymove = bit.shr(ymove, 1)
         } else {
-            set tx = `:number.integer MO($s:int)->x` + xmove
-            set ty = `:number.integer MO($s:int)->y` + ymove
+            set tx = T[s].x + xmove
+            set ty = T[s].y + ymove
             set xmove = 0
             set ymove = 0
         }
@@ -106,16 +107,17 @@ func xy_movement (s) {
     ;; the friction
     ifs {
         has(flags(s), MF_MISSILE + MF_SKULLFLY) => {}                   ;; never for these
-        `:boolean MO($s:int)->z > MO($s:int)->floorz` => {}             ;; in the air
+        me.z > me.floorz => {}             ;; in the air
         has(flags(s), MF_CORPSE) && sliding(me)
-            && `:boolean MO($s:int)->floorz != MO($s:int)->subsector->sector->floorheight` => {}
+            && (me.floorz != floor_of(me.sector)) => {}
         stopping(me, player) => {
             ;; the player stops running
             if player {
-                val st = `:number.integer MO($s:int)->player->mo->state - states` - tb.at(:play.run.1)
+                val mo = player.mo
+                val st = T[mo].row - tb.at(:play.run.1)
                 if (st >= 0) && (st < 4) {                      ;; it runs: it stands
                     val stand = tb.at(:play.1)
-                    `P_SetMobjState(MO($s:int)->player->mo, $stand:int);`
+                    `P_SetMobjState(MO($mo:int), $stand:int);`
                 }
             }
             set me.momx = 0
@@ -145,36 +147,34 @@ func stopping (me, player) {
 func z_movement (s) {
     val me = T[s]
     ;; a player below the floor: its view goes down, and comes back
-    if `:boolean MO($s:int)->player && MO($s:int)->z < MO($s:int)->floorz` {
+    if (me.player != nil) && (me.z < me.floorz) {
         val pl = pls.of(s)
-        set pl.viewheight -= `:number.integer MO($s:int)->floorz - MO($s:int)->z`
+        set pl.viewheight -= T[s].floorz - T[s].z
         set pl.deltaviewheight = bit.shr(`:number.integer VIEWHEIGHT` - pl.viewheight, 3)
     }
-    val dz = me.momz
-    `MO($s:int)->z += $dz:int;`
+    set me.z += me.momz
 
     ;; a floater goes to the height of its target
     val t = if has(flags(s), MF_FLOAT) && !has(flags(s), MF_SKULLFLY + MF_INFLOAT) => objs.target(s) => nil
     if t != nil {
-        val dist = map.aprox_distance(`:number.integer MO($s:int)->x - MO($t:int)->x`,
-                                      `:number.integer MO($s:int)->y - MO($t:int)->y`)
-        val delta = `:number.integer (MO($t:int)->z + (MO($s:int)->height >> 1)) - MO($s:int)->z`
+        val dist = map.apart(me, T[t])
+        val delta = T[t].z + bit.shr(me.height, 1) - me.z
         ifs {
-            (delta < 0) && (dist < -(delta * 3)) => { `MO($s:int)->z -= FLOATSPEED;` }
-            (delta > 0) && (dist < (delta * 3))  => { `MO($s:int)->z += FLOATSPEED;` }
+            (delta < 0) && (dist < -(delta * 3)) => { set me.z -= FLOATSPEED }
+            (delta > 0) && (dist < (delta * 3))  => { set me.z += FLOATSPEED }
             else => {}
         }
     }
 
     ;; the floor, or the gravity
-    if `:boolean MO($s:int)->z <= MO($s:int)->floorz` {
+    if me.z <= me.floorz {
         ;; a lost soul bounces (in Ultimate, before the floor stops it)
         val correct = `:boolean gameversion >= exe_ultimate`
         if correct && has(flags(s), MF_SKULLFLY) {
             set me.momz = -me.momz
         }
         if me.momz < 0 {
-            if (me.momz < (-8 * GRAVITY)) && `:boolean MO($s:int)->player` {
+            if (me.momz < (-8 * GRAVITY)) && (me.player != nil) {
                 ;; a hard landing
                 val pl = pls.of(s)
                 set pl.deltaviewheight = bit.shr(me.momz, 3)
@@ -182,7 +182,7 @@ func z_movement (s) {
             }
             set me.momz = 0
         }
-        `MO($s:int)->z = MO($s:int)->floorz;`
+        set me.z = me.floorz
         if !correct && has(flags(s), MF_SKULLFLY) {
             set me.momz = -me.momz
         }
@@ -197,11 +197,11 @@ func z_movement (s) {
     }
 
     ;; the ceiling
-    if `:boolean MO($s:int)->z + MO($s:int)->height > MO($s:int)->ceilingz` {
+    if (me.z + me.height) > me.ceilingz {
         if me.momz > 0 {
             set me.momz = 0
         }
-        `MO($s:int)->z = MO($s:int)->ceilingz - MO($s:int)->height;`
+        set me.z = me.ceilingz - me.height
         if has(flags(s), MF_SKULLFLY) {
             set me.momz = -me.momz        ;; the skull slammed
         }
@@ -221,7 +221,7 @@ func step (s) {
     }
     ifs {
         gone() => true
-        (me.momz != 0) || `:boolean MO($s:int)->z != MO($s:int)->floorz` => {
+        (me.momz != 0) || (me.z != me.floorz) => {
             z_movement(s)
             gone()
         }

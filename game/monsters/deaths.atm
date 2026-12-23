@@ -76,7 +76,7 @@ func ends (k, episode, level) {
 ;; alive, a floor or a door of the tag 666 (or 667) moves, or the level
 ;; ends.
 func boss_death (s) {
-    val k = `:number.integer MO($s:int)->type`
+    val k = T[s].kind
     val episode = `:number.integer gameepisode`
     val level = `:number.integer gamemap`
     if !ends(k, episode, level) {
@@ -89,7 +89,7 @@ func boss_death (s) {
         return(nil)
     }
     val other = thinkers.find_thing(\(o) {
-        (o != s) && `:boolean MO($o:int)->type == $k:int` && (T[o].health > 0)
+        (o != s) && (T[o].kind == k) && (T[o].health > 0)
     })
     if other {
         return(nil)

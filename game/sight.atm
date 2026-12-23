@@ -14,6 +14,7 @@
 import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
+val objs = import "objs.atm"
 val map = import "map.atm"
 
 ```:prelude.c
@@ -21,7 +22,6 @@ val map = import "map.atm"
 #include "r_state.h"
 #include "doomstat.h"
 
-#define MO(s) ((mobj_t*) th_ptr(s))
 
 static AVal SG_CHECK = A_NIL_INIT;
 
@@ -35,6 +35,7 @@ static int sg_mul (int a, int b) {
 }
 ```
 
+val T = objs.T
 val FRACBITS = 16
 
 ;; The state of a look: the height of the eyes, the slopes to the top
@@ -191,22 +192,22 @@ func sight_traverse (it) {
 
 ;; P_CheckSight: whether the thing `t1` sees the thing `t2` (slots).
 func check_sight (t1, t2) {
-    val s1 = `:number.integer MO($t1:int)->subsector->sector - sectors`
-    val s2 = `:number.integer MO($t2:int)->subsector->sector - sectors`
-    val pnum = (s1 * `:number.integer numsectors`) + s2
+    val me = T[t1]
+    val it = T[t2]
+    val pnum = (me.sector * `:number.integer numsectors`) + it.sector
     val bytenum = bit.shr(pnum, 3)
     val bitnum = bit.shl(1, bit.and(pnum, 7))
     if `:boolean rejectmatrix[$bytenum:int] & $bitnum:int` {
         false                           ;; they cannot see each other
     } else {
         `validcount++;`
-        set eyes = `:number.integer MO($t1:int)->z + MO($t1:int)->height - (MO($t1:int)->height>>2)`
-        set top = `:number.integer MO($t2:int)->z + MO($t2:int)->height` - eyes
-        set bottom = `:number.integer MO($t2:int)->z` - eyes
-        set st_x = `:number.integer MO($t1:int)->x`
-        set st_y = `:number.integer MO($t1:int)->y`
-        set t2_x = `:number.integer MO($t2:int)->x`
-        set t2_y = `:number.integer MO($t2:int)->y`
+        set eyes = me.z + me.height - bit.shr(me.height, 2)
+        set top = it.z + it.height - eyes
+        set bottom = it.z - eyes
+        set st_x = me.x
+        set st_y = me.y
+        set t2_x = it.x
+        set t2_y = it.y
         if `:boolean gameversion <= exe_doom_1_2` {
             map.path_traverse(st_x, st_y, t2_x, t2_y,
                 `:number.integer PT_EARLYOUT | PT_COMPATADDLINES`, sight_traverse)

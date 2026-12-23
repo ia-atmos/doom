@@ -7,14 +7,14 @@
 ;;
 ;; Each player is a task that P_PlayerThink wakes (`:tic`, to it only),
 ;; in the order of the players, before the thinkers (P_Ticker). The
-;; player is a record (players.atm); its thing is a struct of C still
-;; (until the slice of the things), read and written by natives.
+;; player is a record (players.atm), and so is its thing (objs.atm).
 
 import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
+val map = import "map.atm"
 val weapons = import "weapons.atm"
 val tb = import "table.atm"
 
@@ -23,6 +23,7 @@ val tb = import "table.atm"
 #include "m_random.h"
 #include "p_local.h"
 #include "r_main.h"
+#include "r_state.h"
 #include "tables.h"
 
 // The tasks of the players, which C keeps with no reference: their
@@ -38,9 +39,6 @@ void P_PlayerThink (player_t* player) {
 #define INVERSECOLORMAP 32
 #define ANG5 (ANG90/18)
 
-// onground of p_user.c: set when a player moves or is dead, and read by
-// the next player that moves not (its reaction time), whoever set it.
-static boolean pl_onground;
 #define MO(p) (players[p].mo)
 ```
 
@@ -68,7 +66,11 @@ func fine_sin (a) { `:number.integer finesine[$a:int]` }
 func fine_cos (a) { `:number.integer finecosine[$a:int]` }
 
 ;; The thing of the player `p` (objs.atm).
-func thing (p) { T[`:number.integer th_find(MO($p:int))`] }
+;; `grounded`: if it stands (onground of p_user.c): set when a player moves
+;; or is dead, and read by the next player that moves not (its reaction
+;; time), whoever set it.
+func thing (p) { T[PL[p].mo] }
+var grounded = false
 
 ;; P_Thrust: the momentum of the thing of `p` grows by `amount` at `angle`.
 func thrust (p, angle, amount) {
@@ -88,8 +90,8 @@ func height (p, onground) {
         set bob = MAXBOB
     }
     set pl.bob = bob
-    val z = `:number.integer MO($p:int)->z`
-    val top = `:number.integer MO($p:int)->ceilingz` - (4 * FRACUNIT)
+    val z = me.z
+    val top = me.ceilingz - (4 * FRACUNIT)
     if !onground {
         ;; as C: the first value is lost
         set pl.viewz = z + pl.viewheight
@@ -131,19 +133,20 @@ func height (p, onground) {
 func walk (p) {
     val cmd = PL[p].cmd
     val turn = cmd.angleturn
-    `MO($p:int)->angle += ($turn:int << FRACBITS);`
-    `pl_onground = (MO($p:int)->z <= MO($p:int)->floorz);`
-    val onground = `:boolean pl_onground`
+    val me = thing(p)
+    set me.angle += bit.shl(turn, 16)
+    set grounded = me.z <= me.floorz
+    val onground = grounded
     val fwd = cmd.forwardmove
     val side = cmd.sidemove
-    val angle = `:number.integer (int) MO($p:int)->angle`
+    val angle = me.angle
     if (fwd != 0) && onground {
         thrust(p, angle, fwd * 2048)
     }
     if (side != 0) && onground {
         thrust(p, angle - ANG90, side * 2048)
     }
-    if ((fwd != 0) || (side != 0)) && (`:number.integer MO($p:int)->state - states` == tb.at(:play.1)) {
+    if ((fwd != 0) || (side != 0)) && (me.row == tb.at(:play.1)) {
         val run = tb.at(:play.run.1)
         `P_SetMobjState(MO($p:int), $run:int);`
     }
@@ -170,18 +173,19 @@ func death (p) {
     }
     set pl.viewheight = vh
     set pl.deltaviewheight = 0
-    `pl_onground = (MO($p:int)->z <= MO($p:int)->floorz);`
-    height(p, `:boolean pl_onground`)
-    if `:boolean players[$p:int].attacker && players[$p:int].attacker != MO($p:int)` {
-        val angle = `:number.integer (int) R_PointToAngle2(MO($p:int)->x, MO($p:int)->y, players[$p:int].attacker->x, players[$p:int].attacker->y)`
-        val delta = angle - `:number.integer (int) MO($p:int)->angle`
+    val me = thing(p)
+    set grounded = me.z <= me.floorz
+    height(p, grounded)
+    if pl.attacker && (pl.attacker != me) {
+        val angle = map.toward(me, pl.attacker)
+        val delta = angle - me.angle
         ifs {
             fx.ult(delta, ANG5) || fx.ult(0 - ANG5, delta) => {
-                `MO($p:int)->angle = (angle_t) $angle:int;`
+                set me.angle = angle
                 fade(pl, :damagecount)
             }
-            fx.ult(delta, ANG180) => `MO($p:int)->angle += ANG5;`
-            else => `MO($p:int)->angle -= ANG5;`
+            fx.ult(delta, ANG180) => { set me.angle += ANG5 }
+            else => { set me.angle -= ANG5 }
         }
     } else {
         fade(pl, :damagecount)
@@ -220,31 +224,32 @@ func new_weapon (pl) {
 func think (p) {
     val pl = PL[p]
     val powers = pl.powers
+    val me = thing(p)
     if pl.noclip {
-        `MO($p:int)->flags |= MF_NOCLIP;`
+        objs.set_flags(pl.mo, `:number.integer MF_NOCLIP`)
     } else {
-        `MO($p:int)->flags &= ~MF_NOCLIP;`
+        objs.clear_flags(pl.mo, `:number.integer MF_NOCLIP`)
     }
     ;; the chainsaw pulls the player forward
-    if `:boolean MO($p:int)->flags & MF_JUSTATTACKED` {
+    if objs.has(pl.mo, `:number.integer MF_JUSTATTACKED`) {
         set pl.cmd.angleturn = 0
         set pl.cmd.forwardmove = 0xc800 // 512
         set pl.cmd.sidemove = 0
-        `MO($p:int)->flags &= ~MF_JUSTATTACKED;`
+        objs.clear_flags(pl.mo, `:number.integer MF_JUSTATTACKED`)
     }
     if pl.playerstate == :dead {
         death(p)
         return(nil)
     }
-    val me = thing(p)
     val onground = if me.reactiontime != 0 {
         set me.reactiontime -= 1
-        `:boolean pl_onground`                  ;; as C: of the last move, of any player
+        grounded                  ;; as C: of the last move, of any player
     } else {
         walk(p)
     }
     height(p, onground)
-    if `:boolean MO($p:int)->subsector->sector->special` {
+    val sec = me.sector
+    if `:boolean sectors[$sec:int].special` {
         `P_PlayerInSpecialSector(&players[$p:int]);`
     }
     if pressed(pl, BT_SPECIAL) {
@@ -274,7 +279,7 @@ func think (p) {
     if powers.invisibility != 0 {
         fade(powers, :invisibility)
         if powers.invisibility == 0 {
-            `MO($p:int)->flags &= ~MF_SHADOW;`
+            objs.clear_flags(pl.mo, `:number.integer MF_SHADOW`)
         }
     }
     fade(powers, :infrared)

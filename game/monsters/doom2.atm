@@ -58,15 +58,6 @@ val ai = import "ai.atm"
 D2_ACTS
 #undef X
 
-mobj_t* P_SubstNullMobj (mobj_t* mo);
-
-// The slot of the dummy that stands for no thing.
-static int d2_nowhere (void) {
-    mobj_t* mo = P_SubstNullMobj(NULL);
-    int s = th_find(mo);
-    return (s >= 0) ? s : th_add(mo);
-}
-
 static void d2_door (int tag, int kind) {       // a line that is not of the map
     line_t junk;
     junk.tag = tag;
@@ -81,16 +72,16 @@ val MISSILERANGE = `:number.integer MISSILERANGE`
 
 func random () { rnd.play() }
 
-func x_of (s) { `:number.integer MO($s:int)->x` }
-func y_of (s) { `:number.integer MO($s:int)->y` }
-func z_of (s) { `:number.integer MO($s:int)->z` }
-func angle (s) { `:number.integer (int) MO($s:int)->angle` }
+func x_of (s) { T[s].x }
+func y_of (s) { T[s].y }
+func z_of (s) { T[s].z }
+func angle (s) { T[s].angle }
 ;; The angle `a` turned by `b`, wrapping as the angles of C.
 func turn (a, b) { a + b }
-func set_angle (s, a) { `MO($s:int)->angle = $a:int;` }
+func set_angle (s, a) { set T[s].angle = a }
 
 ;; The target of `s`, or the dummy of P_SubstNullMobj, which is nowhere.
-func some_target (s) { ai.target(s) || `:number.integer d2_nowhere()` }
+func some_target (s) { ai.target(s) || objs.nowhere() }
 val tracer = objs.tracer
 func dead (s) { T[s].health <= 0 }
 
@@ -217,13 +208,12 @@ func skel_missile (s) {
     val t = ai.target(s)
     if t != nil {
         ai.face_target(s)
-        `MO($s:int)->z += 16*FRACUNIT;`
+        set T[s].z += 16 * FRACUNIT
         val m = spawner.spawn_missile(s, t, `:number.integer MT_TRACER`)
-        `MO($s:int)->z -= 16*FRACUNIT;`
+        set T[s].z -= 16 * FRACUNIT
         val it = T[m]
-        val dx = it.momx
-        val dy = it.momy
-        `MO($m:int)->x += $dx:int; MO($m:int)->y += $dy:int;`
+        set it.x += it.momx
+        set it.y += it.momy
         set it.tracer = T[t]
     }
 }
@@ -252,19 +242,19 @@ func tracer_turn (s) {
     if (t == nil) || dead(t) {
         return(nil)
     }
-    val to = `:number.integer (int) R_PointToAngle2(MO($s:int)->x, MO($s:int)->y, MO($t:int)->x, MO($t:int)->y)`
+    val to = map.toward(me, T[t])
     if to != angle(s) {
         val right = right_of(to, angle(s))
         set_angle(s, turn(angle(s), if right => -TURN => TURN))
         ;; not past it
-        val past = if right => `:boolean (uint32_t) $to:int - MO($s:int)->angle < 0x80000000u` => right_of(to, angle(s))
+        val past = if right => !fx.ult(0x7FFFFFFF, to - angle(s)) => right_of(to, angle(s))
         if past {
             set_angle(s, to)
         }
     }
     val speed = tb.kind(s).speed
     set_speed(s, speed)
-    var dist = map.aprox_distance(x_of(t) - x_of(s), y_of(t) - y_of(s)) // speed
+    var dist = map.apart(T[s], T[t]) // speed
     if dist < 1 {
         set dist = 1
     }
@@ -277,7 +267,7 @@ func tracer_turn (s) {
 ;; PIT_VileCheck: if the corpse `t` lies still near (x, y), and there is
 ;; room for it alive.
 func raisable (t, x, y) {
-    val still = `:boolean MO($t:int)->flags & MF_CORPSE` && (T[t].tics == -1)
+    val still = objs.has(t, `:number.integer MF_CORPSE`) && (T[t].tics == -1)
     if !still || (tb.kind(t).rows.raise == 0) {
         return(false)
     }
@@ -287,9 +277,9 @@ func raisable (t, x, y) {
     }
     set T[t].momx = 0
     set T[t].momy = 0
-    `MO($t:int)->height <<= 2;`
+    set T[t].height *= 4
     val fits = collide.check_position(t, x_of(t), y_of(t))
-    `MO($t:int)->height >>= 2;`
+    set T[t].height = bit.shr(T[t].height, 2)
     fits
 }
 func abs (v) { if v < 0 => -v => v }
@@ -340,9 +330,9 @@ func vile_chase (s) {
     sound(t, `:number.integer sfx_slop`)
     val k = tb.kind(t)
     val raise = k.rows.raise
-    val flags = k.flags
     `P_SetMobjState(MO($t:int), $raise:int);`
-    `MO($t:int)->height <<= 2; MO($t:int)->flags = $flags:int;`
+    set T[t].height *= 4
+    set T[t].flags = k.flags
     set T[t].health = k.health
     set T[t].target = nil
     :heal
@@ -383,9 +373,12 @@ func fire (f) {
     val x = x_of(t) + d.x
     val y = y_of(t) + d.y
     val mo = `:atmos a_ptr(MO($f:int))`
-    map.unset_position(mo)
-    `MO($f:int)->x = $x:int; MO($f:int)->y = $y:int; MO($f:int)->z = MO($t:int)->z;`
-    map.set_position(mo)
+    val me = T[f]
+    map.unset_position(me, mo)
+    set me.x = x
+    set me.y = y
+    set me.z = z_of(t)
+    map.set_position(me, mo)
 }
 func fire_start (f) {
     sound(f, `:number.integer sfx_flamst`)
@@ -416,9 +409,8 @@ func vile_attack (s) {
     val f = tracer(s)
     if f != nil {
         val d = along(24 * FRACUNIT, angle(s))
-        val dx = d.x
-        val dy = d.y
-        `MO($f:int)->x = MO($t:int)->x - $dx:int; MO($f:int)->y = MO($t:int)->y - $dy:int;`
+        set T[f].x = x_of(t) - d.x
+        set T[f].y = y_of(t) - d.y
         collide.radius_attack(f, s, 70)
     }
 }
@@ -471,22 +463,22 @@ func skull_attack (s) {
     if t == nil {
         return(nil)
     }
-    `MO($s:int)->flags |= MF_SKULLFLY;`
+    objs.set_flags(s, `:number.integer MF_SKULLFLY`)
     sound(s, tb.kind(s).sounds.attack)
     ai.face_target(s)
     set_speed(s, SKULLSPEED)
-    var dist = map.aprox_distance(x_of(t) - x_of(s), y_of(t) - y_of(s)) // SKULLSPEED
+    var dist = map.apart(T[s], T[t]) // SKULLSPEED
     if dist < 1 {
         set dist = 1
     }
-    set T[s].momz = `:number.integer (MO($t:int)->z + (MO($t:int)->height >> 1) - MO($s:int)->z) / $dist:int`
+    set T[s].momz = (z_of(t) + bit.shr(T[t].height, 1) - z_of(s)) // dist
 }
 
 ;; How many things of the kind `k` the level has.
 func count (k) {
     var n = 0
     thinkers.find_thing(\(s) {
-        if `:boolean MO($s:int)->type == $k:int` {
+        if T[s].kind == k {
             set n = n + 1
         }
         false
@@ -528,7 +520,7 @@ func pain_die (s) {
 func keen_die (s) {
     ai.fall(s)
     val other = thinkers.find_thing(\(o) {
-        (o != s) && `:boolean MO($o:int)->type == MO($s:int)->type` && !dead(o)
+        (o != s) && (T[o].kind == T[s].kind) && !dead(o)
     })
     if other == nil {
         `d2_door(666, vld_open);`
@@ -546,7 +538,7 @@ var held = false        ;; in the easy skills, every second cube only
 func spots () {
     val v = []
     thinkers.find_thing(\(s) {
-        if `:boolean MO($s:int)->type == MT_BOSSTARGET` {
+        if (T[s].kind == `:number.integer MT_BOSSTARGET`) {
             set v[+] = s
         }
         false
@@ -601,8 +593,7 @@ func brain_spit (s) {
     val m = spawner.spawn_missile(s, t, `:number.integer MT_SPAWNSHOT`)
     val it = T[m]
     set it.target = T[t]
-    val momy = it.momy
-    set it.reactiontime = `:number.integer ((MO($t:int)->y - MO($s:int)->y) / $momy:int) / MO($m:int)->state->tics`
+    set it.reactiontime = ((y_of(t) - y_of(s)) // it.momy) // (tb.ROWS[it.row]).tics
     loud(`:number.integer sfx_bospit`)
 }
 

@@ -15,6 +15,7 @@
 import vector
 import "../thinkers.atm"
 val pls = import "../players.atm"
+val objs = import "../objs.atm"
 val rnd = import "../random.atm"
 val sectors = import "sectors.atm"
 val teleport = import "teleport.atm"
@@ -303,8 +304,9 @@ func damage (p, n) {
     `P_DamageMobj(players[$p:int].mo, NULL, NULL, $n:int);`
 }
 func sector (p) {
-    val s = `:number.integer players[$p:int].mo->subsector->sector - sectors`
-    if `:boolean players[$p:int].mo->z != sectors[$s:int].floorheight` {
+    val me = objs.T[pls.PL[p].mo]
+    val s = me.sector
+    if me.z != `:number.integer sectors[$s:int].floorheight` {
         return(nil)
     }
     val sp = `:number.integer sectors[$s:int].special`

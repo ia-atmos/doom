@@ -12,6 +12,7 @@
 
 import "game/thinkers.atm"
 val pls = import "game/players.atm"
+val objs = import "game/objs.atm"
 val bar = import "st.atm"
 
 ```:prelude.c
@@ -67,6 +68,7 @@ func display () {
     val map = `:boolean automapactive`
     if level {
         pls.view()
+        objs.view()
         `HU_Erase();`
         if map {
             `AM_Drawer();`

@@ -1,20 +1,27 @@
 ;; THE STATE OF THE THINGS
 ;;
-;; The state of a thing that is not drawn is a record of Atmos (`T`, by
-;; its slot: thinkers.atm): its health, its momentum, who it is after,
-;; its counts, where the map put it (the fields of mobj_t of p_mobj.h, by
-;; their names). The rest (its place, its size, its row, its flags) is a
-;; mobj_t of C still.
+;; The state of a thing is a record of Atmos (`T`, by its slot:
+;; thinkers.atm): its place, its size, its momentum, its row, its flags,
+;; its health, who it is after, its counts, where the map put it (the
+;; fields of mobj_t of p_mobj.h, by their names, but `kind`, its type,
+;; and `row`, its state, which are numbers).
+;;
+;; C keeps a mobj_t for what the renderer reads, and never reads back:
+;; `view` copies it before a frame is drawn. The mobj_t is also the
+;; identity of the thing in C (its address; its `type` and its `player`,
+;; which the glue of the lines reads), and has the links of the lists of
+;; its sector and of its block (map.atm).
 ;;
 ;; A thing refers to another (`target`, `tracer`) by its record, which
 ;; lasts as long as something refers to it. A thing that goes loses its
 ;; slot, and lets its own references go: the ones to it say no thing
 ;; (`target` and `tracer` below), and no cycle of records stays.
 
-import iter
+import iter, bit
 
 ```:prelude.c
 #include "p_local.h"
+#include "doomstat.h"
 
 int doom_fn (AVal f, int n, ...);
 void* th_ptr (int slot);
@@ -23,19 +30,40 @@ void* th_ptr (int slot);
 // things, to C.
 static AVal OB_MIRROR = A_NIL_INIT;
 void TST_Things (void) { doom_fn(OB_MIRROR, 0); }
+
+// What the renderer reads of a thing.
+static void ob_view (int s, int x, int y, int z, int angle, int sprite, int frame, int flags) {
+    mobj_t* mo = th_ptr(s);
+    mo->x = x;
+    mo->y = y;
+    mo->z = z;
+    mo->angle = angle;
+    mo->sprite = sprite;
+    mo->frame = frame;
+    mo->flags = flags;
+}
+
+// The dummy that stands for no thing (P_SubstNullMobj).
+static mobj_t ob_nowhere;
+int th_add (void* th);
+int th_find (void* th);
 ```
 
 val T = []
 
 ;; A thing with nothing. `target`: who it is after (or who shot it, for a
-;; missile); `tracer`: who a missile follows; `tics`: how long its row
+;; missile); `tracer`: who a missile follows; `player`: its number, if it
+;; is one; `sector`: where it is; `floorz`, `ceilingz`: the heights that
+;; hold it; `tics`: how long its row
 ;; lasts yet (-1: for ever); `reactiontime`: it does not attack (or move)
 ;; yet; `threshold`: how long it stays after its target; `movedir`,
 ;; `movecount`: its walk; `lastlook`: the player it looks for next;
 ;; `spawnpoint`: its place on the map (nil: made in the game).
 func new () {
     [
-        slot = nil, health = 0, target = nil, tracer = nil,
+        slot = nil, kind = 0, player = nil, health = 0, target = nil, tracer = nil,
+        x = 0, y = 0, z = 0, angle = 0, sector = 0, floorz = 0, ceilingz = 0,
+        radius = 0, height = 0, flags = 0, row = 0, sprite = 0, frame = 0,
         momx = 0, momy = 0, momz = 0, tics = 0,
         reactiontime = 0, threshold = 0, movedir = 0, movecount = 0, lastlook = 0,
         spawnpoint = nil,
@@ -99,15 +127,48 @@ func shorter (s, n) {
     set me.tics = if tics < 1 => 1 => tics
 }
 
+;; The flags of the thing `s`, and the ones of `f` in it, or out of it.
+func has (s, f)         { bit.and(T[s].flags, f) != 0 }
+func set_flags (s, f)   { set T[s].flags = bit.or(T[s].flags, f) }
+func clear_flags (s, f) { set T[s].flags = bit.and(T[s].flags, bit.not(f)) }
+
+;; The slot of the thing that stands for none: it is nowhere (0, 0).
+func nowhere () {
+    val s = `:number.integer th_find(&ob_nowhere)`
+    if s != -1 {
+        return(s)
+    }
+    val n = `:number.integer th_add(&ob_nowhere)`
+    set T[n] = new()
+    set T[n].slot = n
+    n
+}
+
+;; What the renderer and the map read of the things, to C.
+func view () {
+    loop s, me in iter.kv(T) {
+        val x = me.x
+        val y = me.y
+        val z = me.z
+        val angle = me.angle
+        val sprite = me.sprite
+        val frame = me.frame
+        val flags = me.flags
+        `ob_view($s:int, $x:int, $y:int, $z:int, $angle:int, $sprite:int, $frame:int, $flags:int);`
+    }
+}
+
 ;; What the tests sum of the things, to C.
 func mirror () {
+    view()
     loop s, me in iter.kv(T) {
         val health = me.health
         val tics = me.tics
+        val row = me.row
         val x = me.momx
         val y = me.momy
         val z = me.momz
-        `{ mobj_t* mo = th_ptr($s:int); mo->health = $health:int; mo->tics = $tics:int;`
+        `{ mobj_t* mo = th_ptr($s:int); mo->health = $health:int; mo->tics = $tics:int; mo->state = &states[$row:int];`
         `  mo->momx = $x:int; mo->momy = $y:int; mo->momz = $z:int; }`
     }
 }
@@ -116,4 +177,5 @@ func mirror () {
 [
     T = T, new = new, born = born, take = take, gone = gone, clear = clear,
     target = target, tracer = tracer, stop = stop, shorter = shorter,
+    has = has, set_flags = set_flags, clear_flags = clear_flags, nowhere = nowhere, view = view,
 ]

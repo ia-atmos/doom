@@ -65,7 +65,6 @@ void bd_pend (const char* evt);
 
 ```:prelude.c
 #include "p_local.h"
-#define MO(s) ((mobj_t*) th_ptr(s))
 
 // The slots whose rows the program plays (1), and whose first phase
 // resumes at the row that is on (2: a birth, a load).
@@ -138,7 +137,7 @@ func act (s, f) {
 task Rows (s, ph, again) {
     var i = 0
     var cur = false
-    val st = `:number.integer ((mobj_t*) th_ptr($s:int))->state - states`
+    val st = T[s].row
     if `:boolean bd_take_resume($s:int)` && within(st, ph.first, #ph.acts) {
         set i = st - ph.first
         set cur = true
@@ -376,7 +375,7 @@ task Cube (s, k) {
 ;; The life of the thing `s` of the kind `k`, whose row is on: a birth, or
 ;; a load.
 task Play (s, k) {
-    val st = `:number.integer MO($s:int)->state - states`
+    val st = T[s].row
     match k.life {
         :still => await Still(s, k, st)
         :eye   => await Eye(s, k, st)

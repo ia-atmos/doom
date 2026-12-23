@@ -19,6 +19,7 @@ import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
 val rnd = import "random.atm"
+val map = import "map.atm"
 val tb = import "table.atm"
 
 ```:prelude.c
@@ -28,7 +29,6 @@ val tb = import "table.atm"
 #include "m_random.h"
 #include "i_system.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
-#define MOZ(s) ((s) < 0 ? NULL : MO(s))
 
 static AVal DM_KILL = A_NIL_INIT, DM_DAMAGE = A_NIL_INIT;
 
@@ -48,20 +48,20 @@ val FRACUNIT = `:number.integer FRACUNIT`
 val BASETHRESHOLD = `:number.integer BASETHRESHOLD`
 
 func random () { rnd.play() }
-func flags (s, f) { `:boolean MO($s:int)->flags & $f:int` }
-func player (s) { `:boolean MO($s:int)->player != NULL` }
+val flags = objs.has
+func player (s) { T[s].player != nil }
 
 ;; The number of the player of `s`.
-func pnum (s) { `:number.integer MO($s:int)->player - players` }
+func pnum (s) { T[s].player }
 
 ;; P_KillMobj: the thing `t` dies, killed by `src` (or -1).
 func kill (src, t) {
-    `MO($t:int)->flags &= ~(MF_SHOOTABLE|MF_FLOAT|MF_SKULLFLY);`
-    if `:boolean MO($t:int)->type != MT_SKULL` {
-        `MO($t:int)->flags &= ~MF_NOGRAVITY;`
+    objs.clear_flags(t, `:number.integer (MF_SHOOTABLE|MF_FLOAT|MF_SKULLFLY)`)
+    if (T[t].kind != `:number.integer MT_SKULL`) {
+        objs.clear_flags(t, `:number.integer MF_NOGRAVITY`)
     }
-    `MO($t:int)->flags |= MF_CORPSE|MF_DROPOFF;`
-    `MO($t:int)->height >>= 2;`
+    objs.set_flags(t, `:number.integer MF_CORPSE|MF_DROPOFF`)
+    set T[t].height = bit.shr(T[t].height, 2)
 
     ;; a kill or a frag for the killer, else for the player alone
     ifs {
@@ -86,7 +86,7 @@ func kill (src, t) {
         if src < 0 {
             set PL[v].frags[v] += 1
         }
-        `MO($t:int)->flags &= ~MF_SOLID;`
+        objs.clear_flags(t, `:number.integer MF_SOLID`)
         set PL[v].playerstate = :dead
         `P_DropWeapon(&players[$v:int]);`
         if `:boolean $v:int == consoleplayer && automapactive` {
@@ -104,14 +104,17 @@ func kill (src, t) {
     if `:boolean gameversion == exe_chex` {
         return(nil)
     }
-    val item = match `:number.integer MO($t:int)->type` {
+    val item = match T[t].kind {
         `:number.integer MT_WOLFSS`    => `:number.integer MT_CLIP`
         `:number.integer MT_POSSESSED` => `:number.integer MT_CLIP`
         `:number.integer MT_SHOTGUY`   => `:number.integer MT_SHOTGUN`
         `:number.integer MT_CHAINGUY`  => `:number.integer MT_CHAINGUN`
     }
     if item != nil {
-        `P_SpawnMobj(MO($t:int)->x, MO($t:int)->y, ONFLOORZ, $item:int)->flags |= MF_DROPPED;`
+        val x = T[t].x
+        val y = T[t].y
+        val s = `:number.integer th_find(P_SpawnMobj($x:int, $y:int, ONFLOORZ, $item:int))`
+        objs.set_flags(s, `:number.integer MF_DROPPED`)
     }
 }
 
@@ -122,12 +125,12 @@ func push (t, inf, n) {
     val mass = tb.kind(t).mass
     var thrust = `:number.integer (int32_t) ((uint32_t) $n:int * (FRACUNIT>>3) * 100) / (int) $mass:int`   ;; wraps, as C
     var back = 0
-    val far = `:boolean MO($t:int)->z - MO($inf:int)->z > 64*FRACUNIT`
+    val far = (T[t].z - T[inf].z) > (64 * FRACUNIT)
     if (n < 40) && (n > T[t].health) && far && ((random() % 2) == 1) {
         set back = `:number.integer ANG180`
         set thrust = thrust * 4
     }
-    val a = `:number.integer (int) ((R_PointToAngle2(MO($inf:int)->x, MO($inf:int)->y, MO($t:int)->x, MO($t:int)->y) + (unsigned) $back:int) >> ANGLETOFINESHIFT)`
+    val a = fx.ushr(map.toward(T[inf], T[t]) + back, `:number.integer ANGLETOFINESHIFT`)
     set T[t].momx += fx.mul(thrust, `:number.integer finecosine[$a:int]`)
     set T[t].momy += fx.mul(thrust, `:number.integer finesine[$a:int]`)
 }
@@ -139,7 +142,8 @@ func player_damage (t, src, n) {
     val p = pnum(t)
     val pl = PL[p]
     var d = n
-    if `:boolean MO($t:int)->subsector->sector->special == 11` && (d >= T[t].health) {
+    val sec = T[t].sector
+    if `:boolean sectors[$sec:int].special == 11` && (d >= T[t].health) {
         set d = T[t].health - 1
     }
     if (d < 1000) && (pl.god || (pl.powers.invulnerability != 0)) {
@@ -155,7 +159,7 @@ func player_damage (t, src, n) {
         set d = d - saved
     }
     set pl.health = if d > pl.health => 0 => (pl.health - d)
-    `players[$p:int].attacker = MOZ($src:int);`
+    set pl.attacker = if src < 0 => nil => T[src]
     set pl.damagecount = if (pl.damagecount + d) > 100 => 100 => (pl.damagecount + d)
     if `:boolean $p:int == consoleplayer` {
         val temp = if d < 100 => d => 100
@@ -198,15 +202,15 @@ func damage (t, inf, src, n) {
     val k = tb.kind(t)
     if (random() < k.painchance) && !flags(t, `:number.integer MF_SKULLFLY`) {
         val pain = k.rows.pain
-        `MO($t:int)->flags |= MF_JUSTHIT;`           ;; fight back!
+        objs.set_flags(t, `:number.integer MF_JUSTHIT`)           ;; fight back!
         `P_SetMobjState(MO($t:int), $pain:int);`
     }
     set me.reactiontime = 0                  ;; awake now
 
     ;; a new target (not itself after 1.5, not an arch-vile, and the
     ;; arch-vile always): a stander wakes
-    val free = (me.threshold == 0) || `:boolean MO($t:int)->type == MT_VILE`
-    if free && (src >= 0) && ((src != t) || `:boolean gameversion < exe_doom_1_5`) && `:boolean MO($src:int)->type != MT_VILE` {
+    val free = (me.threshold == 0) || (T[t].kind == `:number.integer MT_VILE`)
+    if free && (src >= 0) && ((src != t) || `:boolean gameversion < exe_doom_1_5`) && (T[src].kind != `:number.integer MT_VILE`) {
         set me.target = T[src]
         set me.threshold = BASETHRESHOLD
         if (tb.state(t) == k.rows.spawn) && (k.rows.see != 0) {

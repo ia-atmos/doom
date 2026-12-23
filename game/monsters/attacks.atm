@@ -11,6 +11,8 @@ val rnd = import "../random.atm"
 val collide = import "../collide.atm"
 val ai = import "ai.atm"
 
+val objs = import "../objs.atm"
+
 ```:prelude.c
 #include "p_local.h"
 #include "s_sound.h"
@@ -28,6 +30,7 @@ void A_HeadAttack (mobj_t* a)  { doom_fn(AT_HEAD, 1, th_find(a)); }
 void A_BruisAttack (mobj_t* a) { doom_fn(AT_BRUIS, 1, th_find(a)); }
 ```
 
+val T = objs.T
 val MISSILERANGE = `:number.integer MISSILERANGE`
 val MELEERANGE   = `:number.integer MELEERANGE`
 
@@ -56,7 +59,7 @@ func missile (s, kind) {
 func pos_attack (s) {
     if ai.target(s) != nil {
         ai.face_target(s)
-        val angle = `:number.integer MO($s:int)->angle`
+        val angle = T[s].angle
         val slope = collide.aim_line_attack(s, angle, MISSILERANGE)
         `S_StartSound(MO($s:int), sfx_pistol);`
         val a = spread(angle)
@@ -69,7 +72,7 @@ func spos_attack (s) {
     if ai.target(s) != nil {
         `S_StartSound(MO($s:int), sfx_shotgn);`
         ai.face_target(s)
-        val angle = `:number.integer MO($s:int)->angle`
+        val angle = T[s].angle
         val slope = collide.aim_line_attack(s, angle, MISSILERANGE)
         loop i in 3 {
             val a = spread(angle)
@@ -99,7 +102,7 @@ func sarg_attack (s) {
         if `:boolean gameversion < exe_doom_1_5` || ai.check_melee_range(s) {
             val damage = ((random() % 10) + 1) * 4
             if `:boolean gameversion <= exe_doom_1_2` {
-                collide.line_attack(s, `:number.integer MO($s:int)->angle`, MELEERANGE, 0, damage)
+                collide.line_attack(s, T[s].angle, MELEERANGE, 0, damage)
             } else {
                 hurt(s, damage)
             }
