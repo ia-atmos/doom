@@ -84,6 +84,9 @@ inside of the runtime. Proposal to `atmos`: a public `a_task_running(v)`
 What: `var/zombie.atm` (the zombieman of the study, 2026-11) keeps a
 phase in a variable (`st`, S18) and the old forms.
 
+(The variant left the build on 2026-12-23, by the author; it is in the
+history of git until `afb062c`.)
+
 Choice: keep: it is the study's comparison as it was measured; the main
 program has the zombieman of the skeleton (`game/monsters/`). Redoing it
 would change the study.

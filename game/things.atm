@@ -8,9 +8,6 @@
 ;; of the row), and a monster of a kind that the program plays
 ;; (monsters/) goes on in its phase; in nightmare, a monster comes back.
 ;; The thing is a struct of C still.
-;;
-;; In the variant of the study (DOOM_VARIANT), var/zombie.atm has
-;; p_mobj.c: this module does nothing there.
 
 import bit
 import to
@@ -32,11 +29,9 @@ val kinds = import "monsters/kinds.atm"
 #include "r_main.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-// The functions of the program that C calls by their names of p_mobj.c
-// (none in the variant, whose p_mobj.c is var/zombie.atm's).
+// The functions of the program that C calls by their names of p_mobj.c.
 static AVal TG_SET = A_NIL_INIT, TG_EXPLODE = A_NIL_INIT, TG_REMOVE = A_NIL_INIT, TG_RESPAWN = A_NIL_INIT;
 
-#ifndef DOOM_VARIANT
 // p_mobj.c left the build: its functions are the program's (rows.atm,
 // motion.atm, spawn.atm, this module); its queue of the items of
 // deathmatch 2 stays here (p_setup.c empties it).
@@ -108,22 +103,6 @@ void thing_end (void* th) {
 
 static void tg_on (AVal t) { TG_TASK = t; TG_ON = 1; }
 static void tg_off (void) { TG_ON = 0; }
-#else
-static void tg_event (int s, const char* e) {}
-// no task, but a slot: the map (map.atm) knows a thing by its slot
-void thing_new (void* th) { th_add(th); }
-void thing_end (void* th) { int s = th_find(th); if (s >= 0) th_del(s); }
-static void tg_on (AVal t) {}
-static void tg_off (void) {}
-#endif
-
-#ifdef DOOM_VARIANT
-// The queue of the items to come back (p_mobj.c of var/zombie.atm).
-#define ITEMQUESIZE 128
-extern mapthing_t itemrespawnque[ITEMQUESIZE];
-extern int itemrespawntime[ITEMQUESIZE];
-extern int iquehead, iquetail;
-#endif
 ```
 
 ;; THE ROWS AND THE END OF A THING

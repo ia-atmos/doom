@@ -66,7 +66,6 @@ ATM_OUT  := $(OUT)/engine/src/doom/f_wipe.o $(OUT)/engine/src/doom/wi_stuff.o \
 ATM_OBJS := $(OUT)/doom.atm.o
 C_OBJS   := $(OUT)/c/main.o
 ATM_LIB  := $(ATMOS)/build/libatmos-i32.a
-VAR_LIB  := $(ATMOS)/build/libatmos.a
 
 all: $(OUT)/doom $(OUT)/doom-tst $(OUT)/doom-c $(OUT)/doom-c-tst
 
@@ -85,7 +84,7 @@ $(OUT)/doom-c-tst: $(C_OBJS) $(TST_OBJS)
 # the program in Atmos, through C: one unit per module (main.c, and one
 # per file that it imports), each compiled, then joined into one object;
 # some include files of the engine
-ATM_SRCS := $(wildcard *.atm var/*.atm game/*.atm game/*/*.atm) \
+ATM_SRCS := $(wildcard *.atm game/*.atm game/*/*.atm) \
             $(wildcard engine/src/doom/*.c engine/src/doom/*.h) tools/units.sh
 # (without -fno-var-tracking the units take a third more to compile)
 ATM_CC    = $(CC) $(CFLAGS) -fno-var-tracking -I$(ATMOS)/src/runtime
@@ -106,28 +105,11 @@ endef
 $(OUT)/doom.atm.o: $(ATM_SRCS) atm.cfg $(ATMOS)/atmos
 	$(call atm,game.atm,$(OUT)/doom.atm,-DATM_INTEGER_32,atm.cfg)
 
-# THE VARIANT of the study (var.atm): the zombieman as a task;
-# no saved games
-VAR_OUT  := $(ATM_OUT) $(OUT)/engine/src/doom/p_mobj.o
-
-var: $(OUT)/doom-var-tst
-
-$(OUT)/doom-var-tst: $(OUT)/var.atm.o $(filter-out $(VAR_OUT), $(TST_OBJS))
-	$(CC) -o $@ $^ $(VAR_LIB) $(SDL_L) -lm
-
-$(OUT)/var.atm.o: $(ATM_SRCS) var.cfg $(ATMOS)/atmos
-	$(call atm,var.atm,$(OUT)/var.atm,-DDOOM_VARIANT,var.cfg)
-
 test-fx:
 	tst/fx.sh
 
 test: $(OUT)/doom-tst
 	tst/run.sh
-
-# all the tests but the two that save, against the outputs of the main
-# build
-test-var: $(OUT)/doom-var-tst
-	SKIP="save menu deh" BIN=$(abspath $(OUT)/doom-var-tst) tst/run.sh
 
 test-c: $(OUT)/doom-c-tst
 	C=1 BIN=$(abspath $(OUT)/doom-c-tst) tst/run.sh

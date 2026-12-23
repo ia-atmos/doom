@@ -510,10 +510,6 @@ static void TST_SumInt (int v)
     TST_Sum(&v, sizeof(v));
 }
 
-// The thinker of the zombieman of the variant of the study (var/), an
-// object as the others: weak, so that the other builds need not have it.
-extern void Z_Thinker (mobj_t* mo) __attribute__((weak));
-
 // The program in Atmos keeps the players (game/players.atm): it writes
 // them whole to C before a sum, and takes what a script sets on them
 // (typed: a character of the player 1; else the frags of this one
@@ -540,8 +536,7 @@ static unsigned int TST_SumSim (void)
 
     for (th = P_FirstThinker(); th != NULL; th = P_NextThinker(th))
     {
-        if (th->function.acp1 == (actionf_p1) P_MobjThinker
-         || (Z_Thinker != NULL && th->function.acp1 == (actionf_p1) Z_Thinker))
+        if (th->function.acp1 == (actionf_p1) P_MobjThinker)
         {
             mobj_t *mo = (mobj_t *) th;
 

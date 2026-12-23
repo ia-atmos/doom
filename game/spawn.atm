@@ -11,8 +11,7 @@
 ;; The thing is a struct of C still: the struct being born is NEW in C
 ;; until its thinker gives it its slot; the map thing being spawned is
 ;; MT. The functions keep their names in C (p_setup.c, g_game.c,
-;; p_enemy.c, ... call them), and call these by doom_fn. In the variant,
-;; p_mobj.c is var/zombie.atm's, and these are not used.
+;; p_enemy.c, ... call them), and call these by doom_fn.
 
 import bit
 val fx = import "../fx.atm"
@@ -48,8 +47,6 @@ void P_SpawnPlayer (mapthing_t* mt) {
     doom_fn(SP_PLAYER, 0);
     MT = prev;
 }
-
-#ifndef DOOM_VARIANT
 
 mobj_t* P_SpawnMobj (fixed_t x, fixed_t y, fixed_t z, mobjtype_t type) {
     return th_ptr(doom_fn(SP_MOBJ, 4, x, y, z, type));
@@ -91,7 +88,6 @@ mobj_t* P_SubstNullMobj (mobj_t* mo) {
     }
     return mo;
 }
-#endif
 ```
 
 val PL = pls.PL

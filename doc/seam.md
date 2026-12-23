@@ -238,29 +238,3 @@ What crosses:
 | Engine to program | A function of C that the program took, which C still calls often (the map, the collision): a call of a function of the program with integers, by `doom_fn` (`a_call`, about 340 instructions, against 1,500 for an emit); a thing is its slot, a line its index; a function of C that it takes (an iterator's) is called back from a stack in C |
 | Engine to program | The thinker of a light, a door or a thing (a stub, at its place in the list): `:tic` to its task. A function of C that the program took: an event with its arguments (`:light.flash [...]`, `:door.ev.do [...]`), and for one that returns a number, what the program puts in `doom_ret` (`doom_call`). `:thinkers.reset`, `:save.sync` |
 | Program to engine | The sectors and the lines by index: light, heights, tag, special; `T_MovePlane`, `P_FindLowestCeilingSurrounding`, `P_FindMinSurroundingLight`, `getNextSector`, `S_StartSound`, `P_Random`; the structs of the thinkers, written only at `:save.sync` |
-
-## The variant (var.atm)
-
-A second program, for the study only (`make var`, `make test-var`). It
-changes nothing of the engine either: one more file leaves its build and
-are included, unedited, in the program, with some functions renamed by
-the preprocessor, which the program then defines.
-
-| File | In the variant | The program defines |
-|------|----------------|---------------------|
-| `src/doom/p_mobj.c` | Included by `var/zombie.atm`, with `P_SetMobjState`, `P_SpawnMobj`, and `P_SpawnMapThing` renamed | The three: a task for each zombieman, the rest to the originals |
-
-What crosses, besides the main build:
-
-| Direction | What |
-|-----------|------|
-| Engine to program | `Z_Thinker`, the thinker of a zombieman: it moves as `P_MobjThinker`, then `:z.tic` to its task. `P_SetMobjState` on a zombieman from outside its action: `:z.jump` to its task |
-| Engine to program | `:z.spawn`: a task is born |
-| Program to engine | `A_Look`, `A_Chase`, `A_FaceTarget`, `A_PosAttack`, `A_Pain`, `A_Scream`, `A_XScream`, `A_Fall` (the zombieman); the rows of the table, as data |
-
-Every comparison of a thinker with `P_MobjThinker` in the engine
-(`A_BossDeath`, `A_KeenDie`, the teleport, the precache, the saved game)
-does not see the zombieman of the variant, whose thinker is another. None
-of them is about the zombieman, but for the precache of its sprites,
-which are then read when first drawn. The test platform counts it as an
-object (`tst/i_video.c`, a weak symbol).

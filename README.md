@@ -92,13 +92,8 @@ recorded runs, kept for the eye.
 
 `tst/` has some more, each with a comment at the top of its script.
 `tst/all.sh` builds and runs every suite in parallel: the program, the
-engine all in C, the variant, the reloads (a save and a load in the
-middle of each test), and the first and the third with AddressSanitizer.
-
-`make var` builds the variant of the study, `out/doom-var-tst` (`var.atm`): a
-door and the zombieman as tasks, with no saved games; `make test-var`
-runs the tests on it, against the same expected outputs, but `save` and
-`menu` (it has no saved games) and `deh` (its zombieman ignores a patch).
+engine all in C, the reloads (a save and a load in the middle of each
+test), and the program with AddressSanitizer.
 
 `tst/bench.sh` measures tics per second, and `tst/count.sh` counts the
 instructions exactly (it needs valgrind); see [`doc/bench.md`](doc/bench.md).

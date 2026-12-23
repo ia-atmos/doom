@@ -47,20 +47,6 @@ void G_DoPlayDemo (void);
 void G_DoCompleted (void);
 void G_DoWorldDone (void);
 
-// The variant of the study (var.atm, built with DOOM_VARIANT) has no
-// saved games: its doors are tasks, which cannot be written to a file.
-#ifdef DOOM_VARIANT
-static void flow_no_save (void) {
-    gameaction = ga_nothing;
-    pl_say("no saved games in this build");
-}
-#define FLOW_SAVE() flow_no_save()
-#define FLOW_LOAD() flow_no_save()
-#else
-#define FLOW_SAVE() G_DoSaveGame()
-#define FLOW_LOAD() G_DoLoadGame()
-#endif
-
 // THE ACTIONS
 
 static const char* G_ACTIONS[] = {
@@ -205,7 +191,7 @@ task Title () {
 task Game (start) {
     ifs {
         start == :g.newgame  => `G_DoNewGame();`
-        start == :g.loadgame => `FLOW_LOAD();`
+        start == :g.loadgame => `G_DoLoadGame();`
         start == :g.playdemo => `G_DoPlayDemo();`
         ;; "g.warp": the engine started the game by itself (-warp)
     }
@@ -231,7 +217,7 @@ spawn {
 }
 spawn {
     loop on :g.savegame {
-        `FLOW_SAVE();`
+        `G_DoSaveGame();`
     }
 }
 spawn {

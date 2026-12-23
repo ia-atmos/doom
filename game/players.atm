@@ -52,26 +52,6 @@ void D_Say (const char* text) { pl_say(text); }
 void TST_Players (void)                 { doom_fn(PL_MIRROR, 0); }
 void TST_Player (int typed, int value)  { doom_fn(PL_TEST, 2, typed, value); }
 
-#ifdef DOOM_VARIANT
-// The variant of the study moves a thing by the original p_mobj.c, which
-// reads the command of a player and bends its view: to C before the move
-// of its thing, and back after it.
-static int pl_get (ATab* t, const char* k) { return a_tab_get(t, a_tagz(k)).u.i; }
-void pl_out (int p) {
-    ATab* r = pl_rec(p);
-    ATab* cmd = A_TABLE_OF(a_tab_get(r, a_tagz("cmd")));
-    players[p].cmd.forwardmove = pl_get(cmd, "forwardmove");
-    players[p].cmd.sidemove = pl_get(cmd, "sidemove");
-    players[p].viewheight = pl_get(r, "viewheight");
-    players[p].deltaviewheight = pl_get(r, "deltaviewheight");
-}
-void pl_in (int p) {
-    ATab* r = pl_rec(p);
-    a_tab_set(r, a_tagz("viewheight"), a_int(players[p].viewheight));
-    a_tab_set(r, a_tagz("deltaviewheight"), a_int(players[p].deltaviewheight));
-}
-#endif
-
 static void pl_sprite (int p, int k, int state, int tics, int sx, int sy) {
     pspdef_t* s = &players[p].psprites[k];
     s->state = state ? &states[state] : NULL;

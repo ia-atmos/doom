@@ -85,9 +85,8 @@ func x_of (s) { `:number.integer MO($s:int)->x` }
 func y_of (s) { `:number.integer MO($s:int)->y` }
 func z_of (s) { `:number.integer MO($s:int)->z` }
 func angle (s) { `:number.integer (int) MO($s:int)->angle` }
-;; The angle `a` turned by `b`, wrapping as the angles of C (the variant
-;; has integers of 64 bits).
-func turn (a, b) { `:number.integer (int32_t) ((uint32_t) $a:int + (uint32_t) $b:int)` }
+;; The angle `a` turned by `b`, wrapping as the angles of C.
+func turn (a, b) { a + b }
 func set_angle (s, a) { `MO($s:int)->angle = $a:int;` }
 
 ;; The target of `s`, or the dummy of P_SubstNullMobj, which is nowhere.

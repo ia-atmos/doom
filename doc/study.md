@@ -595,6 +595,9 @@ closed).
 
 ## The variant: a door and the zombieman as tasks
 
+(It left the build on 2026-12-23: the main program has all the monsters
+and the doors as tasks. It is in the history of git until `afb062c`.)
+
 A second program (`var.atm`, `make var`), for the comparison only: the
 door that opens, waits, and closes, and the zombieman, are tasks, where
 the engine has a thinker that steps a state at each tic. It has no saved

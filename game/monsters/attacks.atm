@@ -3,7 +3,7 @@
 ;; The actions of the rows of attack (p_enemy.c): a shot of hitscan (the
 ;; zombieman, the shotgun guy), a claw or a bite in reach, else a missile
 ;; (the imp, the cacodemon, the baron), a bite (the demon). The table of
-;; states still names them, for the variant and a row out of a phase:
+;; states still names them, for a row out of a phase:
 ;; each a call by doom_fn.
 
 import "../thinkers.atm"

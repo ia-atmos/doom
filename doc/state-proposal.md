@@ -146,6 +146,9 @@ same commit, and all the expected outputs identical.
    zombieman as a task since slice 4 of the logic; (b) it is ported to
    the records too.
 
+The author chose, on 2026-12-23: 1a; 2, the slices one at a time, each
+measured; 3a.
+
 ## Slice 1, the players: the result
 
 Done on 2026-12-23 (`8a5e8e3`), by V1: `game/players.atm` has the four

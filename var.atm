@@ -1,9 +1,0 @@
-;; The variant of the study: the program of the main build, with the
-;; zombieman (var/zombie.atm) as a task. No saved games. See doom.atm, and
-;; the plan. Its door (var/doors.atm) left on 2026-12-17: the main build
-;; has all the doors in Atmos (game/specials/doors.atm).
-
-import "doom.atm"
-import "var/zombie.atm"
-val frames = import "frames.atm"
-await frames.Frames()

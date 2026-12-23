@@ -4,8 +4,8 @@
 ;; things, the specials, in the order they came, as the list of C was,
 ;; and so the order of P_Random. At each tic (P_Ticker), each thinker
 ;; gets its tic, a directed emit to its task (`:tic`, to it only); a
-;; thinker with no task (a floor that C made, the things of the variant)
-;; runs its function of C, which is also the kind of a thinker for C
+;; thinker with no task (a floor that C made) runs
+;; its function of C, which is also the kind of a thinker for C
 ;; (P_MobjThinker, T_MoveFloor, ...).
 ;;
 ;; The tasks of the thinkers (C side, below):
@@ -79,19 +79,12 @@ void  doom_evt_int (AVal evt, const char* key, long v);
 
 // The things (things.atm): a thinker of a thing that is added or
 // removed gets or loses its task.
-// p_mobj.c gives its things the thinker of C, renamed by things.atm
-// (none in the variant): they get the thinker of the program, which the
-// rest of the engine looks for (P_MobjThinker).
 void P_MobjThinker (mobj_t* mo);
-void P_MobjThinker_C (mobj_t* mo) __attribute__((weak));
 void thing_new (void* th);
 void thing_end (void* th);
 static void th_order_add (thinker_t* th);
 
 void P_AddThinker (thinker_t* th) {
-    if (P_MobjThinker_C != NULL && th->function.acp1 == (actionf_p1) P_MobjThinker_C) {
-        th->function.acp1 = (actionf_p1) P_MobjThinker;
-    }
     th_order_add(th);
     if (th->function.acp1 == (actionf_p1) P_MobjThinker) thing_new(th);
 }
@@ -366,27 +359,12 @@ static int th_removed (thinker_t* th) {
 }
 
 // The tic of a thinker: to its task; a thinker with no task (a floor
-// that C made, the things of the variant) runs its function of C.
-#ifdef DOOM_VARIANT
-void pl_out (int p);
-void pl_in (int p);
-#endif
-
+// that C made) runs its function of C.
 static void th_run (thinker_t* th) {
     if (th->function.acp1 == NULL) return;      // a lift or a ceiling in stasis
     int s = th_find(th);
     AVal t = (s >= 0) ? TH_S[s].task : a_nil();
     if (t.type == A_NIL) {
-#ifdef DOOM_VARIANT
-        mobj_t* mo = (mobj_t*) th;
-        if (th->function.acp1 == (actionf_p1) P_MobjThinker && mo->player) {
-            int p = mo->player - players;
-            pl_out(p);
-            P_MobjThinker(mo);
-            pl_in(p);
-            return;
-        }
-#endif
         th->function.acp1(th);
     } else {
         th_tic(th);
