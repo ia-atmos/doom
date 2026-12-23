@@ -6,11 +6,12 @@
 ;; hears it. An item that the player does not need stays.
 ;;
 ;; Each item is a row of ITEMS, by its sprite: what it gives and how
-;; much. The player is its number; the item and the player's thing are
-;; structs of C still. The functions keep their names in C (p_map.c,
-;; st_stuff.c call them), and call these by doom_fn.
+;; much. The player is its record (players.atm); the item and the
+;; player's thing are structs of C still. P_TouchSpecialThing keeps its
+;; name in C, and calls `touch` by doom_fn.
 
 import "thinkers.atm"
+val pls = import "players.atm"
 val tb = import "table.atm"
 
 ```:prelude.c
@@ -22,7 +23,6 @@ val tb = import "table.atm"
 #include "s_sound.h"
 #include "i_system.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
-#define PL(p) (&players[p])
 
 // a dehacked patch changes these (deh_ammo.c)
 int maxammo[NUMAMMO]  = {200, 50, 300, 50};
@@ -50,11 +50,7 @@ static const char* PK_MSG[NUMSPRITES+1] = {
     [SPR_SHOT] = GOTSHOTGUN,  [SPR_SGN2] = GOTSHOTGUN2,
 };
 
-static AVal PK_POWER = A_NIL_INIT, PK_TOUCH = A_NIL_INIT;
-
-boolean P_GivePower (player_t* player, int power) {
-    return doom_fn(PK_POWER, 2, (int) (player - players), power);
-}
+static AVal PK_TOUCH = A_NIL_INIT;
 
 void P_TouchSpecialThing (mobj_t* special, mobj_t* toucher) {
     doom_fn(PK_TOUCH, 2, th_find(special), th_find(toucher));
@@ -65,37 +61,17 @@ val BONUSADD = 6
 val NUMAMMO  = `:number.integer NUMAMMO`
 val MAXHEALTH = `:number.integer MAXHEALTH`
 
-val AM_CLIP  = `:number.integer am_clip`
-val AM_SHELL = `:number.integer am_shell`
-val AM_CELL  = `:number.integer am_cell`
-val AM_MISL  = `:number.integer am_misl`
-val AM_NOAMMO = `:number.integer am_noammo`
-
-val WP_FIST     = `:number.integer wp_fist`
-val WP_PISTOL   = `:number.integer wp_pistol`
-val WP_SHOTGUN  = `:number.integer wp_shotgun`
-val WP_CHAINGUN = `:number.integer wp_chaingun`
-val WP_MISSILE  = `:number.integer wp_missile`
-val WP_PLASMA   = `:number.integer wp_plasma`
-
-val PW_INVULNERABILITY = `:number.integer pw_invulnerability`
-val PW_STRENGTH        = `:number.integer pw_strength`
-val PW_INVISIBILITY    = `:number.integer pw_invisibility`
-val PW_IRONFEET        = `:number.integer pw_ironfeet`
-val PW_ALLMAP          = `:number.integer pw_allmap`
-val PW_INFRARED        = `:number.integer pw_infrared`
+val PL = pls.PL
+val AM = pls.AM
+val WP = pls.WP
 
 ;; The tics of the powers that run out; the others last.
 val TICS = [
-    .[PW_INVULNERABILITY] = `:number.integer INVULNTICS`,
-    .[PW_INVISIBILITY]    = `:number.integer INVISTICS`,
-    .[PW_INFRARED]        = `:number.integer INFRATICS`,
-    .[PW_IRONFEET]        = `:number.integer IRONTICS`,
+    invulnerability = `:number.integer INVULNTICS`,
+    invisibility    = `:number.integer INVISTICS`,
+    infrared        = `:number.integer INFRATICS`,
+    ironfeet        = `:number.integer IRONTICS`,
 ]
-
-func ready (p) { `:number.integer PL($p:int)->readyweapon` }
-func owns (p, w) { `:boolean PL($p:int)->weaponowned[$w:int]` }
-func pend (p, w) { `PL($p:int)->pendingweapon = $w:int;` }
 
 func console (p) { `:boolean $p:int == consoleplayer` }
 func netgame () { `:boolean netgame` }
@@ -103,12 +79,13 @@ func pow_sound () { `:boolean gameversion > exe_doom_1_2` }
 
 ;; The health of the player `p`, and of its thing, at `h`.
 func health (p, h) {
-    `PL($p:int)->health = $h:int; PL($p:int)->mo->health = $h:int;`
+    set PL[p].health = h
+    `players[$p:int].mo->health = $h:int;`
 }
 
 ;; The message of the item of sprite `m` (or MSG_MEDINEED) to the player.
 func say (p, m) {
-    `PL($p:int)->message = DEH_String(PK_MSG[$m:int]);`
+    `pl_say_to($p:int, DEH_String(PK_MSG[$m:int]));`
 }
 
 ;; P_GiveAmmo: `num` clips of the ammo `ammo` (half a clip if 0), double
@@ -116,14 +93,15 @@ func say (p, m) {
 ;; carry. The first ammo of a kind brings up its weapon, if better than
 ;; the ready one. False if the player has all it can carry.
 func give_ammo (p, ammo, num) {
-    if ammo == AM_NOAMMO {
+    if ammo == AM.none {
         return(false)
     }
     if ammo >= NUMAMMO {
         `I_Error("P_GiveAmmo: bad type %i", $ammo:int);`
     }
-    val old = `:number.integer PL($p:int)->ammo[$ammo:int]`
-    val max = `:number.integer PL($p:int)->maxammo[$ammo:int]`
+    val pl = PL[p]
+    val old = pl.ammo[ammo]
+    val max = pl.maxammo[ammo]
     if old == max {
         return(false)
     }
@@ -132,22 +110,21 @@ func give_ammo (p, ammo, num) {
     if `:boolean gameskill == sk_baby || gameskill == sk_nightmare` {
         set n = n * 2
     }
-    val now = if (old + n) > max => max => (old + n)
-    `PL($p:int)->ammo[$ammo:int] = $now:int;`
+    set pl.ammo[ammo] = if (old + n) > max => max => (old + n)
     if old != 0 {
         return(true)
     }
-    val w = ready(p)
-    val low = (w == WP_FIST) || (w == WP_PISTOL)
-    ifs {
-        ammo == AM_CLIP => {
-            if w == WP_FIST {
-                pend(p, if owns(p, WP_CHAINGUN) => WP_CHAINGUN => WP_PISTOL)
-            }
-        }
-        (ammo == AM_SHELL) && low && owns(p, WP_SHOTGUN) => pend(p, WP_SHOTGUN)
-        (ammo == AM_CELL)  && low && owns(p, WP_PLASMA)  => pend(p, WP_PLASMA)
-        (ammo == AM_MISL) && (w == WP_FIST) && owns(p, WP_MISSILE) => pend(p, WP_MISSILE)
+    val fist = pl.readyweapon == WP.fist
+    val low = fist || (pl.readyweapon == WP.pistol)
+    val owned = pl.weaponowned
+    val better = ifs {
+        (ammo == AM.clip) && fist => if owned[WP.chaingun] => WP.chaingun => WP.pistol
+        (ammo == AM.shell) && low && owned[WP.shotgun] => WP.shotgun
+        (ammo == AM.cell) && low && owned[WP.plasma]   => WP.plasma
+        (ammo == AM.misl) && fist && owned[WP.missile] => WP.missile
+    }
+    if better != nil {
+        set pl.pendingweapon = better
     }
     true
 }
@@ -157,33 +134,34 @@ func give_ammo (p, ammo, num) {
 ;; other players: the player takes it once, and the item is not taken
 ;; (false). False if the player gets nothing.
 func give_weapon (p, w, dropped) {
+    val pl = PL[p]
     val ammo = (tb.WEAPONS[w]).ammo
     if netgame() && `:boolean deathmatch != 2` && !dropped {
-        if owns(p, w) {
+        if pl.weaponowned[w] {
             return(false)
         }
-        `PL($p:int)->bonuscount += $BONUSADD:int;`
-        `PL($p:int)->weaponowned[$w:int] = true;`
+        set pl.bonuscount += BONUSADD
+        set pl.weaponowned[w] = true
         give_ammo(p, ammo, if `:boolean deathmatch` => 5 => 2)
-        pend(p, w)
+        set pl.pendingweapon = w
         if console(p) {
             `S_StartSound(NULL, sfx_wpnup);`
         }
         return(false)
     }
-    val gave_ammo = (ammo != AM_NOAMMO) && give_ammo(p, ammo, if dropped => 1 => 2)
-    if owns(p, w) {
+    val gave_ammo = (ammo != AM.none) && give_ammo(p, ammo, if dropped => 1 => 2)
+    if pl.weaponowned[w] {
         return(gave_ammo)
     }
-    `PL($p:int)->weaponowned[$w:int] = true;`
-    pend(p, w)
+    set pl.weaponowned[w] = true
+    set pl.pendingweapon = w
     true
 }
 
 ;; P_GiveBody: `num` of health, up to MAXHEALTH. False if the player has
 ;; it all.
 func give_body (p, num) {
-    val h = `:number.integer PL($p:int)->health`
+    val h = PL[p].health
     if h >= MAXHEALTH {
         return(false)
     }
@@ -195,38 +173,41 @@ func give_body (p, num) {
 ;; points by class. False if the player has as many points.
 func give_armor (p, class) {
     val hits = class * 100
-    if `:boolean PL($p:int)->armorpoints >= $hits:int` {
+    if PL[p].armorpoints >= hits {
         return(false)
     }
-    `PL($p:int)->armortype = $class:int; PL($p:int)->armorpoints = $hits:int;`
+    set PL[p].armortype = class
+    set PL[p].armorpoints = hits
     true
 }
 
 ;; P_GiveCard: the key `card`, once.
 func give_card (p, card) {
-    if !`:boolean PL($p:int)->cards[$card:int]` {
-        `PL($p:int)->bonuscount = $BONUSADD:int; PL($p:int)->cards[$card:int] = 1;`
+    if !PL[p].cards[card] {
+        set PL[p].bonuscount = BONUSADD
+        set PL[p].cards[card] = true
     }
 }
 
 ;; P_GivePower: the power `power`; the berserk heals too. A power that
 ;; runs out starts again; the others (the berserk aside) are taken once.
 func give_power (p, power) {
+    val powers = PL[p].powers
     val tics = TICS[power]
     ifs {
         tics != nil => {
-            `PL($p:int)->powers[$power:int] = $tics:int;`
-            if power == PW_INVISIBILITY {
-                `PL($p:int)->mo->flags |= MF_SHADOW;`
+            set powers[power] = tics
+            if power == :invisibility {
+                `players[$p:int].mo->flags |= MF_SHADOW;`
             }
         }
-        power == PW_STRENGTH => {
+        power == :strength => {
             give_body(p, 100)
-            `PL($p:int)->powers[$power:int] = 1;`
+            set powers[power] = 1
         }
-        `:boolean PL($p:int)->powers[$power:int]` => return(false)
+        powers[power] != 0 => return(false)
         else => {
-            `PL($p:int)->powers[$power:int] = 1;`
+            set powers[power] = 1
         }
     }
     true
@@ -250,53 +231,57 @@ val ITEMS = [
     .[`:number.integer SPR_RSKU`] = [give=:key, n=`:number.integer it_redskull`],
     .[`:number.integer SPR_STIM`] = [give=:body, n=10],
     .[`:number.integer SPR_MEDI`] = [give=:medikit, n=25],
-    .[`:number.integer SPR_PINV`] = [give=:power, n=PW_INVULNERABILITY, pow=true],
-    .[`:number.integer SPR_PSTR`] = [give=:power, n=PW_STRENGTH, pow=true],
-    .[`:number.integer SPR_PINS`] = [give=:power, n=PW_INVISIBILITY, pow=true],
-    .[`:number.integer SPR_SUIT`] = [give=:power, n=PW_IRONFEET, pow=true],
-    .[`:number.integer SPR_PMAP`] = [give=:power, n=PW_ALLMAP, pow=true],
-    .[`:number.integer SPR_PVIS`] = [give=:power, n=PW_INFRARED, pow=true],
-    .[`:number.integer SPR_CLIP`] = [give=:clip, n=AM_CLIP],
-    .[`:number.integer SPR_AMMO`] = [give=:ammo, n=AM_CLIP, w=5],
-    .[`:number.integer SPR_ROCK`] = [give=:ammo, n=AM_MISL, w=1],
-    .[`:number.integer SPR_BROK`] = [give=:ammo, n=AM_MISL, w=5],
-    .[`:number.integer SPR_CELL`] = [give=:ammo, n=AM_CELL, w=1],
-    .[`:number.integer SPR_CELP`] = [give=:ammo, n=AM_CELL, w=5],
-    .[`:number.integer SPR_SHEL`] = [give=:ammo, n=AM_SHELL, w=1],
-    .[`:number.integer SPR_SBOX`] = [give=:ammo, n=AM_SHELL, w=5],
+    .[`:number.integer SPR_PINV`] = [give=:power, n=:invulnerability, pow=true],
+    .[`:number.integer SPR_PSTR`] = [give=:power, n=:strength, pow=true],
+    .[`:number.integer SPR_PINS`] = [give=:power, n=:invisibility, pow=true],
+    .[`:number.integer SPR_SUIT`] = [give=:power, n=:ironfeet, pow=true],
+    .[`:number.integer SPR_PMAP`] = [give=:power, n=:allmap, pow=true],
+    .[`:number.integer SPR_PVIS`] = [give=:power, n=:infrared, pow=true],
+    .[`:number.integer SPR_CLIP`] = [give=:clip, n=AM.clip],
+    .[`:number.integer SPR_AMMO`] = [give=:ammo, n=AM.clip, w=5],
+    .[`:number.integer SPR_ROCK`] = [give=:ammo, n=AM.misl, w=1],
+    .[`:number.integer SPR_BROK`] = [give=:ammo, n=AM.misl, w=5],
+    .[`:number.integer SPR_CELL`] = [give=:ammo, n=AM.cell, w=1],
+    .[`:number.integer SPR_CELP`] = [give=:ammo, n=AM.cell, w=5],
+    .[`:number.integer SPR_SHEL`] = [give=:ammo, n=AM.shell, w=1],
+    .[`:number.integer SPR_SBOX`] = [give=:ammo, n=AM.shell, w=5],
     .[`:number.integer SPR_BPAK`] = [give=:backpack],
-    .[`:number.integer SPR_BFUG`] = [give=:weapon, w=`:number.integer wp_bfg`],
-    .[`:number.integer SPR_MGUN`] = [give=:weapon, w=WP_CHAINGUN, drop=true],
-    .[`:number.integer SPR_CSAW`] = [give=:weapon, w=`:number.integer wp_chainsaw`],
-    .[`:number.integer SPR_LAUN`] = [give=:weapon, w=WP_MISSILE],
-    .[`:number.integer SPR_PLAS`] = [give=:weapon, w=WP_PLASMA],
-    .[`:number.integer SPR_SHOT`] = [give=:weapon, w=WP_SHOTGUN, drop=true],
-    .[`:number.integer SPR_SGN2`] = [give=:weapon, w=`:number.integer wp_supershotgun`, drop=true],
+    .[`:number.integer SPR_BFUG`] = [give=:weapon, w=WP.bfg],
+    .[`:number.integer SPR_MGUN`] = [give=:weapon, w=WP.chaingun, drop=true],
+    .[`:number.integer SPR_CSAW`] = [give=:weapon, w=WP.chainsaw],
+    .[`:number.integer SPR_LAUN`] = [give=:weapon, w=WP.missile],
+    .[`:number.integer SPR_PLAS`] = [give=:weapon, w=WP.plasma],
+    .[`:number.integer SPR_SHOT`] = [give=:weapon, w=WP.shotgun, drop=true],
+    .[`:number.integer SPR_SGN2`] = [give=:weapon, w=WP.super, drop=true],
 ]
 
 ;; What the item `it` (of sprite `spr`, the thing `s`) gives the player
 ;; `p`: its message, false if the player does not take it, or nil if
 ;; the player takes it with no message (a key it has).
 func give (p, s, spr, it) {
+    val pl = PL[p]
     match it.give {
         :armor => {
             val class = if it.n == :green => `:number.integer deh_green_armor_class` => `:number.integer deh_blue_armor_class`
             give_armor(p, class) && spr
         }
         :bonus => {
-            val h = `:number.integer PL($p:int)->health` + 1     ;; over 100%
+            val h = pl.health + 1     ;; over 100%
             val max = `:number.integer deh_max_health`
             health(p, if h > max => max => h)
             spr
         }
         :plating => {
-            `PL($p:int)->armorpoints++;`
-            `if (PL($p:int)->armorpoints > deh_max_armor) PL($p:int)->armorpoints = deh_max_armor;`
-            `if (!PL($p:int)->armortype) PL($p:int)->armortype = 1;`
+            val max = `:number.integer deh_max_armor`
+            val n = pl.armorpoints + 1
+            set pl.armorpoints = if n > max => max => n
+            if pl.armortype == 0 {
+                set pl.armortype = 1
+            }
             spr
         }
         :soul => {
-            val h = `:number.integer PL($p:int)->health + deh_soulsphere_health`
+            val h = pl.health + `:number.integer deh_soulsphere_health`
             val max = `:number.integer deh_max_soulsphere`
             health(p, if h > max => max => h)
             spr
@@ -311,7 +296,7 @@ func give (p, s, spr, it) {
         }
         :key => {
             val card = it.n
-            val had = `:boolean PL($p:int)->cards[$card:int]`
+            val had = pl.cards[card]
             give_card(p, card)
             if had => nil => spr
         }
@@ -319,13 +304,13 @@ func give (p, s, spr, it) {
         :medikit => {
             ;; the message reads the health after
             give_body(p, it.n) && do {
-                if `:boolean PL($p:int)->health < 25` => `:number.integer MSG_MEDINEED` => spr
+                if pl.health < 25 => `:number.integer MSG_MEDINEED` => spr
             }
         }
         :power => {
             give_power(p, it.n) && do {
-                if (it.n == PW_STRENGTH) && (ready(p) != WP_FIST) {
-                    pend(p, WP_FIST)
+                if (it.n == :strength) && (pl.readyweapon != WP.fist) {
+                    set pl.pendingweapon = WP.fist
                 }
                 spr
             }
@@ -336,9 +321,11 @@ func give (p, s, spr, it) {
         }
         :ammo => give_ammo(p, it.n, it.w) && spr
         :backpack => {
-            if !`:boolean PL($p:int)->backpack` {
-                `for (int i = 0; i < NUMAMMO; i++) PL($p:int)->maxammo[i] *= 2;`
-                `PL($p:int)->backpack = true;`
+            if !pl.backpack {
+                loop i in NUMAMMO {
+                    set pl.maxammo[i] *= 2
+                }
+                set pl.backpack = true
             }
             loop i in NUMAMMO {
                 give_ammo(p, i, 1)
@@ -382,10 +369,10 @@ func touch (s, t) {
         return(nil)
     }
     if `:boolean MO($s:int)->flags & MF_COUNTITEM` {
-        `PL($p:int)->itemcount++;`
+        set PL[p].itemcount += 1
     }
     `P_RemoveMobj(MO($s:int));`
-    `PL($p:int)->bonuscount += $BONUSADD:int;`
+    set PL[p].bonuscount += BONUSADD
     if console(p) {
         ifs {
             it.give == :weapon => `S_StartSound(NULL, sfx_wpnup);`
@@ -395,5 +382,6 @@ func touch (s, t) {
     }
 }
 
-`PK_POWER = $give_power; a_inc(PK_POWER);`
-`PK_TOUCH = $touch;      a_inc(PK_TOUCH);`
+`PK_TOUCH = $touch; a_inc(PK_TOUCH);`
+
+[ give_power = give_power ]

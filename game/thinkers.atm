@@ -34,6 +34,8 @@
 ;; p_tick.c leaves the build of the program, and is included below, its
 ;; functions renamed: only `leveltime` and `thinkercap` (unused) stay.
 
+val pls = import "players.atm"
+
 ```:prelude.h
 #include <stdarg.h>
 #include "p_local.h"
@@ -365,11 +367,26 @@ static int th_removed (thinker_t* th) {
 
 // The tic of a thinker: to its task; a thinker with no task (a floor
 // that C made, the things of the variant) runs its function of C.
+#ifdef DOOM_VARIANT
+void pl_out (int p);
+void pl_in (int p);
+#endif
+
 static void th_run (thinker_t* th) {
     if (th->function.acp1 == NULL) return;      // a lift or a ceiling in stasis
     int s = th_find(th);
     AVal t = (s >= 0) ? TH_S[s].task : a_nil();
     if (t.type == A_NIL) {
+#ifdef DOOM_VARIANT
+        mobj_t* mo = (mobj_t*) th;
+        if (th->function.acp1 == (actionf_p1) P_MobjThinker && mo->player) {
+            int p = mo->player - players;
+            pl_out(p);
+            P_MobjThinker(mo);
+            pl_in(p);
+            return;
+        }
+#endif
         th->function.acp1(th);
     } else {
         th_tic(th);
@@ -460,7 +477,7 @@ func ticker () {
     if `:boolean paused` {
         return(nil)
     }
-    if `:boolean !netgame && menuactive && !demoplayback && players[consoleplayer].viewz != 1` {
+    if `:boolean !netgame && menuactive && !demoplayback` && (pls.me().viewz != 1) {
         return(nil)
     }
     loop i in `:number.integer MAXPLAYERS` {

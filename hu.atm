@@ -18,6 +18,8 @@
 ;;      :hu.key         a key goes down, in a level (HU_Responder); it is
 ;;                      in `hu_ev`, and a task that takes it sets `hu_eat`
 
+val pls = import "game/players.atm"
+
 ```:prelude.c
 #include "doomdef.h"
 #include "doomkeys.h"
@@ -84,7 +86,6 @@ static const char *hu_maps_commercial[] = { C32(HUSTR_), C32(PHUSTR_), C32(THUST
 static AVal HU = A_NIL_INIT;
 static int HU_ON = 0;
 
-static player_t* plr;
 static event_t* hu_ev;          // the key of :hu.key
 static boolean hu_eat;          // the key was taken
 static boolean hu_altdown = false;
@@ -102,7 +103,6 @@ void HU_Init (void) {
 // and the task Hud starts again.
 void HU_Start (void) {
     doom_start();
-    plr = &players[consoleplayer];
     message_on = false;
     chat_on = false;
     HUlib_initSText(&w_message, HU_MSGX, HU_MSGY, HU_MSGHEIGHT,
@@ -167,7 +167,7 @@ static int tail = 0;
 
 void HU_queueChatChar (char c) {
     if (((head + 1) & (QUEUESIZE-1)) == tail) {
-        plr->message = DEH_String(HUSTR_MSGU);
+        pl_say(DEH_String(HUSTR_MSGU));
     } else {
         chatchars[head] = c;
         head = (head + 1) & (QUEUESIZE-1);
@@ -190,12 +190,11 @@ static void hu_put (hu_textline_t* l, const char* text) {
     l->needsupdate = 4;
 }
 
-// A message of the player, which the screen shows later: it must last,
-// so it is kept here.
+// A message of the player, which the screen shows later.
 static void hu_say (const char* text) {
-    static char last[HU_MAXLINELENGTH+1];
+    char last[HU_MAXLINELENGTH+1];
     M_StringCopy(last, text, sizeof(last));
-    plr->message = last;
+    pl_say(last);
 }
 ```
 
@@ -261,7 +260,7 @@ pin DEST  = [0, 0, 0, 0]
 func incoming () {
     var came = false
     loop i in `:number MAXPLAYERS` {
-        val c = if `:boolean playeringame[$i:int] && $i:int != consoleplayer` => `:number players[$i:int].cmd.chatchar` => 0
+        val c = if `:boolean playeringame[$i:int] && $i:int != consoleplayer` => pls.PL[i].cmd.chatchar => 0
         ifs {
             c == 0 => nil
             c <= BROADCAST => { set DEST[i] = c }
@@ -282,7 +281,7 @@ func incoming () {
             }
         }
         if c != 0 {
-            `players[$i:int].cmd.chatchar = 0;`
+            set pls.PL[i].cmd.chatchar = 0
         }
     }
     came
@@ -416,9 +415,10 @@ task Chat () {
 func show (me, free) {
     var fixed = false
     if `:boolean showMessages` || H.stay {
-        if `:boolean plr->message` && (free || H.stay) {
-            message(`:bytes plr->message`)
-            `plr->message = 0;`
+        val text = pls.me().message
+        if text && (free || H.stay) {
+            message(text)
+            set pls.me().message = nil
             `message_on = true;`
             set fixed = H.stay
             set H.stay  = false

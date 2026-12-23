@@ -5,6 +5,7 @@
 ;; fog at both ends.
 
 val thinkers = import "../thinkers.atm"
+val pls = import "../players.atm"
 val collide = import "../collide.atm"
 val spawner = import "../spawn.atm"
 val sectors = import "sectors.atm"
@@ -73,12 +74,17 @@ func go (l, side, s) {
     }
     ;; the first executable of Final Doom leaves the height
     `if (gameversion != exe_final) MO($s:int)->z = MO($s:int)->floorz;`
-    `if (MO($s:int)->player) MO($s:int)->player->viewz = MO($s:int)->z + MO($s:int)->player->viewheight;`
+    val pl = pls.of(s)
+    if pl {
+        set pl.viewz = `:number.integer MO($s:int)->z` + pl.viewheight
+    }
     fog(oldx, oldy, oldz)
     val an = `:number.integer MO($m:int)->angle >> ANGLETOFINESHIFT`
     fog(x + (20 * `:number.integer finecosine[$an:int]`), y + (20 * `:number.integer finesine[$an:int]`),
         `:number.integer MO($s:int)->z`)
-    `if (MO($s:int)->player) MO($s:int)->reactiontime = 18;`      ;; a stop
+    if pl {
+        `MO($s:int)->reactiontime = 18;`      ;; a stop
+    }
     `MO($s:int)->angle = MO($m:int)->angle;`
     `MO($s:int)->momx = MO($s:int)->momy = MO($s:int)->momz = 0;`
     true

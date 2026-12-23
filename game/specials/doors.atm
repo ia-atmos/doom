@@ -22,6 +22,7 @@
 
 import iter, data, vector
 import "../thinkers.atm"
+val pls = import "../players.atm"
 val sectors = import "sectors.atm"
 
 ```:prelude.c
@@ -103,20 +104,6 @@ static void door_foreign (int s, int player) {
             door->direction = -1;
         }
     }
-}
-
-// The key of a color (0 blue, 1 yellow, 2 red), card or skull; if not,
-// the message and the sound of C.
-static int door_key (int p, int color, const char* msg) {
-    static const int card[3] = { it_bluecard, it_yellowcard, it_redcard };
-    static const int skull[3] = { it_blueskull, it_yellowskull, it_redskull };
-    player_t* pl = &players[p];
-    if (pl->cards[card[color]] || pl->cards[skull[color]]) {
-        return 1;
-    }
-    pl->message = DEH_String(msg);
-    S_StartSound(NULL, sfx_oof);
-    return 0;
 }
 
 // The sector behind a line, or an error as in C.
@@ -330,6 +317,16 @@ func label (dir) {
     }
 }
 
+;; If the player `p` has the key of the color `c` (0 blue, 1 yellow, 2
+;; red), card or skull; if not, the message `msg` and a sound.
+func key (p, c, msg) {
+    val cards = pls.PL[p].cards
+    cards[c] || cards[c + 3] || do {
+        `pl_say_to($p:int, DEH_String($msg:text)); S_StartSound(NULL, sfx_oof);`
+        false
+    }
+}
+
 ;; A new door in the sector `s`, from the start of `state`.
 func door (s, kind, state, top, speed) {
     :Door [
@@ -357,9 +354,9 @@ spawn {
                             val p = e.player
                             val sp = if l >= 0 => special(l) => 0
                             val ok = (tag(e) == :door.ev.do) || ((p >= 0) && ifs {
-                                (sp == 99) || (sp == 133) => `:number.integer door_key($p:int, 0, PD_BLUEO)` == 1
-                                (sp == 134) || (sp == 135) => `:number.integer door_key($p:int, 2, PD_REDO)` == 1
-                                (sp == 136) || (sp == 137) => `:number.integer door_key($p:int, 1, PD_YELLOWO)` == 1
+                                (sp == 99) || (sp == 133) => key(p, 0, `:bytes PD_BLUEO`)
+                                (sp == 134) || (sp == 135) => key(p, 2, `:bytes PD_REDO`)
+                                (sp == 136) || (sp == 137) => key(p, 1, `:bytes PD_YELLOWO`)
                                 else => true
                             })
                             if ok {
@@ -397,9 +394,9 @@ spawn {
                             val sp = special(l)
                             val p = e.player
                             val ok = ifs {
-                                (sp == 26) || (sp == 32) => (p >= 0) && (`:number.integer door_key($p:int, 0, PD_BLUEK)` == 1)
-                                (sp == 27) || (sp == 34) => (p >= 0) && (`:number.integer door_key($p:int, 1, PD_YELLOWK)` == 1)
-                                (sp == 28) || (sp == 33) => (p >= 0) && (`:number.integer door_key($p:int, 2, PD_REDK)` == 1)
+                                (sp == 26) || (sp == 32) => (p >= 0) && key(p, 0, `:bytes PD_BLUEK`)
+                                (sp == 27) || (sp == 34) => (p >= 0) && key(p, 1, `:bytes PD_YELLOWK`)
+                                (sp == 28) || (sp == 33) => (p >= 0) && key(p, 2, `:bytes PD_REDK`)
                                 else => true
                             }
                             if ok {

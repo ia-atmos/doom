@@ -202,6 +202,7 @@ static void fi_cast_sprite (int st) {
 ```
 
 val patch = import "patch.atm"
+val pls = import "game/players.atm"
 val tb = import "game/table.atm"
 
 func fi_sound (id) {
@@ -510,7 +511,7 @@ spawn {
                     loop {
                         var pressed = false
                         loop i in 4 {
-                            if `:boolean players[(int)a_dbl($i)].cmd.buttons != 0` {
+                            if pls.PL[i].cmd.buttons != 0 {
                                 set pressed = true
                             }
                         }

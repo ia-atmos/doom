@@ -17,6 +17,7 @@
 import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
+val pls = import "players.atm"
 val rnd = import "random.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
@@ -41,6 +42,13 @@ static mapthing_t* MT;
 
 static AVal SP_MOBJ = A_NIL_INIT, SP_MAPTHING = A_NIL_INIT, SP_PLAYER = A_NIL_INIT, SP_PUFF = A_NIL_INIT, SP_BLOOD = A_NIL_INIT, SP_MISSILE = A_NIL_INIT, SP_PMISSILE = A_NIL_INIT;
 
+void P_SpawnPlayer (mapthing_t* mt) {
+    mapthing_t* prev = MT;
+    MT = mt;
+    doom_fn(SP_PLAYER, 0);
+    MT = prev;
+}
+
 #ifndef DOOM_VARIANT
 
 mobj_t* P_SpawnMobj (fixed_t x, fixed_t y, fixed_t z, mobjtype_t type) {
@@ -51,13 +59,6 @@ void P_SpawnMapThing (mapthing_t* mt) {
     mapthing_t* prev = MT;
     MT = mt;
     doom_fn(SP_MAPTHING, 0);
-    MT = prev;
-}
-
-void P_SpawnPlayer (mapthing_t* mt) {
-    mapthing_t* prev = MT;
-    MT = mt;
-    doom_fn(SP_PLAYER, 0);
     MT = prev;
 }
 
@@ -93,6 +94,7 @@ mobj_t* P_SubstNullMobj (mobj_t* mo) {
 #endif
 ```
 
+val PL = pls.PL
 val FRACBITS = 16
 val FRACUNIT = fx.unit
 val ONFLOORZ   = `:number.integer ONFLOORZ`
@@ -226,21 +228,31 @@ func spawn_player () {
     val t = `:number.integer MT->type`
     if (t != 0) && `:boolean playeringame[$t:int - 1]` {
         val p = t - 1
-        `if (players[$p:int].playerstate == PST_REBORN) G_PlayerReborn($p:int);`
+        if PL[p].playerstate == :reborn {
+            `G_PlayerReborn($p:int);`
+        }
         val s = spawn_mobj(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, ONFLOORZ, `:number.integer MT_PLAYER`)
         ;; the colors of the other players
         if t > 1 {
             `MO($s:int)->flags |= ($t:int - 1) << MF_TRANSSHIFT;`
         }
         map_angle(s)
-        `MO($s:int)->player = &players[$p:int]; MO($s:int)->health = players[$p:int].health;`
-        `players[$p:int].mo = MO($s:int); players[$p:int].playerstate = PST_LIVE;`
-        `players[$p:int].refire = 0; players[$p:int].message = NULL;`
-        `players[$p:int].damagecount = 0; players[$p:int].bonuscount = 0;`
-        `players[$p:int].extralight = 0; players[$p:int].fixedcolormap = 0;`
-        `players[$p:int].viewheight = VIEWHEIGHT;`
+        val pl = PL[p]                      ;; the new life
+        val health = pl.health
+        `MO($s:int)->player = &players[$p:int]; MO($s:int)->health = $health:int;`
+        `players[$p:int].mo = MO($s:int);`
+        set pl.playerstate = :live
+        set pl.refire = 0
+        set pl.message = nil
+        set pl.damagecount = 0
+        set pl.bonuscount = 0
+        set pl.extralight = 0
+        set pl.fixedcolormap = 0
+        set pl.viewheight = `:number.integer VIEWHEIGHT`
         `P_SetupPsprites(&players[$p:int]);`
-        `if (deathmatch) { for (int k = 0; k < NUMCARDS; k++) players[$p:int].cards[k] = true; }`
+        if `:boolean deathmatch` {
+            set pl.cards = [true, true, true, true, true, true]
+        }
         if `:boolean $p:int == consoleplayer` {
             `ST_Start(); HU_Start();`
         }

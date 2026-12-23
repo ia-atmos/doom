@@ -52,7 +52,7 @@ void G_DoWorldDone (void);
 #ifdef DOOM_VARIANT
 static void flow_no_save (void) {
     gameaction = ga_nothing;
-    players[consoleplayer].message = "no saved games in this build";
+    pl_say("no saved games in this build");
 }
 #define FLOW_SAVE() flow_no_save()
 #define FLOW_LOAD() flow_no_save()
@@ -103,7 +103,7 @@ void D_StartTitle (void) {
 
 // Called by the engine (RunTic, of d_net.c), when `advancedemo` is set.
 void D_DoAdvanceDemo (void) {
-    players[consoleplayer].playerstate = PST_LIVE;  // not reborn
+    pl_live(consoleplayer);         // not reborn
     advancedemo = false;
     usergame = false;               // no save / end game here
     paused = false;
@@ -115,6 +115,7 @@ void D_PageTicker (void) { doom_emit("page.tic");  }
 void D_PageDrawer (void) { doom_emit("page.draw"); }
 ```
 
+val pls = import "game/players.atm"
 val patch = import "patch.atm"
 
 ;; THE TITLE
@@ -236,7 +237,7 @@ spawn {
 spawn {
     loop on :g.screenshot {
         `V_ScreenShot("DOOM%02i.%s");`
-        `players[consoleplayer].message = DEH_String("screen shot");`
+        `pl_say(DEH_String("screen shot"));`
         `gameaction = ga_nothing;`
     }
 }

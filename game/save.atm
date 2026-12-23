@@ -4,7 +4,7 @@
 ;; data.load (plan 261216-doom-impl, slice 2):
 ;;
 ;;      :Save [game, time, random, level, sectors, sides, lines,
-;;             scrollers, blocks, thinkers, players, buttons]
+;;             scrollers, blocks, thinkers, refs, players, buttons]
 ;;
 ;; `thinkers` is the list of C in its order (the order of the tics, and
 ;; so of P_Random): a thing (`:Mobj [...]`) or a special, as the record
@@ -13,13 +13,17 @@
 ;; target of a sector, the order of the things of a sector or of a block
 ;; of the map) is its index in `thinkers`, or -1.
 ;;
-;; The things, the players and the map are C still: their sections are
+;; The players are their records (players.atm); `refs` has what C keeps
+;; of the players in the game (their things, who hurt them), as indexes.
+;;
+;; The things and the map are C still: their sections are
 ;; made here by natives that read the structs field by field, and go as
 ;; each part moves to Atmos. The specials give their records at
 ;; `:save.collect` (their modules).
 
 import iter, data, io
 import "thinkers.atm"
+val pls = import "players.atm"
 
 ```:prelude.c
 #include "g_game.h"
@@ -61,11 +65,6 @@ static void sv_at (AVal t, long i, AVal v) {
 }
 static void sv_ati (AVal t, long i, long v) {
     a_tab_set(A_TABLE_OF(t), a_int(i), a_int(v));
-}
-static AVal sv_ints (const int* xs, int n) {
-    AVal t = sv_new(NULL);
-    for (int i = 0; i < n; i++) sv_ati(t, i, xs[i]);
-    return t;
 }
 
 // The index of each thinker in the list, for the references: the
@@ -141,40 +140,12 @@ static AVal sv_mobj (mobj_t* mo) {
     return t;
 }
 
+// What C has of a player (game/players.atm has the rest): its thing, and
+// who hurt it last.
 static AVal sv_player (player_t* p) {
-    AVal t = sv_new("Player");
+    AVal t = sv_new("Refs");
     sv_int(t, "mo", sv_ref(p->mo));
-    sv_int(t, "playerstate", p->playerstate);
-    sv_int(t, "viewz", p->viewz); sv_int(t, "viewheight", p->viewheight);
-    sv_int(t, "deltaviewheight", p->deltaviewheight); sv_int(t, "bob", p->bob);
-    sv_int(t, "health", p->health);
-    sv_int(t, "armorpoints", p->armorpoints); sv_int(t, "armortype", p->armortype);
-    sv_put(t, "powers", sv_ints(p->powers, NUMPOWERS));
-    sv_put(t, "cards", sv_ints((int*) p->cards, NUMCARDS));
-    sv_int(t, "backpack", p->backpack);
-    sv_put(t, "frags", sv_ints(p->frags, MAXPLAYERS));
-    sv_int(t, "readyweapon", p->readyweapon); sv_int(t, "pendingweapon", p->pendingweapon);
-    sv_put(t, "weaponowned", sv_ints(p->weaponowned, NUMWEAPONS));
-    sv_put(t, "ammo", sv_ints(p->ammo, NUMAMMO));
-    sv_put(t, "maxammo", sv_ints(p->maxammo, NUMAMMO));
-    sv_int(t, "attackdown", p->attackdown); sv_int(t, "usedown", p->usedown);
-    sv_int(t, "cheats", p->cheats); sv_int(t, "refire", p->refire);
-    sv_int(t, "killcount", p->killcount); sv_int(t, "itemcount", p->itemcount);
-    sv_int(t, "secretcount", p->secretcount);
-    sv_int(t, "damagecount", p->damagecount); sv_int(t, "bonuscount", p->bonuscount);
     sv_int(t, "attacker", sv_ref(p->attacker));
-    sv_int(t, "extralight", p->extralight);
-    sv_int(t, "fixedcolormap", p->fixedcolormap); sv_int(t, "colormap", p->colormap);
-    AVal ps = sv_new(NULL);
-    for (int i = 0; i < NUMPSPRITES; i++) {
-        AVal q = sv_new(NULL);
-        sv_int(q, "state", p->psprites[i].state ? (p->psprites[i].state - states) : -1);
-        sv_int(q, "tics", p->psprites[i].tics);
-        sv_int(q, "sx", p->psprites[i].sx); sv_int(q, "sy", p->psprites[i].sy);
-        sv_at(ps, i, q);
-    }
-    sv_put(t, "psprites", ps);
-    sv_int(t, "didsecret", p->didsecret);
     return t;
 }
 
@@ -285,7 +256,7 @@ static AVal sv_world (void) {
     for (int i = 0; i < MAXPLAYERS; i++) {
         if (playeringame[i]) sv_at(pls, i, sv_player(&players[i]));
     }
-    sv_put(s, "players", pls);
+    sv_put(s, "refs", pls);
 
     return s;
 }
@@ -540,48 +511,12 @@ static void sv_links (AVal s) {
     AVal bq = sv_f(sv_f(s, "level"), "bodyque");
     for (int i = 0; i < 32; i++) bodyque[i] = sv_thing(sv_xi(bq, i));
 
-    AVal pls = sv_f(s, "players");
+    AVal pls = sv_f(s, "refs");
     for (int i = 0; i < MAXPLAYERS; i++) {
         AVal x = sv_x(pls, i);
         if (x.type == A_NIL) continue;
-        player_t* p = &players[i];
-        p->mo = sv_thing(sv_g(x, "mo"));
-        p->playerstate = sv_g(x, "playerstate");
-        p->viewz = sv_g(x, "viewz"); p->viewheight = sv_g(x, "viewheight");
-        p->deltaviewheight = sv_g(x, "deltaviewheight"); p->bob = sv_g(x, "bob");
-        p->health = sv_g(x, "health");
-        p->armorpoints = sv_g(x, "armorpoints"); p->armortype = sv_g(x, "armortype");
-        AVal v = sv_f(x, "powers");
-        for (int k = 0; k < NUMPOWERS; k++) p->powers[k] = sv_xi(v, k);
-        v = sv_f(x, "cards");
-        for (int k = 0; k < NUMCARDS; k++) p->cards[k] = sv_xi(v, k);
-        p->backpack = sv_g(x, "backpack");
-        v = sv_f(x, "frags");
-        for (int k = 0; k < MAXPLAYERS; k++) p->frags[k] = sv_xi(v, k);
-        p->readyweapon = sv_g(x, "readyweapon"); p->pendingweapon = sv_g(x, "pendingweapon");
-        v = sv_f(x, "weaponowned");
-        for (int k = 0; k < NUMWEAPONS; k++) p->weaponowned[k] = sv_xi(v, k);
-        v = sv_f(x, "ammo");
-        for (int k = 0; k < NUMAMMO; k++) p->ammo[k] = sv_xi(v, k);
-        v = sv_f(x, "maxammo");
-        for (int k = 0; k < NUMAMMO; k++) p->maxammo[k] = sv_xi(v, k);
-        p->attackdown = sv_g(x, "attackdown"); p->usedown = sv_g(x, "usedown");
-        p->cheats = sv_g(x, "cheats"); p->refire = sv_g(x, "refire");
-        p->killcount = sv_g(x, "killcount"); p->itemcount = sv_g(x, "itemcount");
-        p->secretcount = sv_g(x, "secretcount");
-        p->damagecount = sv_g(x, "damagecount"); p->bonuscount = sv_g(x, "bonuscount");
-        p->attacker = sv_thing(sv_g(x, "attacker"));
-        p->extralight = sv_g(x, "extralight");
-        p->fixedcolormap = sv_g(x, "fixedcolormap"); p->colormap = sv_g(x, "colormap");
-        v = sv_f(x, "psprites");
-        for (int k = 0; k < NUMPSPRITES; k++) {
-            AVal q = sv_x(v, k);
-            int st = sv_g(q, "state");
-            p->psprites[k].state = (st < 0) ? NULL : &states[st];
-            p->psprites[k].tics = sv_g(q, "tics");
-            p->psprites[k].sx = sv_g(q, "sx"); p->psprites[k].sy = sv_g(q, "sy");
-        }
-        p->didsecret = sv_g(x, "didsecret");
+        players[i].mo = sv_thing(sv_g(x, "mo"));
+        players[i].attacker = sv_thing(sv_g(x, "attacker"));
     }
 }
 
@@ -631,6 +566,7 @@ func save () {
         }
     }
     set s.buttons = `:atmos sv_buttons()`
+    set s.players = pls.PL
     s
 }
 
@@ -640,6 +576,14 @@ val RESTORE = &[
     Glow = :light.restore, Door = :door.ev.restore, Plat = :plat.ev.restore,
     Ceiling = :ceil.ev.restore, Floor = :floor.ev.restore,
 ]
+
+;; The player `p` as the record `r` says; its command and its message
+;; are of now.
+func load_player (p, r) {
+    set r.cmd = pls.PL[p].cmd
+    set r.message = pls.PL[p].message
+    set pls.PL[p] = r
+}
 
 ;; The level as the table `s` says: its dynamic state goes, then each
 ;; section, the thinkers in their order (the things by C, the specials by
@@ -659,6 +603,9 @@ func load (s) {
         }
     }
     `sv_links($s);`
+    loop p, r in iter.kv(s.refs) {
+        load_player(p, s.players[p])
+    }
     emit @:global :switch.ev.restore [buttons=s.buttons]
     emit @:global :wp.restore          ;; the weapons go on where their rows say
 }

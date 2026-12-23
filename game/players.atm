@@ -1,0 +1,217 @@
+;; THE PLAYERS
+;;
+;; The state of each player is a record of Atmos (`PL`, by its number):
+;; its command, its view, its health, what it carries, its weapons and
+;; their two sprites, its counts (player_t of d_player.h, with the names
+;; of its fields).
+;;
+;; C keeps a player_t for what the renderer reads, and never reads back:
+;; `view` copies it before a frame is drawn. Two fields live there only,
+;; until the things move to Atmos too: the thing of the player (`mo`) and
+;; who hurt it last (`attacker`), which are pointers.
+
+```:prelude.h
+void pl_say (const char* text);
+void pl_say_to (int p, const char* text);
+void pl_live (int p);
+```
+
+```:prelude.c
+#include "doomstat.h"
+#include "p_local.h"
+#include "p_pspr.h"
+
+int doom_fn (AVal f, int n, ...);
+void* th_ptr (int slot);
+
+static AVal PL_ALL = A_NIL_INIT, PL_MIRROR = A_NIL_INIT, PL_TEST = A_NIL_INIT;
+
+// A message to a player, which its screen shows at the next tic (hu.atm).
+static ATab* pl_rec (int p) {
+    return A_TABLE_OF(a_tab_get(A_TABLE_OF(PL_ALL), a_int(p)));
+}
+void pl_say_to (int p, const char* text) {
+    AVal t = a_bytesz(text);
+    a_tab_set(pl_rec(p), a_tagz("message"), t);
+    a_dec(t);
+}
+void pl_say (const char* text) { pl_say_to(consoleplayer, text); }
+
+// The player is alive, whatever it was.
+void pl_live (int p) {
+    a_tab_set(pl_rec(p), a_tagz("playerstate"), a_tagz("live"));
+}
+
+// d_net.c says so when a player leaves (weak there: the engine all in C
+// writes the field).
+void D_Say (const char* text) { pl_say(text); }
+
+// The test platform (tst/i_video.c, weak there): the players in C whole,
+// before it sums them, and what a script sets (the frags of the player 0
+// against the 1; a character typed by the player 1).
+void TST_Players (void)                 { doom_fn(PL_MIRROR, 0); }
+void TST_Player (int typed, int value)  { doom_fn(PL_TEST, 2, typed, value); }
+
+#ifdef DOOM_VARIANT
+// The variant of the study moves a thing by the original p_mobj.c, which
+// reads the command of a player and bends its view: to C before the move
+// of its thing, and back after it.
+static int pl_get (ATab* t, const char* k) { return a_tab_get(t, a_tagz(k)).u.i; }
+void pl_out (int p) {
+    ATab* r = pl_rec(p);
+    ATab* cmd = A_TABLE_OF(a_tab_get(r, a_tagz("cmd")));
+    players[p].cmd.forwardmove = pl_get(cmd, "forwardmove");
+    players[p].cmd.sidemove = pl_get(cmd, "sidemove");
+    players[p].viewheight = pl_get(r, "viewheight");
+    players[p].deltaviewheight = pl_get(r, "deltaviewheight");
+}
+void pl_in (int p) {
+    ATab* r = pl_rec(p);
+    a_tab_set(r, a_tagz("viewheight"), a_int(players[p].viewheight));
+    a_tab_set(r, a_tagz("deltaviewheight"), a_int(players[p].deltaviewheight));
+}
+#endif
+
+static void pl_sprite (int p, int k, int state, int tics, int sx, int sy) {
+    pspdef_t* s = &players[p].psprites[k];
+    s->state = state ? &states[state] : NULL;
+    s->tics = tics;
+    s->sx = sx;
+    s->sy = sy;
+}
+```
+
+val MAXPLAYERS = `:number.integer MAXPLAYERS`
+
+;; The powers, by their number in C (powertype_t).
+val POWERS = &[:invulnerability, :strength, :invisibility, :ironfeet, :allmap, :infrared]
+
+;; The weapons and the ammunitions, by their numbers in C.
+val WP = &[
+    fist = 0, pistol = 1, shotgun = 2, chaingun = 3, missile = 4,
+    plasma = 5, bfg = 6, chainsaw = 7, super = 8,
+]
+val AM = &[ clip = 0, shell = 1, cell = 2, misl = 3, none = 5 ]
+`if (wp_supershotgun != 8 || wp_chainsaw != 7 || am_misl != 3 || am_noammo != 5 || it_redskull != 5) I_Error("players.atm: the numbers of the weapons");`
+
+;; A player with nothing. `pendingweapon` is nil when the weapon is not
+;; changing; the `state` of a sprite is its row, 0 for none.
+func new () {
+    :Player [
+        playerstate = :live,            ;; :live, :dead, :reborn (in the next tic)
+        cmd = [forwardmove = 0, sidemove = 0, angleturn = 0, buttons = 0, chatchar = 0, consistancy = 0],
+        viewz = 0, viewheight = 0, deltaviewheight = 0, bob = 0,
+        health = 0, armorpoints = 0, armortype = 0,
+        powers = [invulnerability = 0, strength = 0, invisibility = 0, ironfeet = 0, allmap = 0, infrared = 0],
+        cards = [false, false, false, false, false, false],     ;; blue, yellow, red; their skulls
+        backpack = false,
+        frags = [0, 0, 0, 0],
+        readyweapon = 0, pendingweapon = 0,
+        weaponowned = [false, false, false, false, false, false, false, false, false],
+        ammo = [0, 0, 0, 0], maxammo = [0, 0, 0, 0],
+        attackdown = false, usedown = false, refire = 0,
+        god = false, noclip = false,                            ;; the cheats
+        killcount = 0, itemcount = 0, secretcount = 0,
+        message = nil,                                          ;; to be shown (hu.atm)
+        damagecount = 0, bonuscount = 0,                        ;; the red, the gold of the screen
+        extralight = 0, fixedcolormap = 0,
+        psprites = [[state = 0, tics = 0, sx = 0, sy = 0], [state = 0, tics = 0, sx = 0, sy = 0]],
+        didsecret = false,
+    ]
+}
+
+val PL = []
+loop p in MAXPLAYERS {
+    set PL[p] = new()
+}
+
+;; The player of this machine.
+func me () { PL[`:number.integer consoleplayer`] }
+
+;; The player of the thing `s`, or nil.
+func of (s) {
+    val p = `:number.integer ((mobj_t*) th_ptr($s:int))->player ? (int) (((mobj_t*) th_ptr($s:int))->player - players) : -1`
+    if p < 0 => nil => PL[p]
+}
+
+func playing (p) { `:boolean playeringame[$p:int]` }
+func sprite (p, k) {
+    val s = PL[p].psprites[k]
+    val st = s.state
+    val tics = s.tics
+    val x = s.sx
+    val y = s.sy
+    `pl_sprite($p:int, $k:int, $st:int, $tics:int, $x:int, $y:int);`
+}
+
+;; What the renderer and the map read of a player, to C.
+func view () {
+    loop p in MAXPLAYERS {
+        if playing(p) {
+            val r = PL[p]
+            val z = r.viewz
+            val light = r.extralight
+            val color = r.fixedcolormap
+            val hidden = r.powers.invisibility
+            val map = r.powers.allmap
+            `{ player_t* c = &players[$p:int]; c->viewz = $z:int; c->extralight = $light:int; c->fixedcolormap = $color:int;`
+            `  c->powers[pw_invisibility] = $hidden:int; c->powers[pw_allmap] = $map:int; }`
+            sprite(p, 0)
+            sprite(p, 1)
+        }
+    }
+}
+
+func int (b) { if b => 1 => 0 }
+
+;; The rest of the players to C, for the tests (their hash).
+val STATES = &[live = `:number.integer PST_LIVE`, dead = `:number.integer PST_DEAD`, reborn = `:number.integer PST_REBORN`]
+func mirror () {
+    view()
+    loop p in MAXPLAYERS {
+        if playing(p) {
+            val r = PL[p]
+            val st = STATES[r.playerstate]
+            val health = r.health
+            val points = r.armorpoints
+            val class = r.armortype
+            val ready = r.readyweapon
+            val pending = if r.pendingweapon == nil => `:number.integer wp_nochange` => r.pendingweapon
+            val kills = r.killcount
+            val items = r.itemcount
+            val secrets = r.secretcount
+            `{ player_t* c = &players[$p:int]; c->playerstate = $st:int; c->health = $health:int;`
+            `  c->armorpoints = $points:int; c->armortype = $class:int; c->readyweapon = $ready:int; c->pendingweapon = $pending:int;`
+            `  c->killcount = $kills:int; c->itemcount = $items:int; c->secretcount = $secrets:int; }`
+            loop i, n in r.ammo {
+                `players[$p:int].ammo[$i:int] = $n:int;`
+            }
+            loop i, b in r.weaponowned {
+                val n = int(b)
+                `players[$p:int].weaponowned[$i:int] = $n:int;`
+            }
+            loop i, b in r.cards {
+                val n = int(b)
+                `players[$p:int].cards[$i:int] = $n:int;`
+            }
+            loop i, w in POWERS {
+                val n = r.powers[w]
+                `players[$p:int].powers[$i:int] = $n:int;`
+            }
+        }
+    }
+}
+
+func script (typed, value) {
+    if typed != 0 {
+        set PL[1].cmd.chatchar = value
+    } else {
+        set me().frags[1] = value
+    }
+}
+
+`PL_ALL    = $PL;     a_inc(PL_ALL);`
+`PL_MIRROR = $mirror; a_inc(PL_MIRROR);`
+`PL_TEST   = $script; a_inc(PL_TEST);`
+
+[ PL = PL, WP = WP, AM = AM, POWERS = POWERS, new = new, me = me, of = of, view = view, mirror = mirror ]

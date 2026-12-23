@@ -14,6 +14,7 @@
 ;; monsters (things.atm) take as their events: pain, death, wake.
 
 import "thinkers.atm"
+val pls = import "players.atm"
 val rnd = import "random.atm"
 val tb = import "table.atm"
 
@@ -38,6 +39,7 @@ void P_DamageMobj (mobj_t* target, mobj_t* inflictor, mobj_t* source, int damage
 }
 ```
 
+val PL = pls.PL
 val FRACUNIT = `:number.integer FRACUNIT`
 val BASETHRESHOLD = `:number.integer BASETHRESHOLD`
 
@@ -62,15 +64,15 @@ func kill (src, t) {
         (src >= 0) && player(src) => {
             val k = pnum(src)
             if flags(t, `:number.integer MF_COUNTKILL`) {
-                `players[$k:int].killcount++;`
+                set PL[k].killcount += 1
             }
             if player(t) {
                 val v = pnum(t)
-                `players[$k:int].frags[$v:int]++;`
+                set PL[k].frags[v] += 1
             }
         }
         `:boolean !netgame` && flags(t, `:number.integer MF_COUNTKILL`) => {
-            `players[0].killcount++;`
+            set PL[0].killcount += 1
         }
     }
 
@@ -78,10 +80,10 @@ func kill (src, t) {
     if player(t) {
         val v = pnum(t)
         if src < 0 {
-            `players[$v:int].frags[$v:int]++;`
+            set PL[v].frags[v] += 1
         }
         `MO($t:int)->flags &= ~MF_SOLID;`
-        `players[$v:int].playerstate = PST_DEAD;`
+        set PL[v].playerstate = :dead
         `P_DropWeapon(&players[$v:int]);`
         if `:boolean $v:int == consoleplayer && automapactive` {
             `AM_Stop();`
@@ -133,27 +135,26 @@ func push (t, inf, n) {
 ;; in a sector of special 11 (the end of E1M8).
 func player_damage (t, src, n) {
     val p = pnum(t)
+    val pl = PL[p]
     var d = n
     if `:boolean MO($t:int)->subsector->sector->special == 11` && `:boolean $d:int >= MO($t:int)->health` {
         set d = `:number.integer MO($t:int)->health - 1`
     }
-    if (d < 1000) && `:boolean (players[$p:int].cheats & CF_GODMODE) || players[$p:int].powers[pw_invulnerability]` {
+    if (d < 1000) && (pl.god || (pl.powers.invulnerability != 0)) {
         return(nil)
     }
-    val class = `:number.integer players[$p:int].armortype`
-    if class != 0 {
-        var saved = if class == 1 => (d // 3) => (d // 2)
-        val points = `:number.integer players[$p:int].armorpoints`
-        if points <= saved {
-            set saved = points
-            `players[$p:int].armortype = 0;`
+    if pl.armortype != 0 {
+        var saved = if pl.armortype == 1 => (d // 3) => (d // 2)
+        if pl.armorpoints <= saved {
+            set saved = pl.armorpoints
+            set pl.armortype = 0
         }
-        `players[$p:int].armorpoints -= $saved:int;`
+        set pl.armorpoints -= saved
         set d = d - saved
     }
-    `players[$p:int].health -= $d:int; if (players[$p:int].health < 0) players[$p:int].health = 0;`
+    set pl.health = if d > pl.health => 0 => (pl.health - d)
     `players[$p:int].attacker = MOZ($src:int);`
-    `players[$p:int].damagecount += $d:int; if (players[$p:int].damagecount > 100) players[$p:int].damagecount = 100;`
+    set pl.damagecount = if (pl.damagecount + d) > 100 => 100 => (pl.damagecount + d)
     if `:boolean $p:int == consoleplayer` {
         val temp = if d < 100 => d => 100
         `I_Tactile(40, 10, 40 + $temp:int * 2);`
@@ -176,7 +177,7 @@ func damage (t, inf, src, n) {
     if player(t) && `:boolean gameskill == sk_baby` {
         set d = `:number.integer $d:int >> 1`
     }
-    val saw = (src >= 0) && player(src) && `:boolean MO($src:int)->player->readyweapon == wp_chainsaw`
+    val saw = (src >= 0) && player(src) && (PL[pnum(src)].readyweapon == pls.WP.chainsaw)
     if (inf >= 0) && !flags(t, `:number.integer MF_NOCLIP`) && !saw {
         push(t, inf, d)
     }

@@ -684,6 +684,7 @@ void P_RespawnSpecials (void)
 // Most of the player structure stays unchanged
 //  between levels.
 //
+#ifndef P_MOBJ_ATM      // game/spawn.atm has it (the players are records there)
 void P_SpawnPlayer (mapthing_t* mthing)
 {
     player_t*		p;
@@ -748,6 +749,7 @@ void P_SpawnPlayer (mapthing_t* mthing)
 	HU_Start ();		
     }
 }
+#endif
 
 
 //

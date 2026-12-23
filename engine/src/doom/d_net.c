@@ -38,6 +38,10 @@
 
 ticcmd_t *netcmds;
 
+// The program in Atmos keeps the messages of the players
+// (game/players.atm); the engine all in C has none of it.
+void D_Say(const char *text) __attribute__((weak));
+
 // Called when a player leaves the game
 
 static void PlayerQuitGame(player_t *player)
@@ -56,7 +60,14 @@ static void PlayerQuitGame(player_t *player)
     exitmsg[7] += player_num;
 
     playeringame[player_num] = false;
-    players[consoleplayer].message = exitmsg;
+    if (D_Say != NULL)
+    {
+        D_Say(exitmsg);
+    }
+    else
+    {
+        players[consoleplayer].message = exitmsg;
+    }
 
     // TODO: check if it is sensible to do this:
 

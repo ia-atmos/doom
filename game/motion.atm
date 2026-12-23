@@ -16,6 +16,7 @@
 import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
+val pls = import "players.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
 val tb = import "table.atm"
@@ -60,7 +61,7 @@ func xy_movement (s) {
         }
         return(nil)
     }
-    val player = `:boolean MO($s:int)->player != NULL`
+    val player = pls.of(s)
     val mx = clamp(momx, MAXMOVE)
     val my = clamp(momy, MAXMOVE)
     `MO($s:int)->momx = $mx:int; MO($s:int)->momy = $my:int;`
@@ -103,9 +104,6 @@ func xy_movement (s) {
 
     ;; the friction
     ifs {
-        player && `:boolean MO($s:int)->player->cheats & CF_NOMOMENTUM` => {
-            `MO($s:int)->momx = MO($s:int)->momy = 0;`
-        }
         has(flags(s), MF_MISSILE + MF_SKULLFLY) => {}                   ;; never for these
         `:boolean MO($s:int)->z > MO($s:int)->floorz` => {}             ;; in the air
         has(flags(s), MF_CORPSE) && sliding(s)
@@ -143,15 +141,16 @@ func stopping (s, player) {
     val momx = `:number.integer MO($s:int)->momx`
     val momy = `:number.integer MO($s:int)->momy`
     (momx > -STOPSPEED) && (momx < STOPSPEED) && (momy > -STOPSPEED) && (momy < STOPSPEED)
-        && (!player || `:boolean MO($s:int)->player->cmd.forwardmove == 0 && MO($s:int)->player->cmd.sidemove == 0`)
+        && (!player || ((player.cmd.forwardmove == 0) && (player.cmd.sidemove == 0)))
 }
 
 ;; P_ZMovement: the move of the thing `s` in z.
 func z_movement (s) {
     ;; a player below the floor: its view goes down, and comes back
     if `:boolean MO($s:int)->player && MO($s:int)->z < MO($s:int)->floorz` {
-        `MO($s:int)->player->viewheight -= MO($s:int)->floorz - MO($s:int)->z;`
-        `MO($s:int)->player->deltaviewheight = (VIEWHEIGHT - MO($s:int)->player->viewheight) >> 3;`
+        val pl = pls.of(s)
+        set pl.viewheight -= `:number.integer MO($s:int)->floorz - MO($s:int)->z`
+        set pl.deltaviewheight = bit.shr(`:number.integer VIEWHEIGHT` - pl.viewheight, 3)
     }
     `MO($s:int)->z += MO($s:int)->momz;`
 
@@ -178,7 +177,8 @@ func z_movement (s) {
         if `:boolean MO($s:int)->momz < 0` {
             if `:boolean MO($s:int)->player && MO($s:int)->momz < -GRAVITY*8` {
                 ;; a hard landing
-                `MO($s:int)->player->deltaviewheight = MO($s:int)->momz >> 3;`
+                val pl = pls.of(s)
+                set pl.deltaviewheight = `:number.integer MO($s:int)->momz >> 3`
                 `S_StartSound(MO($s:int), sfx_oof);`
             }
             `MO($s:int)->momz = 0;`

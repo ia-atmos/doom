@@ -14,6 +14,7 @@
 
 import vector
 import "../thinkers.atm"
+val pls = import "../players.atm"
 val rnd = import "../random.atm"
 val sectors = import "sectors.atm"
 val teleport = import "teleport.atm"
@@ -307,7 +308,8 @@ func sector (p) {
         return(nil)
     }
     val sp = `:number.integer sectors[$s:int].special`
-    val suit = `:boolean players[$p:int].powers[pw_ironfeet]`
+    val pl = pls.PL[p]
+    val suit = pl.powers.ironfeet != 0
     val every = `:boolean !(leveltime & 0x1f)`
     ifs {
         sp == 5 => {
@@ -322,13 +324,13 @@ func sector (p) {
             }
         }
         sp == 9 => {
-            `players[$p:int].secretcount++;`
+            set pl.secretcount += 1
             `sectors[$s:int].special = 0;`
         }
         sp == 11 => {
-            `players[$p:int].cheats &= ~CF_GODMODE;`
+            set pl.god = false
             if every { damage(p, 20) }
-            if `:boolean players[$p:int].health <= 10` {
+            if pl.health <= 10 {
                 `G_ExitLevel();`
             }
         }

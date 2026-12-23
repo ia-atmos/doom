@@ -309,6 +309,7 @@ static const char* m_opl_dev (void) {
 }
 ```
 
+val pls = import "game/players.atm"
 val patch = import "patch.atm"
 val hu = import "hu.atm"
 
@@ -816,14 +817,14 @@ task QuitDOOM (choice) {
 
 func change_messages (choice) {
     `showMessages = 1 - showMessages;`
-    `players[consoleplayer].message = DEH_String(showMessages ? MSGON : MSGOFF);`
+    `pl_say(DEH_String(showMessages ? MSGON : MSGOFF));`
     set hu.H.stay = true               ;; the message stays (hu.atm)
 }
 
 func change_detail (choice) {
     `detailLevel = 1 - detailLevel;`
     `R_SetViewSize (screenblocks, detailLevel);`
-    `players[consoleplayer].message = DEH_String(detailLevel ? DETAILLO : DETAILHI);`
+    `pl_say(DEH_String(detailLevel ? DETAILLO : DETAILHI));`
 }
 
 ;; A slider: one step down (0) or up (1), within its ends.
@@ -1034,7 +1035,7 @@ task Closed () {
                 }
                 k == K.gamma => {
                     `usegamma = (usegamma + 1) % 5;`
-                    `players[consoleplayer].message = DEH_String(gammamsg[usegamma]);`
+                    `pl_say(DEH_String(gammamsg[usegamma]));`
                     `I_SetPalette (W_CacheLumpName (DEH_String("PLAYPAL"),PU_CACHE));`
                 }
                 k == K.activate => {

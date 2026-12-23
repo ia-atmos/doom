@@ -514,6 +514,18 @@ static void TST_SumInt (int v)
 // object as the others: weak, so that the other builds need not have it.
 extern void Z_Thinker (mobj_t* mo) __attribute__((weak));
 
+// The program in Atmos keeps the players (game/players.atm): it writes
+// them whole to C before a sum, and takes what a script sets on them
+// (typed: a character of the player 1; else the frags of this one
+// against the player 1). The engine all in C has none of these.
+extern void TST_Players (void) __attribute__((weak));
+extern void TST_Player (int typed, int value) __attribute__((weak));
+
+static void TST_Type (int c)
+{
+    if (TST_Player != NULL) TST_Player(1, c); else players[1].cmd.chatchar = c;
+}
+
 static unsigned int TST_SumSim (void)
 {
     thinker_t *th;
@@ -573,6 +585,7 @@ static unsigned int TST_SumSim (void)
         TST_SumInt(lines[i].special);
     }
 
+    if (TST_Players != NULL) TST_Players();
     for (i = 0; i < MAXPLAYERS; i++)
     {
         player_t *p = &players[i];
@@ -727,12 +740,12 @@ static void TST_Call (tst_cmd_t* cmd)
     if (!strncmp(cmd->file, "chat ", 5))
     {
         playeringame[1] = true;
-        players[1].cmd.chatchar = cmd->n;
+        TST_Type(cmd->n);
         HU_Ticker();
         for (const char* c = cmd->file + 5; ; c++)
         {
-            players[1].cmd.chatchar = *c == '_' ? ' ' : *c == '<' ? KEY_BACKSPACE
-                                    : *c == '\0' ? KEY_ENTER : *c;
+            TST_Type(*c == '_' ? ' ' : *c == '<' ? KEY_BACKSPACE
+                     : *c == '\0' ? KEY_ENTER : *c);
             HU_Ticker();
             if (*c == '\0') break;
         }
@@ -762,7 +775,8 @@ static void TST_Call (tst_cmd_t* cmd)
     }
     if (!strcmp(cmd->file, "frags"))
     {
-        players[consoleplayer].frags[1] = cmd->n;
+        if (TST_Player != NULL) TST_Player(0, cmd->n);
+        else players[consoleplayer].frags[1] = cmd->n;
         return;
     }
     if (!strcmp(cmd->file, "here"))

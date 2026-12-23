@@ -7,12 +7,13 @@
 ;;
 ;; Each player is a task that P_PlayerThink wakes (`:tic`, to it only),
 ;; in the order of the players, before the thinkers (P_Ticker). The
-;; player and its thing are structs of C still (until the slice of the
-;; things): the module reads and writes their fields by natives.
+;; player is a record (players.atm); its thing is a struct of C still
+;; (until the slice of the things), read and written by natives.
 
 import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
+val pls = import "players.atm"
 val weapons = import "weapons.atm"
 val tb = import "table.atm"
 
@@ -33,7 +34,6 @@ void P_PlayerThink (player_t* player) {
     if (PL_ON[p]) doom_emit_to(PL_TASK[p], "tic");
 }
 
-#define PL(p) (&players[p])
 #define INVERSECOLORMAP 32
 #define ANG5 (ANG90/18)
 
@@ -41,23 +41,19 @@ void P_PlayerThink (player_t* player) {
 // the next player that moves not (its reaction time), whoever set it.
 static boolean pl_onground;
 #define MO(p) (players[p].mo)
-
-// The weapon that a command asks for, after the chainsaw and the super
-// shotgun take the place of the fist and of the shotgun.
-static int pl_newweapon (int p) {
-    player_t* pl = PL(p);
-    int w = (pl->cmd.buttons & BT_WEAPONMASK) >> BT_WEAPONSHIFT;
-    if (w == wp_fist && pl->weaponowned[wp_chainsaw]
-        && !(pl->readyweapon == wp_chainsaw && pl->powers[pw_strength])) {
-        w = wp_chainsaw;
-    }
-    if (gamemode == commercial && w == wp_shotgun
-        && pl->weaponowned[wp_supershotgun] && pl->readyweapon != wp_supershotgun) {
-        w = wp_supershotgun;
-    }
-    return w;
-}
 ```
+
+val PL = pls.PL
+val WP = pls.WP
+
+;; The buttons of a command: the use, a change of weapon (and which), or
+;; a special one (a pause, a save), whose other bits are not these.
+val BT_USE         = `:number.integer BT_USE`
+val BT_CHANGE      = `:number.integer BT_CHANGE`
+val BT_SPECIAL     = `:number.integer BT_SPECIAL`
+val BT_WEAPONMASK  = `:number.integer BT_WEAPONMASK`
+val BT_WEAPONSHIFT = `:number.integer BT_WEAPONSHIFT`
+func pressed (pl, bt) { bit.and(pl.cmd.buttons, bt) != 0 }
 
 val FRACUNIT   = fx.unit
 val VIEWHEIGHT = `:number.integer VIEWHEIGHT`
@@ -80,26 +76,26 @@ func thrust (p, angle, amount) {
 ;; P_CalcHeight: the height of the view, which bobs while the player
 ;; walks on the ground, and goes back up after a fall.
 func height (p, onground) {
+    val pl = PL[p]
     val momx = `:number.integer MO($p:int)->momx`
     val momy = `:number.integer MO($p:int)->momy`
     var bob = bit.shr(fx.mul(momx, momx) + fx.mul(momy, momy), 2)
     if bob > MAXBOB {
         set bob = MAXBOB
     }
-    `PL($p:int)->bob = $bob:int;`
+    set pl.bob = bob
     val z = `:number.integer MO($p:int)->z`
     val top = `:number.integer MO($p:int)->ceilingz` - (4 * FRACUNIT)
-    if `:boolean PL($p:int)->cheats & CF_NOMOMENTUM` || !onground {
+    if !onground {
         ;; as C: the first value is lost
-        val h = `:number.integer PL($p:int)->viewheight`
-        `PL($p:int)->viewz = $z:int + $h:int;`
+        set pl.viewz = z + pl.viewheight
         return(nil)
     }
     val angle = bit.and((`:number.integer FINEANGLES` // 20) * `:number.integer leveltime`, `:number.integer FINEMASK`)
     val b = fx.mul(bob // 2, fine_sin(angle))
-    if `:boolean PL($p:int)->playerstate == PST_LIVE` {
-        var h = `:number.integer PL($p:int)->viewheight`
-        var dh = `:number.integer PL($p:int)->deltaviewheight`
+    if pl.playerstate == :live {
+        var h = pl.viewheight
+        var dh = pl.deltaviewheight
         set h = h + dh
         if h > VIEWHEIGHT {
             set h = VIEWHEIGHT
@@ -117,24 +113,25 @@ func height (p, onground) {
                 set dh = 1
             }
         }
-        `PL($p:int)->viewheight = $h:int; PL($p:int)->deltaviewheight = $dh:int;`
+        set pl.viewheight = h
+        set pl.deltaviewheight = dh
     }
-    val vh = `:number.integer PL($p:int)->viewheight`
-    var vz = z + vh + b
+    var vz = z + pl.viewheight + b
     if vz > top {
         set vz = top
     }
-    `PL($p:int)->viewz = $vz:int;`
+    set pl.viewz = vz
 }
 
 ;; P_MovePlayer: it turns and, on the ground, moves by its command.
 func walk (p) {
-    val turn = `:number.integer PL($p:int)->cmd.angleturn`
+    val cmd = PL[p].cmd
+    val turn = cmd.angleturn
     `MO($p:int)->angle += ($turn:int << FRACBITS);`
     `pl_onground = (MO($p:int)->z <= MO($p:int)->floorz);`
     val onground = `:boolean pl_onground`
-    val fwd = `:number.integer PL($p:int)->cmd.forwardmove`
-    val side = `:number.integer PL($p:int)->cmd.sidemove`
+    val fwd = cmd.forwardmove
+    val side = cmd.sidemove
     val angle = `:number.integer (int) MO($p:int)->angle`
     if (fwd != 0) && onground {
         thrust(p, angle, fwd * 2048)
@@ -149,69 +146,89 @@ func walk (p) {
     onground
 }
 
+;; A count of `t` (a color of the screen, a power) that runs out: one tic less.
+func fade (t, k) {
+    if t[k] != 0 {
+        set t[k] = t[k] - 1
+    }
+}
+
 ;; P_DeathThink: the view goes down, and turns to the killer.
 func death (p) {
+    val pl = PL[p]
     weapons.move_psprites(p)
-    var vh = `:number.integer PL($p:int)->viewheight`
+    var vh = pl.viewheight
     if vh > (6 * FRACUNIT) {
         set vh = vh - FRACUNIT
     }
     if vh < (6 * FRACUNIT) {
         set vh = 6 * FRACUNIT
     }
-    `PL($p:int)->viewheight = $vh:int; PL($p:int)->deltaviewheight = 0;`
+    set pl.viewheight = vh
+    set pl.deltaviewheight = 0
     `pl_onground = (MO($p:int)->z <= MO($p:int)->floorz);`
     height(p, `:boolean pl_onground`)
-    if `:boolean PL($p:int)->attacker && PL($p:int)->attacker != MO($p:int)` {
-        val angle = `:number.integer (int) R_PointToAngle2(MO($p:int)->x, MO($p:int)->y, PL($p:int)->attacker->x, PL($p:int)->attacker->y)`
+    if `:boolean players[$p:int].attacker && players[$p:int].attacker != MO($p:int)` {
+        val angle = `:number.integer (int) R_PointToAngle2(MO($p:int)->x, MO($p:int)->y, players[$p:int].attacker->x, players[$p:int].attacker->y)`
         val delta = angle - `:number.integer (int) MO($p:int)->angle`
         ifs {
             fx.ult(delta, ANG5) || fx.ult(0 - ANG5, delta) => {
                 `MO($p:int)->angle = (angle_t) $angle:int;`
-                `if (PL($p:int)->damagecount) PL($p:int)->damagecount--;`
+                fade(pl, :damagecount)
             }
             fx.ult(delta, ANG180) => `MO($p:int)->angle += ANG5;`
             else => `MO($p:int)->angle -= ANG5;`
         }
     } else {
-        `if (PL($p:int)->damagecount) PL($p:int)->damagecount--;`
+        fade(pl, :damagecount)
     }
-    if `:boolean PL($p:int)->cmd.buttons & BT_USE` {
-        `PL($p:int)->playerstate = PST_REBORN;`
+    if pressed(pl, BT_USE) {
+        set pl.playerstate = :reborn
     }
-}
-
-;; A power that runs out: one tic less.
-func less (p, w) {
-    `if (PL($p:int)->powers[$w:int]) PL($p:int)->powers[$w:int]--;`
 }
 
 ;; The colormap of the view, while a power lasts (it blinks at its end).
-func colormap (p) {
-    val inv = `:number.integer PL($p:int)->powers[pw_invulnerability]`
-    val ir = `:number.integer PL($p:int)->powers[pw_infrared]`
+func colormap (pl) {
+    val inv = pl.powers.invulnerability
+    val ir = pl.powers.infrared
     val blink = \(n) { (n > (4 * 32)) || (bit.and(n, 8) != 0) }
-    val c = ifs {
+    set pl.fixedcolormap = ifs {
         inv != 0 => if blink(inv) => `:number.integer INVERSECOLORMAP` => 0
         ir != 0  => if blink(ir) => 1 => 0
         else     => 0
     }
-    `PL($p:int)->fixedcolormap = $c:int;`
+}
+
+;; The weapon that a command asks for, after the chainsaw and the super
+;; shotgun take the place of the fist and of the shotgun.
+func new_weapon (pl) {
+    val w = bit.shr(bit.and(pl.cmd.buttons, BT_WEAPONMASK), BT_WEAPONSHIFT)
+    ifs {
+        (w == WP.fist) && pl.weaponowned[WP.chainsaw]
+            && !((pl.readyweapon == WP.chainsaw) && (pl.powers.strength != 0)) => WP.chainsaw
+        (w == WP.shotgun) && `:boolean gamemode == commercial`
+            && pl.weaponowned[WP.super] && (pl.readyweapon != WP.super) => WP.super
+        else => w
+    }
 }
 
 ;; P_PlayerThink.
 func think (p) {
-    if `:boolean PL($p:int)->cheats & CF_NOCLIP` {
+    val pl = PL[p]
+    val powers = pl.powers
+    if pl.noclip {
         `MO($p:int)->flags |= MF_NOCLIP;`
     } else {
         `MO($p:int)->flags &= ~MF_NOCLIP;`
     }
     ;; the chainsaw pulls the player forward
     if `:boolean MO($p:int)->flags & MF_JUSTATTACKED` {
-        `PL($p:int)->cmd.angleturn = 0; PL($p:int)->cmd.forwardmove = 0xc800/512; PL($p:int)->cmd.sidemove = 0;`
+        set pl.cmd.angleturn = 0
+        set pl.cmd.forwardmove = 0xc800 // 512
+        set pl.cmd.sidemove = 0
         `MO($p:int)->flags &= ~MF_JUSTATTACKED;`
     }
-    if `:boolean PL($p:int)->playerstate == PST_DEAD` {
+    if pl.playerstate == :dead {
         death(p)
         return(nil)
     }
@@ -223,35 +240,43 @@ func think (p) {
     }
     height(p, onground)
     if `:boolean MO($p:int)->subsector->sector->special` {
-        `P_PlayerInSpecialSector(PL($p:int));`
+        `P_PlayerInSpecialSector(&players[$p:int]);`
     }
-    if `:boolean PL($p:int)->cmd.buttons & BT_SPECIAL` {
-        `PL($p:int)->cmd.buttons = 0;`
+    if pressed(pl, BT_SPECIAL) {
+        set pl.cmd.buttons = 0
     }
-    if `:boolean PL($p:int)->cmd.buttons & BT_CHANGE` {
-        val w = `:number.integer pl_newweapon($p:int)`
-        if `:boolean PL($p:int)->weaponowned[$w:int] && $w:int != PL($p:int)->readyweapon` {
-            if `:boolean ($w:int != wp_plasma && $w:int != wp_bfg) || gamemode != shareware` {
-                `PL($p:int)->pendingweapon = $w:int;`
+    if pressed(pl, BT_CHANGE) {
+        val w = new_weapon(pl)
+        if pl.weaponowned[w] && (w != pl.readyweapon) {
+            if ((w != WP.plasma) && (w != WP.bfg)) || `:boolean gamemode != shareware` {
+                set pl.pendingweapon = w
             }
         }
     }
-    if `:boolean PL($p:int)->cmd.buttons & BT_USE` {
-        if `:boolean !PL($p:int)->usedown` {
-            `P_UseLines(PL($p:int)); PL($p:int)->usedown = true;`
+    if pressed(pl, BT_USE) {
+        if !pl.usedown {
+            `P_UseLines(&players[$p:int]);`
+            set pl.usedown = true
         }
     } else {
-        `PL($p:int)->usedown = false;`
+        set pl.usedown = false
     }
     weapons.move_psprites(p)
-    `if (PL($p:int)->powers[pw_strength]) PL($p:int)->powers[pw_strength]++;`
-    less(p, `:number.integer pw_invulnerability`)
-    `if (PL($p:int)->powers[pw_invisibility]) if (!--PL($p:int)->powers[pw_invisibility]) MO($p:int)->flags &= ~MF_SHADOW;`
-    less(p, `:number.integer pw_infrared`)
-    less(p, `:number.integer pw_ironfeet`)
-    `if (PL($p:int)->damagecount) PL($p:int)->damagecount--;`
-    `if (PL($p:int)->bonuscount) PL($p:int)->bonuscount--;`
-    colormap(p)
+    if powers.strength != 0 {
+        set powers.strength += 1                ;; the red of the berserk fades
+    }
+    fade(powers, :invulnerability)
+    if powers.invisibility != 0 {
+        fade(powers, :invisibility)
+        if powers.invisibility == 0 {
+            `MO($p:int)->flags &= ~MF_SHADOW;`
+        }
+    }
+    fade(powers, :infrared)
+    fade(powers, :ironfeet)
+    fade(pl, :damagecount)
+    fade(pl, :bonuscount)
+    colormap(pl)
 }
 
 task Player (p) {

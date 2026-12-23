@@ -17,6 +17,7 @@
 
 import bit, math
 val fx = import "fx.atm"
+val pls = import "game/players.atm"
 val cheat = import "cheat.atm"
 
 ```:prelude.c
@@ -117,18 +118,15 @@ static boolean am_key (int key) {
     return am_ev->type == ev_keydown && am_ev->data1 == key;
 }
 
-// A message of the player, which the screen shows later: it must last,
-// so it is kept here.
+// A message of the player, which the screen shows later.
 static void am_say (const char* text) {
-    static char last[80];
-    M_StringCopy(last, text, sizeof(last));
-    players[consoleplayer].message = last;
+    pl_say(text);
 }
 
 static void am_say_mark (int n) {
-    static char buffer[20];
+    char buffer[20];
     M_snprintf(buffer, sizeof(buffer), "%s %d", DEH_String(AMSTR_MARKEDSPOT), n);
-    players[consoleplayer].message = buffer;
+    pl_say(buffer);
 }
 ```
 

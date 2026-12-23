@@ -55,6 +55,7 @@ void A_Fall (mobj_t* actor);
 #define P_SetMobjState  P_SetMobjState_C
 #define P_SpawnMobj     P_SpawnMobj_C
 #define P_SpawnMapThing P_SpawnMapThing_C
+#define P_MOBJ_ATM
 #include "p_mobj.c"
 #undef P_SetMobjState
 #undef P_SpawnMobj

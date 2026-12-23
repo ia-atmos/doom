@@ -16,6 +16,7 @@
 import bit, math, to
 val fx = import "../fx.atm"
 import "thinkers.atm"
+val pls = import "players.atm"
 val rnd = import "random.atm"
 val collide = import "collide.atm"
 val tb = import "table.atm"
@@ -26,7 +27,6 @@ val tb = import "table.atm"
 #define G_GAME_ATM
 #include "g_game.c"
 
-#define PL(p) (&players[p])
 #define MT(mt) ((mapthing_t*) (mt))
 
 static AVal GG_FINISH = A_NIL_INIT, GG_REBORN = A_NIL_INIT, GG_DMSPAWN = A_NIL_INIT, GG_DOREBORN = A_NIL_INIT;
@@ -128,6 +128,8 @@ static int gg_par33 (void) {
 }
 ```
 
+val PL = pls.PL
+val WP = pls.WP
 val FRACBITS = 16
 val FRACUNIT = fx.unit
 val MAXPLAYERS = `:number.integer MAXPLAYERS`
@@ -138,27 +140,39 @@ func random () { rnd.play() }
 ;; G_PlayerFinishLevel: what a player loses at the end of a level: its
 ;; powers, its keys, the flashes of its screen.
 func finish_level (p) {
-    `memset(PL($p:int)->powers, 0, sizeof(PL($p:int)->powers));`
-    `memset(PL($p:int)->cards, 0, sizeof(PL($p:int)->cards));`
-    `PL($p:int)->mo->flags &= ~MF_SHADOW;`        ;; invisible no more
-    `PL($p:int)->extralight = 0;`                 ;; the flashes of the gun
-    `PL($p:int)->fixedcolormap = 0;`              ;; the goggles
-    `PL($p:int)->damagecount = 0; PL($p:int)->bonuscount = 0;`
+    val pl = PL[p]
+    val none = pls.new()
+    set pl.powers = none.powers
+    set pl.cards = none.cards
+    `players[$p:int].mo->flags &= ~MF_SHADOW;`    ;; invisible no more
+    set pl.extralight = 0                         ;; the flashes of the gun
+    set pl.fixedcolormap = 0                      ;; the goggles
+    set pl.damagecount = 0
+    set pl.bonuscount = 0
 }
 
 ;; G_PlayerReborn: a new life, with a pistol and some bullets (or what a
 ;; dehacked patch says); the player keeps its frags and its counts.
 func reborn (p) {
-    `{ player_t keep = *PL($p:int); memset(PL($p:int), 0, sizeof(player_t));`
-    `  memcpy(PL($p:int)->frags, keep.frags, sizeof(keep.frags));`
-    `  PL($p:int)->killcount = keep.killcount; PL($p:int)->itemcount = keep.itemcount; PL($p:int)->secretcount = keep.secretcount; }`
-    `PL($p:int)->usedown = PL($p:int)->attackdown = true;`      ;; nothing at once
-    `PL($p:int)->playerstate = PST_LIVE;`
-    `PL($p:int)->health = deh_initial_health;`
-    `PL($p:int)->readyweapon = PL($p:int)->pendingweapon = wp_pistol;`
-    `PL($p:int)->weaponowned[wp_fist] = true; PL($p:int)->weaponowned[wp_pistol] = true;`
-    `PL($p:int)->ammo[am_clip] = deh_initial_bullets;`
-    `for (int i = 0; i < NUMAMMO; i++) PL($p:int)->maxammo[i] = maxammo[i];`
+    val old = PL[p]
+    val pl = pls.new()
+    `memset(&players[$p:int], 0, sizeof(player_t));`
+    set pl.frags = old.frags
+    set pl.killcount = old.killcount
+    set pl.itemcount = old.itemcount
+    set pl.secretcount = old.secretcount
+    set pl.usedown = true                         ;; nothing at once
+    set pl.attackdown = true
+    set pl.health = `:number.integer deh_initial_health`
+    set pl.readyweapon = WP.pistol
+    set pl.pendingweapon = WP.pistol
+    set pl.weaponowned[WP.fist] = true
+    set pl.weaponowned[WP.pistol] = true
+    set pl.ammo[pls.AM.clip] = `:number.integer deh_initial_bullets`
+    loop i in #pl.maxammo {
+        set pl.maxammo[i] = `:number.integer maxammo[$i:int]`
+    }
+    set PL[p] = pl
 }
 
 ;; The offset of the fog of a spot that faces the eighth `an` (a fine
@@ -187,27 +201,28 @@ func ahead (an) {
 func check_spot (p, mt) {
     val x = `:number.integer MT($mt:pointer)->x << FRACBITS`
     val y = `:number.integer MT($mt:pointer)->y << FRACBITS`
-    if `:boolean !PL($p:int)->mo` {
+    if `:boolean !players[$p:int].mo` {
         loop i in p {
-            if `:boolean PL($i:int)->mo->x == $x:int && PL($i:int)->mo->y == $y:int` {
+            if `:boolean players[$i:int].mo->x == $x:int && players[$i:int].mo->y == $y:int` {
                 return(false)
             }
         }
         return(true)
     }
-    if !collide.check_position(`:number.integer th_find(PL($p:int)->mo)`, x, y) {
+    if !collide.check_position(`:number.integer th_find(players[$p:int].mo)`, x, y) {
         return(false)
     }
     if `:boolean bodyqueslot >= BODYQUESIZE` {
         `P_RemoveMobj(bodyque[bodyqueslot % BODYQUESIZE]);`
     }
-    `bodyque[bodyqueslot % BODYQUESIZE] = PL($p:int)->mo; bodyqueslot++;`
+    `bodyque[bodyqueslot % BODYQUESIZE] = players[$p:int].mo; bodyqueslot++;`
     val an = `:number.integer (int) (((uint32_t) ANG45 * (uint32_t) ((signed int) MT($mt:pointer)->angle / 45)) >> ANGLETOFINESHIFT)`
     val a = ahead(an)
     val xa = a[0]
     val ya = a[1]
+    val heard = if pls.me().viewz != 1 => 1 => 0        ;; not at the first frame
     `{ mobj_t* fog = P_SpawnMobj((fixed_t) ($x:int + 20 * (int64_t) $xa:int), (fixed_t) ($y:int + 20 * (int64_t) $ya:int), R_PointInSubsector($x:int, $y:int)->sector->floorheight, MT_TFOG);`
-    `  if (players[consoleplayer].viewz != 1) S_StartSound(fog, sfx_telept); }`    ;; not at the first frame
+    `  if ($heard:int) S_StartSound(fog, sfx_telept); }`
     true
 }
 
@@ -240,7 +255,7 @@ func do_reborn (p) {
         `gameaction = ga_loadlevel;`
         return(nil)
     }
-    `PL($p:int)->mo->player = NULL;`             ;; its corpse
+    `players[$p:int].mo->player = NULL;`             ;; its corpse
     if `:boolean deathmatch` {
         dm_spawn(p)
         return(nil)
@@ -367,10 +382,13 @@ func completed () {
             return(nil)
         }
         if map == 9 {
-            `for (int i = 0; i < MAXPLAYERS; i++) players[i].didsecret = true;`
+            loop _, pl in PL {
+                set pl.didsecret = true
+            }
         }
     }
-    `wminfo.didsecret = players[consoleplayer].didsecret;`
+    val found = if pls.me().didsecret => 1 => 0
+    `wminfo.didsecret = $found:int;`
     `wminfo.epsd = gameepisode - 1; wminfo.last = gamemap - 1;`
     val n = next_level(map, `:boolean secretexit`, `:number.integer wminfo.next`)
     `wminfo.next = $n:int;`
@@ -380,11 +398,15 @@ func completed () {
     `wminfo.pnum = consoleplayer;`
     loop i in MAXPLAYERS {
         `wminfo.plyr[$i:int].in = playeringame[$i:int];`
-        `wminfo.plyr[$i:int].skills = players[$i:int].killcount;`
-        `wminfo.plyr[$i:int].sitems = players[$i:int].itemcount;`
-        `wminfo.plyr[$i:int].ssecret = players[$i:int].secretcount;`
+        val pl = PL[i]
+        val kills = pl.killcount
+        val items = pl.itemcount
+        val secrets = pl.secretcount
+        `wminfo.plyr[$i:int].skills = $kills:int; wminfo.plyr[$i:int].sitems = $items:int; wminfo.plyr[$i:int].ssecret = $secrets:int;`
         `wminfo.plyr[$i:int].stime = leveltime;`
-        `memcpy(wminfo.plyr[$i:int].frags, players[$i:int].frags, sizeof(wminfo.plyr[$i:int].frags));`
+        loop k, f in pl.frags {
+            `wminfo.plyr[$i:int].frags[$k:int] = $f:int;`
+        }
     }
     `gamestate = GS_INTERMISSION; viewactive = false; automapactive = false;`
     `StatCopy(&wminfo);`
@@ -398,7 +420,7 @@ func world_done () {
     `gameaction = ga_worlddone;`
     val secret = `:boolean secretexit`
     if secret {
-        `players[consoleplayer].didsecret = true;`
+        set pls.me().didsecret = true
     }
     if commercial() {
         val map = gamemap()
@@ -499,13 +521,6 @@ func set_buttons (bits, mouse) {
 
 ;; The order of the weapons for the keys of the next and of the previous
 ;; one: the weapon, and the number of its key.
-val WP = [
-    fist = `:number.integer wp_fist`, chainsaw = `:number.integer wp_chainsaw`,
-    pistol = `:number.integer wp_pistol`, shotgun = `:number.integer wp_shotgun`,
-    super = `:number.integer wp_supershotgun`, chaingun = `:number.integer wp_chaingun`,
-    missile = `:number.integer wp_missile`, plasma = `:number.integer wp_plasma`,
-    bfg = `:number.integer wp_bfg`,
-]
 val WP_ORDER = [
     [WP.fist, WP.fist], [WP.chainsaw, WP.fist], [WP.pistol, WP.pistol],
     [WP.shotgun, WP.shotgun], [WP.super, WP.shotgun], [WP.chaingun, WP.chaingun],
@@ -515,11 +530,12 @@ val WP_ORDER = [
 ;; WeaponSelectable: a weapon of this game, that the player has; not the
 ;; fist, if it has the chainsaw, but with the berserk.
 func selectable (w) {
+    val pl = pls.me()
     ifs {
         (w == WP.super) && `:boolean logical_gamemission == doom` => false
         ((w == WP.plasma) || (w == WP.bfg)) && `:boolean gamemission == doom && gamemode == shareware` => false
-        `:boolean !players[consoleplayer].weaponowned[$w:int]` => false
-        (w == WP.fist) && `:boolean players[consoleplayer].weaponowned[wp_chainsaw] && !players[consoleplayer].powers[pw_strength]` => false
+        !pl.weaponowned[w] => false
+        (w == WP.fist) && pl.weaponowned[WP.chainsaw] && (pl.powers.strength == 0) => false
         else => true
     }
 }
@@ -528,7 +544,7 @@ func selectable (w) {
 ;; before (-1) that the player may take, from the one it has or that comes
 ;; up.
 func next_weapon (dir) {
-    val w = `:number.integer players[consoleplayer].pendingweapon == wp_nochange ? players[consoleplayer].readyweapon : players[consoleplayer].pendingweapon`
+    val w = pls.me().pendingweapon || pls.me().readyweapon
     var i = 0
     loop {
         until WP_ORDER[i][0] == w
@@ -818,8 +834,10 @@ func load_level () {
     `gamestate = GS_LEVEL;`
     loop i in MAXPLAYERS {
         `turbodetected[$i:int] = false;`
-        `if (playeringame[$i:int] && players[$i:int].playerstate == PST_DEAD) players[$i:int].playerstate = PST_REBORN;`
-        `memset(players[$i:int].frags, 0, sizeof(players[$i:int].frags));`
+        if `:boolean playeringame[$i:int]` && (PL[i].playerstate == :dead) {
+            set PL[i].playerstate = :reborn
+        }
+        set PL[i].frags = [0, 0, 0, 0]
     }
     `P_SetupLevel(gameepisode, gamemap, 0, gameskill);`
     `displayplayer = consoleplayer;`        ;; the view of the player
@@ -834,7 +852,7 @@ func load_level () {
     `gg_cmd_emit("send.clear");`
     `memset(mousearray, 0, sizeof(mousearray)); memset(joyarray, 0, sizeof(joyarray));`
     if `:boolean testcontrols` {
-        `players[consoleplayer].message = "Press escape to quit.";`
+        `pl_say("Press escape to quit.");`
     }
 }
 
@@ -957,7 +975,11 @@ func read_command (i) {
         bit.shl(byte(), 8)
     }
     val buttons = byte()
-    `{ ticcmd_t* c = &players[$i:int].cmd; c->forwardmove = (signed char) $forward:int; c->sidemove = (signed char) $side:int; c->angleturn = $angle:int; c->buttons = $buttons:int; }`
+    val cmd = PL[i].cmd
+    set cmd.forwardmove = `:number.integer (signed char) $forward:int`
+    set cmd.sidemove = `:number.integer (signed char) $side:int`
+    set cmd.angleturn = `:number.integer (short) $angle:int`
+    set cmd.buttons = buttons
 }
 
 ;; G_DoPlayDemo: the header of the demo (defdemoname): its version, the
@@ -1017,13 +1039,24 @@ task Playback (n) {
     }
 }
 
+;; The command of the player `i` for this tic, from the net (d_loop.c).
+func net_command (i) {
+    val cmd = PL[i].cmd
+    set cmd.forwardmove = `:number.integer netcmds[$i:int].forwardmove`
+    set cmd.sidemove    = `:number.integer netcmds[$i:int].sidemove`
+    set cmd.angleturn   = `:number.integer netcmds[$i:int].angleturn`
+    set cmd.buttons     = `:number.integer netcmds[$i:int].buttons`
+    set cmd.chatchar    = `:number.integer netcmds[$i:int].chatchar`
+    set cmd.consistancy = `:number.integer netcmds[$i:int].consistancy`
+}
+
 ;; G_Ticker: a tic of the game. The dead come back; the actions of the
 ;; game (flow.atm); the command of each player (from the net, from the
 ;; demo, to the demo being recorded), with its checks; a pause or a save
 ;; that a command sends; then the tic of the screen of the game.
 func ticker () {
     loop i in MAXPLAYERS {
-        if `:boolean playeringame[$i:int] && players[$i:int].playerstate == PST_REBORN` {
+        if `:boolean playeringame[$i:int]` && (PL[i].playerstate == :reborn) {
             do_reborn(i)
         }
     }
@@ -1031,7 +1064,7 @@ func ticker () {
     val buf = `:number.integer (gametic / ticdup) % BACKUPTICS`
     loop i in MAXPLAYERS {
         if `:boolean playeringame[$i:int]` {
-            `memcpy(&players[$i:int].cmd, &netcmds[$i:int], sizeof(ticcmd_t));`
+            net_command(i)
             if `:boolean demoplayback` {
                 val e = :demo.cmd [player = i, ended = false]
                 emit @demos e
@@ -1042,13 +1075,16 @@ func ticker () {
             if `:boolean demorecording` {
                 emit @recordings :demo.write [player = i]
             }
-            `if (players[$i:int].cmd.forwardmove > TURBOTHRESHOLD) turbodetected[$i:int] = true;`
+            if PL[i].cmd.forwardmove > `:number.integer TURBOTHRESHOLD` {
+                `turbodetected[$i:int] = true;`
+            }
             if `:boolean (gametic & 31) == 0 && ((gametic >> 5) % MAXPLAYERS) == $i:int && turbodetected[$i:int]` {
-                `{ static char turbomessage[80]; M_snprintf(turbomessage, sizeof(turbomessage), "%s is turbo!", player_names[$i:int]); players[consoleplayer].message = turbomessage; turbodetected[$i:int] = false; }`
+                `{ static char turbomessage[80]; M_snprintf(turbomessage, sizeof(turbomessage), "%s is turbo!", player_names[$i:int]); pl_say(turbomessage); turbodetected[$i:int] = false; }`
             }
             if `:boolean netgame && !netdemo && !(gametic % ticdup)` {
-                if `:boolean gametic > BACKUPTICS && consistancy[$i:int][$buf:int] != players[$i:int].cmd.consistancy` {
-                    `I_Error("consistency failure (%i should be %i)", players[$i:int].cmd.consistancy, consistancy[$i:int][$buf:int]);`
+                val c = PL[i].cmd.consistancy
+                if `:boolean gametic > BACKUPTICS && consistancy[$i:int][$buf:int] != $c:int` {
+                    `I_Error("consistency failure (%i should be %i)", $c:int, consistancy[$i:int][$buf:int]);`
                 }
                 `consistancy[$i:int][$buf:int] = players[$i:int].mo ? players[$i:int].mo->x : rndindex;`
             }
@@ -1056,15 +1092,16 @@ func ticker () {
     }
     ;; a pause or a save, that a command sends
     loop i in MAXPLAYERS {
-        if `:boolean playeringame[$i:int] && (players[$i:int].cmd.buttons & BT_SPECIAL)` {
-            val what = `:number.integer players[$i:int].cmd.buttons & BT_SPECIALMASK`
+        val buttons = PL[i].cmd.buttons
+        if `:boolean playeringame[$i:int] && ($buttons:int & BT_SPECIAL)` {
+            val what = `:number.integer $buttons:int & BT_SPECIALMASK`
             ifs {
                 what == `:number.integer BTS_PAUSE` => {
                     `paused ^= 1; if (paused) S_PauseSound(); else S_ResumeSound();`
                 }
                 what == `:number.integer BTS_SAVEGAME` => {
                     `if (!savedescription[0]) M_StringCopy(savedescription, "NET GAME", sizeof(savedescription));`
-                    `savegameslot = (players[$i:int].cmd.buttons & BTS_SAVEMASK) >> BTS_SAVESHIFT; gameaction = ga_savegame;`
+                    `savegameslot = ($buttons:int & BTS_SAVEMASK) >> BTS_SAVESHIFT; gameaction = ga_savegame;`
                 }
                 else => nil
             }
@@ -1143,10 +1180,17 @@ task Record () {
                 `G_CheckDemoStatus();`                  ;; q: the end
             }
             val i = e.player
-            `{ ticcmd_t* c = &players[$i:int].cmd; byte* start = demo_p;`
-            `  *demo_p++ = c->forwardmove; *demo_p++ = c->sidemove;`
-            `  if (longtics) { *demo_p++ = c->angleturn & 0xff; *demo_p++ = (c->angleturn >> 8) & 0xff; } else { *demo_p++ = c->angleturn >> 8; }`
-            `  *demo_p++ = c->buttons; demo_p = start; }`
+            val cmd = PL[i].cmd
+            val angle = cmd.angleturn
+            val from = `:atmos a_ptr(demo_p)`
+            put(cmd.forwardmove)
+            put(cmd.sidemove)
+            if `:boolean longtics` {
+                put(angle)
+            }
+            put(bit.shr(angle, 8))
+            put(cmd.buttons)
+            `demo_p = $from:pointer;`
             if `:boolean demo_p > demoend - 16` {
                 if `:boolean vanilla_demo_limit` {
                     `G_CheckDemoStatus();`              ;; full: the end
@@ -1229,7 +1273,9 @@ func init_new (skill0, episode0, map0) {
         (skill != nightmare) && (was == nightmare) => fast(false)
         else => nil
     }
-    `for (int i = 0; i < MAXPLAYERS; i++) players[i].playerstate = PST_REBORN;`
+    loop _, pl in PL {
+        set pl.playerstate = :reborn
+    }
     `usergame = true; paused = false; demoplayback = false; automapactive = false; viewactive = true;`
     `gameepisode = $episode:int; gamemap = $map:int; gameskill = $skill:int;`
     ;; the sky: by the map in Doom 2, by the episode else
@@ -1337,7 +1383,7 @@ func save_game () {
     `M_remove(GG_SAVEFILE); M_rename(GG_TEMPFILE, GG_SAVEFILE);`
     `gameaction = ga_nothing;`
     `M_StringCopy(savedescription, "", sizeof(savedescription));`
-    `players[consoleplayer].message = DEH_String(GGSAVED);`
+    `pl_say(DEH_String(GGSAVED));`
     `R_FillBackScreen();`
 }
 

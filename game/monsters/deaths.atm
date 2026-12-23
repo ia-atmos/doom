@@ -4,6 +4,7 @@
 ;; end of a level when the last of its bosses dies.
 
 val thinkers = import "../thinkers.atm"
+val pls = import "../players.atm"
 
 ```:prelude.c
 #include "doomstat.h"
@@ -77,7 +78,7 @@ func boss_death (s) {
         return(nil)
     }
     val player = loop i in `:number.integer MAXPLAYERS` {
-        until `:boolean playeringame[$i:int] && players[$i:int].health > 0`
+        until `:boolean playeringame[$i:int]` && (pls.PL[i].health > 0)
     }
     if !player {
         return(nil)

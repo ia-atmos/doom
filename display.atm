@@ -11,6 +11,7 @@
 ;; the start of the engine stays.
 
 import "game/thinkers.atm"
+val pls = import "game/players.atm"
 val bar = import "st.atm"
 
 ```:prelude.c
@@ -65,6 +66,7 @@ func display () {
     val level = (state == LEVEL) && `:boolean gametic`      ;; a level that runs
     val map = `:boolean automapactive`
     if level {
+        pls.view()
         `HU_Erase();`
         if map {
             `AM_Drawer();`

@@ -14,6 +14,7 @@
 ;; P_SetupLevel, which calls `setup` by doom_fn.
 
 import "thinkers.atm"
+val pls = import "players.atm"
 
 ```:prelude.c
 #define P_SetupLevel P_SetupLevel_C
@@ -111,9 +112,12 @@ func setup (episode, map) {
     `totalkills = totalitems = totalsecret = wminfo.maxfrags = 0;`
     `wminfo.partime = 180;`
     loop i in MAXPLAYERS {
-        `players[$i:int].killcount = players[$i:int].secretcount = players[$i:int].itemcount = 0;`
+        val pl = pls.PL[i]
+        set pl.killcount = 0
+        set pl.secretcount = 0
+        set pl.itemcount = 0
     }
-    `players[consoleplayer].viewz = 1;`     ;; the player's think sets it
+    set pls.me().viewz = 1     ;; the player's think sets it
     `S_Start();`                            ;; before the memory goes
     `Z_FreeTags(PU_LEVEL, PU_PURGELEVEL-1);`
     `P_InitThinkers();`

@@ -52,37 +52,10 @@ void WI_Start (wbstartstruct_t* wbs) {
 void WI_Ticker (void) { doom_emit("wi.tic");  }
 void WI_Drawer (void) { doom_emit("wi.draw"); }
 void WI_End    (void) { doom_emit("wi.end");  }
-
-// A player pressed fire or use in this tic (and was not holding it).
-static int wi_accel (void) {
-    int ret = 0;
-    for (int i=0; i<MAXPLAYERS; i++) {
-        player_t* player = &players[i];
-        if (!playeringame[i]) {
-            continue;
-        }
-        if (player->cmd.buttons & BT_ATTACK) {
-            if (!player->attackdown) {
-                ret = 1;
-            }
-            player->attackdown = true;
-        } else {
-            player->attackdown = false;
-        }
-        if (player->cmd.buttons & BT_USE) {
-            if (!player->usedown) {
-                ret = 1;
-            }
-            player->usedown = true;
-        } else {
-            player->usedown = false;
-        }
-    }
-    return ret;
-}
 ```
 
 val patch = import "patch.atm"
+val pls = import "game/players.atm"
 val rnd = import "game/random.atm"
 
 ;; DRAWING
@@ -696,6 +669,24 @@ task WI_Map () {
     await false                ;; the engine takes some tics to leave
 }
 
+;; If a player pressed fire or use in this tic (and was not holding it).
+func pressed () {
+    var any = false
+    loop p, pl in pls.PL {
+        if `:boolean playeringame[$p:int]` {
+            val b = pl.cmd.buttons
+            val fire = bit.and(b, `:number.integer BT_ATTACK`) != 0
+            val use  = bit.and(b, `:number.integer BT_USE`) != 0
+            if (fire && !pl.attackdown) || (use && !pl.usedown) {
+                set any = true
+            }
+            set pl.attackdown = fire
+            set pl.usedown = use
+        }
+    }
+    any
+}
+
 ;; AN INTERMISSION
 
 task WI_Intermission () {
@@ -717,7 +708,7 @@ task WI_Intermission () {
     }
 
     spawn {
-        loop on :wi.tic until `:boolean wi_accel()` {
+        loop on :wi.tic until pressed() {
             emit :wi.accel
         }
     }

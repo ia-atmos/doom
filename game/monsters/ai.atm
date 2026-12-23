@@ -16,6 +16,7 @@
 import bit
 val fx = import "../../fx.atm"
 import "../thinkers.atm"
+val pls = import "../players.atm"
 val rnd = import "../random.atm"
 val map = import "../map.atm"
 val collide = import "../collide.atm"
@@ -369,7 +370,7 @@ func look_for_players (s, allaround) {
             set c = c + 1
             ifs {
                 first => { set found = false }
-                `:boolean players[$ll:int].health <= 0` => {}       ;; dead
+                pls.PL[ll].health <= 0 => {}       ;; dead
                 !sight.check_sight(s, `:number.integer th_find(players[$ll:int].mo)`) => {}
                 !allaround && behind(s, ll) => {}
                 else => {

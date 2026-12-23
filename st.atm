@@ -17,11 +17,13 @@
 ;;      :st.face        once per tic of a level (ST_Ticker), to the task
 ;;                      Face only
 
-import math
+import math, bit
 import "game/thinkers.atm"
 val cheat = import "cheat.atm"
+val pls = import "game/players.atm"
 val rnd = import "game/random.atm"
 val tb = import "game/table.atm"
+val items = import "game/pickups.atm"
 
 ```:prelude.c
 #include "doomdef.h"
@@ -130,20 +132,6 @@ void ST_updateFaceWidget (void) {
     }
 }
 
-// The player has a weapon that it did not have: the old ones are
-// updated, as the original did when it checked.
-static boolean oldweaponsowned[NUMWEAPONS];
-static int st_new_weapon (void) {
-    int ret = 0;
-    for (int i=0; i<NUMWEAPONS; i++) {
-        if (oldweaponsowned[i] != plyr->weaponowned[i]) {
-            ret = 1;
-            oldweaponsowned[i] = plyr->weaponowned[i];
-        }
-    }
-    return ret;
-}
-
 // The player is hurt by another: where the attacker is, as an offset of
 // the faces of a level of pain (7: ahead, 3: to the right, 4: to the
 // left).
@@ -192,9 +180,24 @@ val ST_RAMPAGE  = 7
 val ST_GOD      = 40
 val ST_DEAD     = 41
 
+;; The weapons that the player had at the last look: if it has another
+;; now (the evil grin).
+var OWNED = []
+func new_weapon () {
+    val now = pls.me().weaponowned
+    var ret = false
+    loop i, w in now {
+        if OWNED[i] != w {
+            set ret = true
+            set OWNED[i] = w
+        }
+    }
+    ret
+}
+
 ;; The first face of the level of pain of the player.
 func st_pain () {
-    val health = math.min(100, `:number plyr->health`)
+    val health = math.min(100, pls.me().health)
     8 * (((100 - health) * 5) // 101)
 }
 
@@ -222,8 +225,9 @@ task Face () {
     defer { `ST_FACE_ON = 0;` }        ;; C keeps the task with no reference: no event after its end
 
     loop on :st.face {
-        val health  = `:number plyr->health`
-        val damage  = `:number plyr->damagecount`
+        val pl      = pls.me()
+        val health  = pl.health
+        val damage  = pl.damagecount
         val muchpain = (health - BAR.health) > 20   ;; never, as in the original
 
         if prio < 10 {
@@ -232,12 +236,12 @@ task Face () {
             }
         }
         if prio < 9 {
-            if `:boolean plyr->bonuscount && st_new_weapon()` {
+            if (pl.bonuscount != 0) && new_weapon() {
                 show(8, st_pain() + ST_GRIN, 70)
             }
         }
         if prio < 8 {
-            if `:boolean plyr->damagecount && plyr->attacker && plyr->attacker != plyr->mo` {
+            if (damage != 0) && `:boolean plyr->attacker && plyr->attacker != plyr->mo` {
                 if muchpain {
                     show(7, st_pain() + ST_OUCH, 35)
                 } else {
@@ -255,7 +259,7 @@ task Face () {
             }
         }
         if prio < 6 {
-            if `:boolean plyr->attackdown` {
+            if pl.attackdown {
                 if rampage == -1 {
                     set rampage = 70
                 } else {
@@ -270,7 +274,7 @@ task Face () {
             }
         }
         if prio < 5 {
-            if `:boolean (plyr->cheats & CF_GODMODE) || plyr->powers[pw_invulnerability]` {
+            if pl.god || (pl.powers.invulnerability != 0) {
                 show(4, ST_GOD, 1)
             }
         }
@@ -307,6 +311,18 @@ func typed (c) {
     cheat.key(c, `:number.integer (signed char) ST_EV->data2`)
 }
 
+;; All the weapons, all the ammunition, and an armor.
+func arm (pl, points, class) {
+    set pl.armorpoints = points
+    set pl.armortype = class
+    loop i in #pl.weaponowned {
+        set pl.weaponowned[i] = true
+    }
+    loop i, n in pl.maxammo {
+        set pl.ammo[i] = n
+    }
+}
+
 ;; THE CHEATS (ST_Responder): a key of a cheat that ends it. Alone, not
 ;; in nightmare: god, all weapons and ammo (and keys), a music, no clip,
 ;; a power (or none again), the chainsaw, the position; and the change
@@ -322,40 +338,40 @@ func st_responder () {
     if !`:boolean ST_EV->type == ev_keydown` {
         return(false)
     }
+    val pl = pls.me()
     if `:boolean !netgame && gameskill != sk_nightmare` {
         ifs {
             typed(CHEATS.god) => {
-                `plyr->cheats ^= CF_GODMODE;`
-                if `:boolean plyr->cheats & CF_GODMODE` {
+                set pl.god = !pl.god
+                if pl.god {
                     `if (plyr->mo) plyr->mo->health = deh_god_mode_health;`
-                    `plyr->health = deh_god_mode_health; plyr->message = DEH_String(STSTR_DQDON);`
+                    set pl.health = `:number.integer deh_god_mode_health`
+                    `pl_say(DEH_String(STSTR_DQDON));`
                 } else {
-                    `plyr->message = DEH_String(STSTR_DQDOFF);`
+                    `pl_say(DEH_String(STSTR_DQDOFF));`
                 }
             }
             typed(CHEATS.ammo_only) => {
-                `plyr->armorpoints = deh_idfa_armor; plyr->armortype = deh_idfa_armor_class;`
-                `for (int i = 0; i < NUMWEAPONS; i++) plyr->weaponowned[i] = true;`
-                `for (int i = 0; i < NUMAMMO; i++) plyr->ammo[i] = plyr->maxammo[i];`
-                `plyr->message = DEH_String(STSTR_FAADDED);`
+                arm(pl, `:number.integer deh_idfa_armor`, `:number.integer deh_idfa_armor_class`)
+                `pl_say(DEH_String(STSTR_FAADDED));`
             }
             typed(CHEATS.ammo) => {
-                `plyr->armorpoints = deh_idkfa_armor; plyr->armortype = deh_idkfa_armor_class;`
-                `for (int i = 0; i < NUMWEAPONS; i++) plyr->weaponowned[i] = true;`
-                `for (int i = 0; i < NUMAMMO; i++) plyr->ammo[i] = plyr->maxammo[i];`
-                `for (int i = 0; i < NUMCARDS; i++) plyr->cards[i] = true;`
-                `plyr->message = DEH_String(STSTR_KFAADDED);`
+                arm(pl, `:number.integer deh_idkfa_armor`, `:number.integer deh_idkfa_armor_class`)
+                loop i in #pl.cards {
+                    set pl.cards[i] = true
+                }
+                `pl_say(DEH_String(STSTR_KFAADDED));`
             }
             typed(CHEATS.mus) => {
-                `plyr->message = DEH_String(STSTR_MUS);`
+                `pl_say(DEH_String(STSTR_MUS));`
                 st_music(CHEATS.mus.got[0], CHEATS.mus.got[1])
             }
             typed(if `:boolean logical_gamemission == doom` => CHEATS.noclip => CHEATS.noclip2) => {
-                `plyr->cheats ^= CF_NOCLIP;`
-                if `:boolean plyr->cheats & CF_NOCLIP` {
-                    `plyr->message = DEH_String(STSTR_NCON);`
+                set pl.noclip = !pl.noclip
+                if pl.noclip {
+                    `pl_say(DEH_String(STSTR_NCON));`
                 } else {
-                    `plyr->message = DEH_String(STSTR_NCOFF);`
+                    `pl_say(DEH_String(STSTR_NCOFF));`
                 }
             }
             else => nil
@@ -363,22 +379,24 @@ func st_responder () {
         ;; the powers: a power, or none again (the berserk to nothing)
         loop i in 6 {
             if typed(POWERS[i]) {
+                val w = pls.POWERS[i]
                 ifs {
-                    `:boolean !plyr->powers[$i:int]` => `P_GivePower(plyr, $i:int);`
-                    i != `:number.integer pw_strength` => `plyr->powers[$i:int] = 1;`
-                    else => `plyr->powers[$i:int] = 0;`
+                    pl.powers[w] == 0 => items.give_power(`:number.integer consoleplayer`, w)
+                    w != :strength    => { set pl.powers[w] = 1 }
+                    else              => { set pl.powers[w] = 0 }
                 }
-                `plyr->message = DEH_String(STSTR_BEHOLDX);`
+                `pl_say(DEH_String(STSTR_BEHOLDX));`
             }
         }
         ifs {
-            typed(POWERS[6]) => `plyr->message = DEH_String(STSTR_BEHOLD);`
+            typed(POWERS[6]) => `pl_say(DEH_String(STSTR_BEHOLD));`
             typed(CHEATS.choppers) => {
-                `plyr->weaponowned[wp_chainsaw] = true; plyr->powers[pw_invulnerability] = true;`
-                `plyr->message = DEH_String(STSTR_CHOPPERS);`
+                set pl.weaponowned[pls.WP.chainsaw] = true
+                set pl.powers.invulnerability = 1
+                `pl_say(DEH_String(STSTR_CHOPPERS));`
             }
             typed(CHEATS.mypos) => {
-                `{ static char buf[ST_MSGWIDTH]; M_snprintf(buf, sizeof(buf), "ang=0x%x;x,y=(0x%x,0x%x)", players[consoleplayer].mo->angle, players[consoleplayer].mo->x, players[consoleplayer].mo->y); plyr->message = buf; }`
+                `{ char buf[ST_MSGWIDTH]; M_snprintf(buf, sizeof(buf), "ang=0x%x;x,y=(0x%x,0x%x)", players[consoleplayer].mo->angle, players[consoleplayer].mo->x, players[consoleplayer].mo->y); pl_say(buf); }`
             }
             else => nil
         }
@@ -398,14 +416,14 @@ func st_music (a, b) {
     if `:boolean gamemode == commercial || gameversion < exe_ultimate` {
         val n = ((a - zero) * 10) + (b - zero)
         if (n > 35) && `:boolean gameversion >= exe_doom_1_8` {
-            `plyr->message = DEH_String(STSTR_NOMUS);`
+            `pl_say(DEH_String(STSTR_NOMUS));`
         } else {
             `S_ChangeMusic(mus_runnin + $n:int - 1, 1);`
         }
     } else {
         val n = ((a - one) * 9) + (b - one)
         if n > 31 {
-            `plyr->message = DEH_String(STSTR_NOMUS);`
+            `pl_say(DEH_String(STSTR_NOMUS));`
         } else {
             `S_ChangeMusic(mus_e1m1 + $n:int, 1);`
         }
@@ -434,7 +452,7 @@ func st_clev (x, y) {
         (map >= 1) && (map <= 40)
     }
     if ok {
-        `plyr->message = DEH_String(STSTR_CLEV);`
+        `pl_say(DEH_String(STSTR_CLEV));`
         `G_DeferedInitNew(gameskill, $epsd:int, $map:int);`
     }
 }
@@ -443,23 +461,28 @@ func st_clev (x, y) {
 ;; ammo of the weapon, the keys, the face, the frags), the health of
 ;; before.
 func st_ticker () {
+    val pl = pls.me()
     set BAR.random = rnd.rest()
-    val am = (tb.WEAPONS[`:number.integer plyr->readyweapon`]).ammo
-    set BAR.ammo = if am == `:number.integer am_noammo` => nil => am
+    val am = (tb.WEAPONS[pl.readyweapon]).ammo
+    set BAR.ammo = if am == pls.AM.none => nil => am
     ;; a key: its skull, else its card
     loop i in 3 {
-        set BAR.keys[i] = `:number.integer plyr->cards[$i:int + 3] ? $i:int + 3 : plyr->cards[$i:int] ? $i:int : -1`
+        set BAR.keys[i] = ifs {
+            pl.cards[i + 3] => i + 3
+            pl.cards[i]     => i
+            else            => -1
+        }
     }
     `ST_updateFaceWidget();`
     set BAR.arms = !`:boolean deathmatch`
     ;; the frags: of the others, less of itself
     var frags = 0
     loop i in `:number.integer MAXPLAYERS` {
-        val f = `:number.integer plyr->frags[$i:int]`
+        val f = pl.frags[i]
         set frags = if i == `:number.integer consoleplayer` => (frags - f) => (frags + f)
     }
     set BAR.frags = frags
-    set BAR.health = `:number.integer plyr->health`
+    set BAR.health = pl.health
 }
 
 ;; ST_doPaletteStuff: the color of the screen: red by the damage (or the
@@ -467,16 +490,18 @@ func st_ticker () {
 ;; suit (blinking at its end); in Chex Quest, green for red. Set when it
 ;; changes.
 func st_palette () {
-    var cnt = `:number.integer plyr->damagecount`
-    if `:boolean plyr->powers[pw_strength]` {
-        val bzc = 12 - `:number.integer (plyr->powers[pw_strength] >> 6)`
+    val pl = pls.me()
+    val suit = pl.powers.ironfeet
+    var cnt = pl.damagecount
+    if pl.powers.strength != 0 {
+        val bzc = 12 - bit.shr(pl.powers.strength, 6)
         if bzc > cnt {
             set cnt = bzc
         }
     }
     val red = `:number.integer STARTREDPALS`
     val nred = `:number.integer NUMREDPALS`
-    val bonus = `:number.integer plyr->bonuscount`
+    val bonus = pl.bonuscount
     var palette = ifs {
         cnt != 0 => {
             val p = `:number.integer ($cnt:int + 7) >> 3`
@@ -487,7 +512,7 @@ func st_palette () {
             val n = `:number.integer NUMBONUSPALS`
             (if p >= n => (n - 1) => p) + `:number.integer STARTBONUSPALS`
         }
-        `:boolean plyr->powers[pw_ironfeet] > 4*32 || plyr->powers[pw_ironfeet] & 8` => `:number.integer RADIATIONPAL`
+        (suit > (4 * 32)) || (bit.and(suit, 8) != 0) => `:number.integer RADIATIONPAL`
         else => 0
     }
     if `:boolean gameversion == exe_chex` && (palette >= red) && (palette < (red + nred)) {
@@ -605,13 +630,16 @@ func start () {
         `I_SetPalette(W_CacheLumpNum(lu_palette, PU_CACHE));`
     }
     set started = true
-    `plyr = &players[consoleplayer]; memcpy(oldweaponsowned, plyr->weaponowned, sizeof(oldweaponsowned));`
+    val pl = pls.me()
+    `plyr = &players[consoleplayer];`
+    set OWNED = []
+    new_weapon()
     set BAR.first = true
     set BAR.face = 0
     set BAR.palette = -1
     set BAR.health = -1
     set BAR.keys = [-1, -1, -1]
-    set BAR.ammo = (tb.WEAPONS[`:number.integer plyr->readyweapon`]).ammo
+    set BAR.ammo = (tb.WEAPONS[pl.readyweapon]).ammo
     icons()
 }
 
@@ -625,15 +653,16 @@ val AMMO_Y = &[173, 179, 191, 185]
 ;; ST_drawWidgets: what is on the bar: the numbers always, the icons if
 ;; they changed, or all of it.
 func draw_bar (all) {
+    val pl = pls.me()
     val dm = `:boolean deathmatch`
     val am = BAR.ammo
-    number(GFX.tall, 3, 44, 171, if am => `:number.integer plyr->ammo[$am:int]` => NOTHING)
+    number(GFX.tall, 3, 44, 171, if am => pl.ammo[am] => NOTHING)
     loop i, y in AMMO_Y {
-        number(GFX.short, 3, 288, y, `:number.integer plyr->ammo[$i:int]`)
-        number(GFX.short, 3, 314, y, `:number.integer plyr->maxammo[$i:int]`)
+        number(GFX.short, 3, 288, y, pl.ammo[i])
+        number(GFX.short, 3, 314, y, pl.maxammo[i])
     }
-    percent(90, 171, `:number.integer plyr->health`, all)
-    percent(221, 171, `:number.integer plyr->armorpoints`, all)
+    percent(90, 171, pl.health, all)
+    percent(221, 171, pl.armorpoints, all)
     if all || (ICONS.arms != BAR.arms) {
         val g = GFX.arms
         if BAR.arms {
@@ -645,7 +674,7 @@ func draw_bar (all) {
     }
     if !dm {
         loop i, w in ICONS.weapons {
-            show_icon(w, `:number.integer plyr->weaponowned[$i:int + 1]`, all)
+            show_icon(w, if pl.weaponowned[i + 1] => 1 => 0, all)
         }
     }
     show_icon(ICONS.face, BAR.face, all)
