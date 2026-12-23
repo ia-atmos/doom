@@ -8,8 +8,8 @@
 ;;
 ;; The functions of C that the engine calls (P_SetupPsprites,
 ;; P_DropWeapon, the actions of the table) call this module: a directed
-;; event to its task. A row whose action is not one of here (the super
-;; shotgun of p_enemy.c, or one that DeHackEd put there) calls it in C,
+;; event to its task. A row whose action is not one of here (one of a
+;; thing, that DeHackEd put there) calls it by its name in C,
 ;; as before. The player and its thing are structs of C still.
 
 import bit
@@ -80,7 +80,7 @@ void P_DropWeapon (player_t* pl) {
 enum { WA_NONE, WA_READY, WA_REFIRE, WA_RELOAD, WA_LOWER, WA_RAISE,
        WA_FLASH, WA_PUNCH, WA_SAW, WA_MISSILE, WA_BFG, WA_PLASMA,
        WA_PISTOL, WA_SHOTGUN, WA_SHOTGUN2, WA_CGUN, WA_LIGHT0, WA_LIGHT1,
-       WA_LIGHT2, WA_BFGSOUND, WA_OTHER };
+       WA_LIGHT2, WA_BFGSOUND, WA_OPEN2, WA_LOAD2, WA_CLOSE2, WA_OTHER };
 
 static void wp_act (int a, player_t* p, pspdef_t* psp) {
     if (!WP_ON) return;
@@ -109,6 +109,9 @@ void A_Light0 (player_t* p, pspdef_t* s)       { wp_act(WA_LIGHT0, p, s); }
 void A_Light1 (player_t* p, pspdef_t* s)       { wp_act(WA_LIGHT1, p, s); }
 void A_Light2 (player_t* p, pspdef_t* s)       { wp_act(WA_LIGHT2, p, s); }
 void A_BFGsound (player_t* p, pspdef_t* s)     { wp_act(WA_BFGSOUND, p, s); }
+void A_OpenShotgun2 (player_t* p, pspdef_t* s)  { wp_act(WA_OPEN2, p, s); }
+void A_LoadShotgun2 (player_t* p, pspdef_t* s)  { wp_act(WA_LOAD2, p, s); }
+void A_CloseShotgun2 (player_t* p, pspdef_t* s) { wp_act(WA_CLOSE2, p, s); }
 
 
 #define PL(p) (&players[p])
@@ -179,6 +182,9 @@ val WA = [
     .[:light1] = `:number.integer WA_LIGHT1`,
     .[:light2] = `:number.integer WA_LIGHT2`,
     .[:bfg_sound] = `:number.integer WA_BFGSOUND`,
+    .[:open_shotgun2] = `:number.integer WA_OPEN2`,
+    .[:load_shotgun2] = `:number.integer WA_LOAD2`,
+    .[:close_shotgun2] = `:number.integer WA_CLOSE2`,
 ]
 func action (st) {
     val a = (tb.ROWS[st]).act
@@ -481,6 +487,13 @@ set ACTIONS = [
     .[`:number.integer WA_LIGHT1`] = \(p, k) { `PL($p:int)->extralight = 1;` },
     .[`:number.integer WA_LIGHT2`] = \(p, k) { `PL($p:int)->extralight = 2;` },
     .[`:number.integer WA_BFGSOUND`] = \(p, k) { `S_StartSound(MO($p:int), sfx_bfg);` },
+    ;; the super shotgun opens, takes two shells, and closes
+    .[`:number.integer WA_OPEN2`] = \(p, k) { `S_StartSound(MO($p:int), sfx_dbopn);` },
+    .[`:number.integer WA_LOAD2`] = \(p, k) { `S_StartSound(MO($p:int), sfx_dbload);` },
+    .[`:number.integer WA_CLOSE2`] = \(p, k) {
+        `S_StartSound(MO($p:int), sfx_dbcls);`
+        ACTIONS[`:number.integer WA_REFIRE`](p, k)
+    },
 ]
 
 ;; THE WEAPON OF A PLAYER, AS TASKS

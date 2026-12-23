@@ -1,0 +1,658 @@
+;; THE MONSTERS OF DOOM 2
+;;
+;; The actions of the rows of the monsters that came with Doom 2, and of
+;; three of Doom that no map of the shareware has: the lost soul, the
+;; cyberdemon and the spider mastermind (p_enemy.c, which leaves the
+;; build). These monsters go by the table (game/rows.atm): each action is
+;; a call from its row.
+;;
+;; A thing is its slot. The target and the tracer of a thing are pointers
+;; of C, nil here if there is none.
+
+import bit
+val fx = import "../../fx.atm"
+val thinkers = import "../thinkers.atm"
+val rnd = import "../random.atm"
+val map = import "../map.atm"
+val collide = import "../collide.atm"
+val sight = import "../sight.atm"
+val tb = import "../table.atm"
+val spawner = import "../spawn.atm"
+val ai = import "ai.atm"
+
+```:prelude.c
+#include "doomstat.h"
+#include "g_game.h"
+#include "p_local.h"
+#include "s_sound.h"
+#include "sounds.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
+
+// The actions, by their names in the table of states: X(<name of C>,
+// <function of the program>).
+#define D2_ACTS \
+    X(A_CPosAttack, cpos_attack)    X(A_CPosRefire, cpos_refire) \
+    X(A_SpidRefire, spid_refire)    X(A_BspiAttack, bspi_attack) \
+    X(A_CyberAttack, cyber_attack)  X(A_SkelWhoosh, skel_whoosh) \
+    X(A_SkelFist, skel_fist)        X(A_SkelMissile, skel_missile) \
+    X(A_Tracer, tracer_turn)        X(A_VileChase, vile_chase) \
+    X(A_VileStart, vile_start)      X(A_VileTarget, vile_target) \
+    X(A_VileAttack, vile_attack)    X(A_StartFire, fire_start) \
+    X(A_Fire, fire)                 X(A_FireCrackle, fire_crackle) \
+    X(A_FatRaise, fat_raise)        X(A_FatAttack1, fat_attack1) \
+    X(A_FatAttack2, fat_attack2)    X(A_FatAttack3, fat_attack3) \
+    X(A_SkullAttack, skull_attack)  X(A_PainAttack, pain_attack) \
+    X(A_PainDie, pain_die)          X(A_KeenDie, keen_die) \
+    X(A_Hoof, hoof)                 X(A_Metal, metal) \
+    X(A_BabyMetal, baby_metal)      X(A_BrainAwake, brain_awake) \
+    X(A_BrainPain, brain_pain)      X(A_BrainScream, brain_scream) \
+    X(A_BrainExplode, brain_explode) X(A_BrainDie, brain_die) \
+    X(A_BrainSpit, brain_spit)      X(A_SpawnSound, cube_sound) \
+    X(A_SpawnFly, cube_fly)
+
+#define X(c, f) static AVal D2_##f = A_NIL_INIT; void c (mobj_t* mo) { doom_fn(D2_##f, 1, th_find(mo)); }
+D2_ACTS
+#undef X
+
+mobj_t* P_SubstNullMobj (mobj_t* mo);
+
+// The slot of a thing (-1: none), or of the dummy that stands for none.
+static int d2_slot (mobj_t* mo) { return mo ? th_find(mo) : -1; }
+static int d2_subst (mobj_t* mo) {
+    mo = P_SubstNullMobj(mo);
+    int s = th_find(mo);
+    return (s >= 0) ? s : th_add(mo);
+}
+
+static void d2_door (int tag, int kind) {       // a line that is not of the map
+    line_t junk;
+    junk.tag = tag;
+    EV_DoDoor(&junk, kind);
+}
+```
+
+val FRACUNIT     = fx.unit
+val ANG90        = `:number.integer ANG90`
+val MISSILERANGE = `:number.integer MISSILERANGE`
+
+func random () { rnd.play() }
+func slot (n) { if n == -1 => nil => n }
+
+func x_of (s) { `:number.integer MO($s:int)->x` }
+func y_of (s) { `:number.integer MO($s:int)->y` }
+func z_of (s) { `:number.integer MO($s:int)->z` }
+func angle (s) { `:number.integer (int) MO($s:int)->angle` }
+func set_angle (s, a) { `MO($s:int)->angle = $a:int;` }
+
+;; The target of `s`, or the dummy of P_SubstNullMobj, which is nowhere.
+func some_target (s) { `:number.integer d2_subst(MO($s:int)->target)` }
+func tracer (s) { slot(`:number.integer d2_slot(MO($s:int)->tracer)`) }
+func dead (s) { `:boolean MO($s:int)->health <= 0` }
+
+func sound (s, snd) { `S_StartSound(MO($s:int), $snd:int);` }
+func loud (snd) { `S_StartSound(NULL, $snd:int);` }     ;; heard everywhere
+
+;; `v` by the cosine and by the sine of the angle `a`.
+func along (v, a) {
+    val n = fx.ushr(a, `:number.integer ANGLETOFINESHIFT`)
+    [x = fx.mul(v, `:number.integer finecosine[$n:int]`), y = fx.mul(v, `:number.integer finesine[$n:int]`)]
+}
+
+;; The momentum of `s` in the plane: `speed` in its angle.
+func set_speed (s, speed) {
+    val m = along(speed, angle(s))
+    val x = m.x
+    val y = m.y
+    `MO($s:int)->momx = $x:int; MO($s:int)->momy = $y:int;`
+}
+
+;; The row of the thing `s` lasts up to `n` tics less, by chance.
+func shorter (s, n) {
+    val r = bit.and(random(), n)
+    `MO($s:int)->tics -= $r:int; if (MO($s:int)->tics < 1) MO($s:int)->tics = 1;`
+}
+
+func to_row (s, t) {
+    val st = tb.at(t)
+    `P_SetMobjState(MO($s:int), $st:int);`
+}
+
+func hurt (who, s, damage) {
+    `P_DamageMobj(MO($who:int), MO($s:int), MO($s:int), $damage:int);`
+}
+
+;; THE GUNS
+
+;; A_CPosAttack: the chaingunner fires a bullet, with an error.
+func cpos_attack (s) {
+    if ai.target(s) == nil {
+        return(nil)
+    }
+    sound(s, `:number.integer sfx_shotgn`)
+    ai.face_target(s)
+    val a = angle(s)
+    val slope = collide.aim_line_attack(s, a, MISSILERANGE)
+    val err = a + bit.shl(rnd.sub(), 20)
+    collide.line_attack(s, err, MISSILERANGE, slope, ((random() % 5) + 1) * 3)
+}
+
+;; It fires on, by chance (`n` of 256) or while its target lives and is
+;; seen; else it goes back to the chase.
+func refire (s, n) {
+    ai.face_target(s)
+    if random() < n {
+        return(nil)
+    }
+    val t = ai.target(s)
+    if (t == nil) || dead(t) || !sight.check_sight(s, t) {
+        val see = tb.kind(s).rows.see
+        `P_SetMobjState(MO($s:int), $see:int);`
+    }
+}
+func cpos_refire (s) { refire(s, 40) }
+func spid_refire (s) { refire(s, 10) }
+
+;; A missile of the kind `k`, at the target.
+func shoot (s, k) {
+    val t = ai.target(s)
+    if t != nil {
+        ai.face_target(s)
+        spawner.spawn_missile(s, t, k)
+    }
+}
+func bspi_attack (s)  { shoot(s, `:number.integer MT_ARACHPLAZ`) }
+func cyber_attack (s) { shoot(s, `:number.integer MT_ROCKET`) }
+
+;; THE STEPS THAT ARE HEARD: a row of the chase with a sound.
+func hoof (s) {
+    sound(s, `:number.integer sfx_hoof`)
+    ai.chase(s)
+}
+func metal (s) {
+    sound(s, `:number.integer sfx_metal`)
+    ai.chase(s)
+}
+func baby_metal (s) {
+    sound(s, `:number.integer sfx_bspwlk`)
+    ai.chase(s)
+}
+
+;; THE REVENANT: its fist, and its missile, which follows the target.
+
+func skel_whoosh (s) {
+    if ai.target(s) != nil {
+        ai.face_target(s)
+        sound(s, `:number.integer sfx_skeswg`)
+    }
+}
+
+func skel_fist (s) {
+    val t = ai.target(s)
+    if t != nil {
+        ai.face_target(s)
+        if ai.check_melee_range(s) {
+            val damage = ((random() % 10) + 1) * 6
+            sound(s, `:number.integer sfx_skepch`)
+            hurt(t, s, damage)
+        }
+    }
+}
+
+;; A_SkelMissile: from above its shoulder, a step ahead.
+func skel_missile (s) {
+    val t = ai.target(s)
+    if t != nil {
+        ai.face_target(s)
+        `MO($s:int)->z += 16*FRACUNIT;`
+        val m = spawner.spawn_missile(s, t, `:number.integer MT_TRACER`)
+        `MO($s:int)->z -= 16*FRACUNIT;`
+        `MO($m:int)->x += MO($m:int)->momx; MO($m:int)->y += MO($m:int)->momy;`
+        `MO($m:int)->tracer = MO($s:int)->target;`
+    }
+}
+
+;; How much the missile turns at a time.
+val TURN = 0xc000000
+
+;; If the angle `a` is more than half a turn ahead of `b`: to the right.
+func right_of (a, b) {
+    `:boolean (uint32_t) $a:int - (uint32_t) $b:int > 0x80000000u`
+}
+
+;; A_Tracer: every fourth tic, the missile leaves a puff and a smoke, and
+;; turns a bit to its target, and up or down.
+func tracer_turn (s) {
+    if `:boolean gametic & 3` {
+        return(nil)
+    }
+    spawner.spawn_puff(x_of(s), y_of(s), z_of(s))
+    val smoke = spawner.spawn_mobj(`:number.integer MO($s:int)->x - MO($s:int)->momx`,
+        `:number.integer MO($s:int)->y - MO($s:int)->momy`, z_of(s), `:number.integer MT_SMOKE`)
+    `MO($smoke:int)->momz = FRACUNIT;`
+    shorter(smoke, 3)
+
+    val t = tracer(s)
+    if (t == nil) || dead(t) {
+        return(nil)
+    }
+    val to = `:number.integer (int) R_PointToAngle2(MO($s:int)->x, MO($s:int)->y, MO($t:int)->x, MO($t:int)->y)`
+    if to != angle(s) {
+        val right = right_of(to, angle(s))
+        set_angle(s, if right => angle(s) - TURN => angle(s) + TURN)
+        ;; not past it
+        val past = if right => `:boolean (uint32_t) $to:int - MO($s:int)->angle < 0x80000000u` => right_of(to, angle(s))
+        if past {
+            set_angle(s, to)
+        }
+    }
+    val speed = tb.kind(s).speed
+    set_speed(s, speed)
+    var dist = map.aprox_distance(x_of(t) - x_of(s), y_of(t) - y_of(s)) // speed
+    if dist < 1 {
+        set dist = 1
+    }
+    val slope = (z_of(t) + (40 * FRACUNIT) - z_of(s)) // dist
+    if slope < `:number.integer MO($s:int)->momz` {
+        `MO($s:int)->momz -= FRACUNIT/8;`
+    } else {
+        `MO($s:int)->momz += FRACUNIT/8;`
+    }
+}
+
+;; THE ARCH-VILE: it raises the dead, and burns its target.
+
+;; PIT_VileCheck: if the corpse `t` lies still near (x, y), and there is
+;; room for it alive.
+func raisable (t, x, y) {
+    val still = `:boolean (MO($t:int)->flags & MF_CORPSE) && MO($t:int)->tics == -1`
+    if !still || (tb.kind(t).rows.raise == 0) {
+        return(false)
+    }
+    val dist = tb.kind(t).radius + (tb.KINDS[`:number.integer MT_VILE`]).radius
+    if (abs(x_of(t) - x) > dist) || (abs(y_of(t) - y) > dist) {
+        return(false)
+    }
+    `MO($t:int)->momx = MO($t:int)->momy = 0;`
+    `MO($t:int)->height <<= 2;`
+    val fits = collide.check_position(t, x_of(t), y_of(t))
+    `MO($t:int)->height >>= 2;`
+    fits
+}
+func abs (v) { if v < 0 => -v => v }
+
+;; The first corpse to raise a step ahead of `s`, by the blocks around, or
+;; nil.
+func corpse_ahead (s) {
+    val dir = `:number.integer MO($s:int)->movedir`
+    if dir == ai.DI_NODIR {
+        return(nil)
+    }
+    val speed = tb.kind(s).speed
+    val x = x_of(s) + (speed * ai.XSPEED[dir])
+    val y = y_of(s) + (speed * ai.YSPEED[dir])
+    val far = `:number.integer MAXRADIUS*2`
+    val shift = `:number.integer MAPBLOCKSHIFT`
+    val ox = x - `:number.integer bmaporgx`
+    val oy = y - `:number.integer bmaporgy`
+    var found = nil
+    loop bx in (bit.shr(ox - far, shift), bit.shr(ox + far, shift) + 1) {
+        loop by in (bit.shr(oy - far, shift), bit.shr(oy + far, shift) + 1) {
+            map.block_things(bx, by, \(t) {
+                if raisable(t, x, y) {
+                    set found = t
+                }
+                found == nil
+            })
+            until found != nil
+        }
+        until found != nil
+    }
+    found
+}
+
+;; A_VileChase: a corpse ahead rises, as its kind is born; else a step of
+;; the chase.
+func vile_chase (s) {
+    val t = corpse_ahead(s)
+    if t == nil {
+        ai.chase(s)
+        return(nil)
+    }
+    `{ mobj_t* target = MO($s:int)->target; MO($s:int)->target = MO($t:int);`
+    `  A_FaceTarget(MO($s:int)); MO($s:int)->target = target; }`
+    to_row(s, :vile.heal.1)
+    sound(t, `:number.integer sfx_slop`)
+    val k = tb.kind(t)
+    val raise = k.rows.raise
+    val flags = k.flags
+    val health = k.health
+    `P_SetMobjState(MO($t:int), $raise:int);`
+    `MO($t:int)->height <<= 2; MO($t:int)->flags = $flags:int;`
+    `MO($t:int)->health = $health:int; MO($t:int)->target = NULL;`
+}
+
+func vile_start (s) { sound(s, `:number.integer sfx_vilatk`) }
+
+;; A_VileTarget: the fire is born, far away (at the x of the target twice,
+;; as in the original), and goes to it.
+func vile_target (s) {
+    val t = ai.target(s)
+    if t != nil {
+        ai.face_target(s)
+        val f = spawner.spawn_mobj(x_of(t), x_of(t), z_of(t), `:number.integer MT_FIRE`)
+        `MO($s:int)->tracer = MO($f:int);`
+        `MO($f:int)->target = MO($s:int); MO($f:int)->tracer = MO($s:int)->target;`
+        fire(f)
+    }
+}
+
+;; A_Fire: the fire `f` stays ahead of who burns (its tracer), while the
+;; arch-vile (its target) sees it.
+func fire (f) {
+    val t = tracer(f)
+    if (t == nil) || !sight.check_sight(some_target(f), t) {
+        return(nil)
+    }
+    val d = along(24 * FRACUNIT, angle(t))
+    val x = x_of(t) + d.x
+    val y = y_of(t) + d.y
+    val mo = `:atmos a_ptr(MO($f:int))`
+    map.unset_position(mo)
+    `MO($f:int)->x = $x:int; MO($f:int)->y = $y:int; MO($f:int)->z = MO($t:int)->z;`
+    map.set_position(mo)
+}
+func fire_start (f) {
+    sound(f, `:number.integer sfx_flamst`)
+    fire(f)
+}
+func fire_crackle (f) {
+    sound(f, `:number.integer sfx_flame`)
+    fire(f)
+}
+
+;; A_VileAttack: the target, if it is still seen, is hurt and thrown up,
+;; and the fire blasts between the two.
+func vile_attack (s) {
+    val t = ai.target(s)
+    if t == nil {
+        return(nil)
+    }
+    ai.face_target(s)
+    if !sight.check_sight(s, t) {
+        return(nil)
+    }
+    sound(s, `:number.integer sfx_barexp`)
+    hurt(t, s, 20)
+    `MO($s:int)->target->momz = 1000*FRACUNIT/MO($s:int)->target->info->mass;`
+    val f = tracer(s)
+    if f != nil {
+        val d = along(24 * FRACUNIT, angle(s))
+        val dx = d.x
+        val dy = d.y
+        `MO($f:int)->x = MO($s:int)->target->x - $dx:int; MO($f:int)->y = MO($s:int)->target->y - $dy:int;`
+        collide.radius_attack(f, s, 70)
+    }
+}
+
+;; THE MANCUBUS: three times two balls, more and less apart.
+
+val FATSPREAD = ANG90 // 8
+
+func fat_raise (s) {
+    ai.face_target(s)
+    sound(s, `:number.integer sfx_manatk`)
+}
+
+;; A ball at the target, turned by `turn` (nil: as it goes).
+func fat_shot (s, t, turn) {
+    val m = spawner.spawn_missile(s, t, `:number.integer MT_FATSHOT`)
+    if turn {
+        set_angle(m, angle(m) + turn)
+        set_speed(m, tb.kind(m).speed)
+    }
+}
+func fat_attack1 (s) {
+    ai.face_target(s)
+    set_angle(s, angle(s) + FATSPREAD)
+    val t = some_target(s)
+    fat_shot(s, t, nil)
+    fat_shot(s, t, FATSPREAD)
+}
+func fat_attack2 (s) {
+    ai.face_target(s)
+    set_angle(s, angle(s) - FATSPREAD)
+    val t = some_target(s)
+    fat_shot(s, t, nil)
+    fat_shot(s, t, -FATSPREAD * 2)
+}
+func fat_attack3 (s) {
+    ai.face_target(s)
+    val t = some_target(s)
+    fat_shot(s, t, -(FATSPREAD // 2))
+    fat_shot(s, t, FATSPREAD // 2)
+}
+
+;; THE LOST SOUL, AND THE PAIN ELEMENTAL, WHICH SPITS IT
+
+val SKULLSPEED = 20 * FRACUNIT
+
+;; A_SkullAttack: the soul flies at its target as a missile.
+func skull_attack (s) {
+    val t = ai.target(s)
+    if t == nil {
+        return(nil)
+    }
+    `MO($s:int)->flags |= MF_SKULLFLY;`
+    sound(s, tb.kind(s).sounds.attack)
+    ai.face_target(s)
+    set_speed(s, SKULLSPEED)
+    var dist = map.aprox_distance(x_of(t) - x_of(s), y_of(t) - y_of(s)) // SKULLSPEED
+    if dist < 1 {
+        set dist = 1
+    }
+    `MO($s:int)->momz = (MO($t:int)->z + (MO($t:int)->height >> 1) - MO($s:int)->z) / $dist:int;`
+}
+
+;; How many things of the kind `k` the level has.
+func count (k) {
+    var n = 0
+    thinkers.find_thing(\(s) {
+        if `:boolean MO($s:int)->type == $k:int` {
+            set n = n + 1
+        }
+        false
+    })
+    n
+}
+
+;; A_PainShootSkull: a soul, born ahead at the angle `a`, unless the level
+;; has more than 20; it dies at once if it has no room.
+func spit_soul (s, a) {
+    val kind = `:number.integer MT_SKULL`
+    if count(kind) > 20 {
+        return(nil)
+    }
+    val far = (4 * FRACUNIT) + ((3 * (tb.kind(s).radius + (tb.KINDS[kind]).radius)) // 2)
+    val d = along(far, a)
+    val m = spawner.spawn_mobj(x_of(s) + d.x, y_of(s) + d.y, z_of(s) + (8 * FRACUNIT), kind)
+    if !collide.try_move(m, x_of(m), y_of(m)) {
+        hurt(m, s, 10000)
+        return(nil)
+    }
+    `MO($m:int)->target = MO($s:int)->target;`
+    skull_attack(m)
+}
+func pain_attack (s) {
+    if ai.target(s) != nil {
+        ai.face_target(s)
+        spit_soul(s, angle(s))
+    }
+}
+func pain_die (s) {
+    ai.fall(s)
+    spit_soul(s, angle(s) + ANG90)
+    spit_soul(s, angle(s) + (ANG90 * 2))
+    spit_soul(s, angle(s) + (ANG90 * 3))
+}
+
+;; COMMANDER KEEN: the last one to die opens the doors of the tag 666.
+func keen_die (s) {
+    ai.fall(s)
+    val other = thinkers.find_thing(\(o) {
+        (o != s) && `:boolean MO($o:int)->type == MO($s:int)->type && MO($o:int)->health > 0`
+    })
+    if other == nil {
+        `d2_door(666, vld_open);`
+    }
+}
+
+;; THE BRAIN, THE LAST BOSS: its eye spits cubes to the spots of the map,
+;; one after the other, and each turns into a monster there.
+
+var next_spot = 0       ;; the spot of the next cube
+var held = false        ;; in the easy skills, every second cube only
+
+;; The spots, in the order of the thinkers. (The original keeps them when
+;; the eye wakes; a load would leave it with none.)
+func spots () {
+    val v = []
+    thinkers.find_thing(\(s) {
+        if `:boolean MO($s:int)->type == MT_BOSSTARGET` {
+            set v[+] = s
+        }
+        false
+    })
+    v
+}
+
+func brain_awake (s) {
+    set next_spot = 0
+    loud(`:number.integer sfx_bossit`)
+}
+func brain_pain (s) { loud(`:number.integer sfx_bospn`) }
+func brain_die (s) { `G_ExitLevel();` }
+
+;; A blast of the death of the brain, at (x, y): a rocket that goes up.
+func blast (x, y) {
+    val z = 128 + (random() * 2 * FRACUNIT)
+    val m = spawner.spawn_mobj(x, y, z, `:number.integer MT_ROCKET`)
+    val up = random() * 512
+    `MO($m:int)->momz = $up:int;`
+    to_row(m, :brainexplode.1)
+    shorter(m, 7)
+}
+
+;; A_BrainScream: a row of blasts along its wall.
+func brain_scream (s) {
+    var x = x_of(s) - (196 * FRACUNIT)
+    loop {
+        until x >= (x_of(s) + (320 * FRACUNIT))
+        blast(x, y_of(s) - (320 * FRACUNIT))
+        set x = x + (8 * FRACUNIT)
+    }
+    loud(`:number.integer sfx_bosdth`)
+}
+func brain_explode (s) {
+    val x = x_of(s) + (rnd.sub() * 2048)
+    blast(x, y_of(s))
+}
+
+;; A_BrainSpit: a cube to the next spot, which counts its rows until it
+;; arrives (`reactiontime`).
+func brain_spit (s) {
+    set held = !held
+    if !held && `:boolean gameskill <= sk_easy` {
+        return(nil)
+    }
+    val v = spots()
+    if #v == 0 {
+        `I_Error("A_BrainSpit: numbraintargets was 0 (vanilla crashes here)");`
+    }
+    val t = v[next_spot]
+    set next_spot = (next_spot + 1) % #v
+    val m = spawner.spawn_missile(s, t, `:number.integer MT_SPAWNSHOT`)
+    `MO($m:int)->target = MO($t:int);`
+    `MO($m:int)->reactiontime = ((MO($t:int)->y - MO($s:int)->y) / MO($m:int)->momy) / MO($m:int)->state->tics;`
+    loud(`:number.integer sfx_bospit`)
+}
+
+;; The monsters of a cube: up to which number of 256, by chance.
+val CUBE = [
+    [50,  `:number.integer MT_TROOP`],  [90,  `:number.integer MT_SERGEANT`],
+    [120, `:number.integer MT_SHADOWS`], [130, `:number.integer MT_PAIN`],
+    [160, `:number.integer MT_HEAD`],   [162, `:number.integer MT_VILE`],
+    [172, `:number.integer MT_UNDEAD`], [192, `:number.integer MT_BABY`],
+    [222, `:number.integer MT_FATSO`],  [246, `:number.integer MT_KNIGHT`],
+    [256, `:number.integer MT_BRUISER`],
+]
+func cube_monster () {
+    val r = random()
+    loop _, c in CUBE {
+        if r < c[0] {
+            return(c[1])
+        }
+    }
+}
+
+;; A_SpawnFly: the cube, when it arrives: a fire, a monster that wakes at
+;; once and kills what is there, and the cube goes.
+func cube_fly (s) {
+    if `:boolean --MO($s:int)->reactiontime` {
+        return(nil)
+    }
+    val t = some_target(s)
+    val x = x_of(t)
+    val y = y_of(t)
+    val z = z_of(t)
+    val f = spawner.spawn_mobj(x, y, z, `:number.integer MT_SPAWNFIRE`)
+    sound(f, `:number.integer sfx_telept`)
+    val m = spawner.spawn_mobj(x, y, z, cube_monster())
+    if ai.look_for_players(m, true) {
+        val see = tb.kind(m).rows.see
+        `P_SetMobjState(MO($m:int), $see:int);`
+    }
+    collide.teleport_move(m, x_of(m), y_of(m))
+    `P_RemoveMobj(MO($s:int));`
+}
+func cube_sound (s) {
+    sound(s, `:number.integer sfx_boscub`)
+    cube_fly(s)
+}
+
+`D2_cpos_attack = $cpos_attack; a_inc(D2_cpos_attack);`
+`D2_cpos_refire = $cpos_refire; a_inc(D2_cpos_refire);`
+`D2_spid_refire = $spid_refire; a_inc(D2_spid_refire);`
+`D2_bspi_attack = $bspi_attack; a_inc(D2_bspi_attack);`
+`D2_cyber_attack = $cyber_attack; a_inc(D2_cyber_attack);`
+`D2_skel_whoosh = $skel_whoosh; a_inc(D2_skel_whoosh);`
+`D2_skel_fist = $skel_fist; a_inc(D2_skel_fist);`
+`D2_skel_missile = $skel_missile; a_inc(D2_skel_missile);`
+`D2_tracer_turn = $tracer_turn; a_inc(D2_tracer_turn);`
+`D2_vile_chase = $vile_chase; a_inc(D2_vile_chase);`
+`D2_vile_start = $vile_start; a_inc(D2_vile_start);`
+`D2_vile_target = $vile_target; a_inc(D2_vile_target);`
+`D2_vile_attack = $vile_attack; a_inc(D2_vile_attack);`
+`D2_fire_start = $fire_start; a_inc(D2_fire_start);`
+`D2_fire = $fire; a_inc(D2_fire);`
+`D2_fire_crackle = $fire_crackle; a_inc(D2_fire_crackle);`
+`D2_fat_raise = $fat_raise; a_inc(D2_fat_raise);`
+`D2_fat_attack1 = $fat_attack1; a_inc(D2_fat_attack1);`
+`D2_fat_attack2 = $fat_attack2; a_inc(D2_fat_attack2);`
+`D2_fat_attack3 = $fat_attack3; a_inc(D2_fat_attack3);`
+`D2_skull_attack = $skull_attack; a_inc(D2_skull_attack);`
+`D2_pain_attack = $pain_attack; a_inc(D2_pain_attack);`
+`D2_pain_die = $pain_die; a_inc(D2_pain_die);`
+`D2_keen_die = $keen_die; a_inc(D2_keen_die);`
+`D2_hoof = $hoof; a_inc(D2_hoof);`
+`D2_metal = $metal; a_inc(D2_metal);`
+`D2_baby_metal = $baby_metal; a_inc(D2_baby_metal);`
+`D2_brain_awake = $brain_awake; a_inc(D2_brain_awake);`
+`D2_brain_pain = $brain_pain; a_inc(D2_brain_pain);`
+`D2_brain_scream = $brain_scream; a_inc(D2_brain_scream);`
+`D2_brain_explode = $brain_explode; a_inc(D2_brain_explode);`
+`D2_brain_die = $brain_die; a_inc(D2_brain_die);`
+`D2_brain_spit = $brain_spit; a_inc(D2_brain_spit);`
+`D2_cube_sound = $cube_sound; a_inc(D2_cube_sound);`
+`D2_cube_fly = $cube_fly; a_inc(D2_cube_fly);`
+
+[]

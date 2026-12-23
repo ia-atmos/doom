@@ -1,7 +1,7 @@
 # What is still C
 
-On 2026-12-22, after slice 6 and after the port of all of it but A2
-and C (marked Done). The goal of the author:
+On 2026-12-23, after slice 6 and after the port of all of it but C
+(marked Done). The goal of the author:
 everything but the graphics engine in Atmos. Lines of functions are
 counted without comments and blanks; lines of files, whole. What the
 tests reach was seen with a breakpoint on each function named, over the
@@ -11,8 +11,8 @@ tests reach was seen with a breakpoint on each function named, over the
 
 | # | What | Lines | Where | Covered by a test |
 |---|------|-------|-------|-------------------|
-| A1 | **Done** (`game/monsters/deaths.atm`). The end of a boss level (`A_BossDeath`, `CheckBossEnd`), the blast (`A_Explode`), the cry of the player (`A_PlayerScream`) | 129 | `p_enemy.c` | `boss`, `baron`, the demos; not the ends of Doom 2 and of the other episodes |
-| A2 | The actions of the monsters of Doom 2, and of the lost soul: arch-vile, revenant, mancubus, arachnotron, cyberdemon, pain elemental, Keen, the brain and its cubes, the super shotgun | 590 | `p_enemy.c` | No: the shareware WAD has no such monster |
+| A1 | **Done** (`game/monsters/deaths.atm`). The end of a boss level (`A_BossDeath`, `CheckBossEnd`), the blast (`A_Explode`), the cry of the player (`A_PlayerScream`) | 129 | `p_enemy.c` | `boss`, `baron`, the demos; the ends of Doom 2, `fd-map07`; not the ones of the other episodes |
+| A2 | **Done** (`game/monsters/doom2.atm`; they go by the table, not by tasks). The actions of the monsters of Doom 2, and of the lost soul: arch-vile, revenant, mancubus, arachnotron, cyberdemon, pain elemental, Keen, the brain and its cubes, the super shotgun | 590 | `p_enemy.c` | Yes, by Freedoom (`fd-*`), but `A_StartFire`, which the original never calls |
 | A3 | **Done** (`game/specials/sectors.atm`). A floor or a ceiling that moves and crushes (`T_MovePlane`) | 136 | `p_floor.c` | Yes |
 | A4 | **Done** (`game/specials/sectors.atm`; the overrun of the donut stays, as it reads the memory of C). The search of the sectors around (`P_Find*`, `getSector`, ...), the overrun of the donut | 226 | `p_spec.c` | Yes, but the overrun of the donut |
 | A5 | **Done** (`game/specials/teleport.atm`). The teleport (`EV_Teleport`) | 132 (file) | `p_telept.c` | `teleport` |
@@ -50,7 +50,8 @@ by the engine itself (Freedoom, HacX, Chex Quest, the French Doom 2,
 Doom 1.2). A monster or a weapon whose rows have another order or other
 actions goes by the table, and not by its task. The test `deh` covers
 `-deh`; a WAD with the same patch as a lump gave the same trace, by hand
-(the engine refuses `-file` with the shareware).
+(the engine refuses `-file` with the shareware), and the tests of Freedoom
+load the lump of its WAD.
 
 ## E. Stays in C, by the plan or the author
 

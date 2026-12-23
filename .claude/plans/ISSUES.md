@@ -117,5 +117,7 @@ no decision needed), **done**, **closed** (settled with no change),
 | 116 | Slice 3, the player and its weapons | done 2026-12-17 |
 | 117 | Slice 4, the objects and the monsters | done 2026-12-18 |
 | 118 | C files included with renamed functions: their internal calls go to C | done 2026-12-22 (guards) |
-| 119 | What is still C (`doc/c-left.md`) | A1, A3 to A11, B, D done 2026-12-22; the rest open |
+| 119 | What is still C (`doc/c-left.md`) | A, B, D done 2026-12-23; the state (C) open |
 | 120 | A walk of the thinkers in a pass read freed ones (test `boss`) | done 2026-12-22 |
+| 121 | The monsters of Doom 2 as tasks (`doc/doom2-labels.md`) | shown 2026-12-23 |
+| 122 | A monster that is being raised ignored a hit (test `fd-vile`) | done 2026-12-23 |

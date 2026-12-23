@@ -1,0 +1,15 @@
+# The fist of the revenant and the rockets of the cyberdemon, near and
+# with time, against a player that nothing hurts (iddqd). The level
+# starts at frame 41.
+50 press i
+51 press d
+52 press d
+53 press q
+54 press d
+60 spawn 5 100
+62 wake 5
+420 hurt 5 10000
+460 spawn 21 200
+462 wake 21
+900 hurt 21 100000
+1080 quit
