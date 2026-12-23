@@ -10,8 +10,9 @@
 ;; the next level and its par time, the victory, the text of Doom 2.
 ;;
 ;; g_game.c is included, with these left out of it (G_GAME_ATM); the rest
-;; of it stays C until its part. The player and its thing are structs of C; a spot is
-;; a pointer to a map thing of C (`:native.pointer`).
+;; of it stays C until its part. The players are records (players.atm),
+;; their things structs of C; a spot is a pointer to a map thing of C
+;; (`:native.pointer`).
 
 import bit, math, to
 val fx = import "../fx.atm"

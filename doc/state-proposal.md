@@ -1,6 +1,7 @@
 # The state in Atmos: a proposal
 
-For the author's review (2026-12-23). Nothing here is implemented. It is
+For the author's review (2026-12-23). Slice 1, the players, is done (its
+result is at the end); the rest waits for the author. It is
 section C of `doc/c-left.md`, and it refines the border accepted on
 2026-12-16 (`.claude/plans/261216-doom-logic.md`, "The border with C").
 
@@ -130,8 +131,9 @@ same commit, and all the expected outputs identical.
   players and things. Each case is found by a search per field, before
   the field moves.
 - **The variant of the study** (`var.atm`) runs the original `p_mobj.c`,
-  over a whole `mobj_t`, with the modules of the main build. It does not
-  survive slice 2 as it is.
+  over a whole `mobj_t`, with the modules of the main build. Its
+  players already need a copy to C and back around each move (slice 1);
+  it does not survive slice 2 as it is.
 
 ## To decide
 
@@ -143,3 +145,29 @@ same commit, and all the expected outputs identical.
    and stays in the history of git, recommended: the main build has the
    zombieman as a task since slice 4 of the logic; (b) it is ported to
    the records too.
+
+## Slice 1, the players: the result
+
+Done on 2026-12-23 (`8a5e8e3`), by V1: `game/players.atm` has the four
+records, and `view` copies what is drawn before each frame. `mo` and
+`attacker` stay in C, as pointers, until the things move.
+
+The cost, against `4e193b1`:
+
+| Demo | Before | After | |
+|---|---|---|---|
+| demo1, no drawing | 20,611 M instructions | 20,835 M | +1.1% |
+| demo3, no drawing | 10,101 M | 10,198 M | +1.0% |
+| demo3, drawing | 12,680 M | 12,811 M | +1.0% |
+| demo3, no drawing | 1,569 ms | 1,528 ms | -2.6% |
+| demo3, drawing | 2,183 ms | 2,023 ms | -7.3% |
+| Freedoom demo2, no drawing | 11,065 ms | 10,987 ms | -0.7% |
+
+The instructions are exact (callgrind, the start included). The times
+are the best of a few runs on a shared machine, so differences of a few
+percent there are noise: the players cost nothing that can be felt.
+
+This does not measure the things. There are one to four players in a
+level, and hundreds of things, whose fields are asked for about 4,000
+times a tic: the estimate of 20% for the slices 2 and 3 stands, neither
+confirmed nor denied.
