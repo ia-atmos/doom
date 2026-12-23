@@ -1,0 +1,34 @@
+# The monsters of Doom 2 with guns, and the bosses of Doom.
+# Each is born ahead of a player that nothing hurts (iddqd), fights,
+# is hurt a little, more, and dies. The level starts at frame 41.
+50 press i
+51 press d
+52 press d
+53 press q
+54 press d
+58 spawn 10 250        # CHAINGUY
+60 wake 10
+188 hurt 10 1
+191 hurt 10 20
+233 hurt 10 10000
+293 spawn 23 250        # WOLFSS
+295 wake 23
+423 hurt 23 1
+426 hurt 23 20
+468 hurt 23 10000
+528 spawn 19 300        # SPIDER
+530 wake 19
+688 hurt 19 1
+691 hurt 19 200
+733 hurt 19 10000
+793 spawn 21 300        # CYBORG
+795 wake 21
+953 hurt 21 1
+956 hurt 21 300
+998 hurt 21 10000
+1058 spawn 20 300        # BABY
+1060 wake 20
+1188 hurt 20 1
+1191 hurt 20 60
+1233 hurt 20 10000
+1293 quit

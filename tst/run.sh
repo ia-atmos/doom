@@ -7,7 +7,8 @@
 #     SKIP="a b" tst/run.sh   all but these
 #     tst/run.sh -r [<name>]  records the expected outputs (and the shots)
 #
-# A test <name> is:
+# A test fd-<name> is of Freedoom (wad/freedoom2.wad), for what Doom 2 has
+# and the shareware lacks; the others are of DOOM1.WAD. A test <name> is:
 #
 #     tst/<name>.args      the arguments of the engine (one line; @TST@ is
 #                          this directory)
@@ -28,7 +29,6 @@
 TST=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(dirname "$TST")
 BIN=${BIN:-$ROOT/out/doom-tst}
-WAD=$ROOT/wad/DOOM1.WAD
 
 RECORD=0
 if [ "$1" = "-r" ]; then
@@ -37,7 +37,6 @@ if [ "$1" = "-r" ]; then
 fi
 
 [ -x "$BIN" ] || { echo "$BIN: not built (make)"; exit 1; }
-[ -f "$WAD" ] || { echo "$WAD: not there (./wad.sh)"; exit 1; }
 
 if [ $# -eq 0 ]; then
     # SKIP: names of tests to leave out, separated by blanks
@@ -49,6 +48,9 @@ for name in "$@"; do
     [ -f "$TST/$name.args" ] || { echo "FAIL  $name: no such test"; FAIL=1; continue; }
     EXP="$TST/$name.trace"
     [ -n "$C" ] && [ -f "$TST/$name.c.trace" ] && EXP="$TST/$name.c.trace"
+    WAD=$ROOT/wad/DOOM1.WAD
+    case $name in fd-*) WAD=$ROOT/wad/freedoom2.wad ;; esac
+    [ -f "$WAD" ] || { echo "FAIL  $name: no $WAD (./wad.sh, ./wad.sh freedoom2)"; FAIL=1; continue; }
     DIR=$(mktemp -d)
     echo "show_endoom 0" > "$DIR/extra.cfg"
     [ -f "$TST/$name.cfg" ] && cat "$TST/$name.cfg" >> "$DIR/extra.cfg"

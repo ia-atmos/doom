@@ -1,0 +1,12 @@
+# The end of MAP07: the last mancubus lowers a floor, the last
+# arachnotron raises another. The level starts at frame 41.
+50 press i
+51 press d
+52 press d
+53 press q
+54 press d
+68 wake 8
+318 hurt 8 10000
+278 wake 20
+528 hurt 20 10000
+718 quit

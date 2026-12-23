@@ -53,7 +53,7 @@ for s in "$@"; do
         case $s:$n in
             var:save|var:menu|asan-var:save|asan-var:menu) ;;   # no saves in the variant
             var:deh|asan-var:deh) ;;    # its zombieman has its actions in its code (var/zombie.atm)
-            reload:demo*) ;;                                    # a load ends a demo
+            reload:demo*|reload:fd-demo*) ;;                                    # a load ends a demo
             *) echo "$s $n" ;;
         esac
     done

@@ -1,5 +1,11 @@
 #!/bin/sh
-# Fetches the shareware DOOM1.WAD (version 1.9) into wad/DOOM1.WAD.
+# Fetches the game data into wad/:
+#
+#     ./wad.sh              the shareware DOOM1.WAD (version 1.9)
+#     ./wad.sh freedoom2    freedoom2.wad (Freedoom 0.13.0: Phase 2), for
+#                           the tests of what Doom 2 has (tst/fd-*)
+#
+# Freedoom is free software (a BSD license, freedoom.github.io).
 #
 # The file is not in the repository: id Software allows its free
 # distribution, but its license is not an open one.
@@ -9,6 +15,22 @@
 # Whatever the source, the result must have the SHA-1 below.
 
 set -e
+
+if [ "$1" = freedoom2 ]; then
+    OUT=$(dirname "$0")/wad/freedoom2.wad
+    FD_SHA1=975f781e6d801c0a23e3caa33f70493efe68a880
+    fd_ok () { [ -f "$1" ] && [ "$(sha1sum "$1" | cut -d' ' -f1)" = "$FD_SHA1" ]; }
+    fd_ok "$OUT" && { echo "$OUT: already there"; exit 0; }
+    mkdir -p "$(dirname "$OUT")"
+    TMP=$(mktemp -d)
+    trap 'rm -rf "$TMP"' EXIT
+    curl -fsSL -o "$TMP/f.zip" https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip
+    unzip -q -j "$TMP/f.zip" '*/freedoom2.wad' -d "$TMP"
+    fd_ok "$TMP/freedoom2.wad" || { echo "freedoom2.wad: wrong checksum" >&2; exit 1; }
+    cp "$TMP/freedoom2.wad" "$OUT"
+    echo "$OUT: fetched"
+    exit 0
+fi
 
 SHA1=5b2e249b9c5133ec987b3ea77596381dc0d6bc1d
 DIR=$(dirname "$0")/wad

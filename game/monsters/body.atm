@@ -12,7 +12,7 @@
 ;;      chase                       loses its target            stand
 ;;      melee, missile              its rows end                chase
 ;;      stand, chase, melee,        :mo.pain (hurt, by chance)  pain
-;;        missile, pain
+;;        missile, pain, raise
 ;;      pain                        its rows end                chase
 ;;      any of the above            :mo.die                     death, or
 ;;                                                              xdeath
@@ -185,6 +185,9 @@ task Life (s, k, at) {
             watching :mo.pain {                     ;; a pain again: the pain again
                 ::pain::
                 await Rows(s, k.pain, false)
+                goto ::chase::
+                ::rise::                            ;; raised, it may be hurt or die again
+                await Rows(s, k.raise, false)
                 ::chase::
                 loop {
                     ::walk::
@@ -221,9 +224,7 @@ task Life (s, k, at) {
         ::gibs::
         await Rows(s, [first=tb.at(:gibs.1), acts=[false]], false)
     }
-    ::raise::
-    await Rows(s, k.raise, false)
-    goto [::mortal::, [[::fight::, [[::hurt::, [::chase::]]]]]]
+    goto [::mortal::, [[::fight::, [[::hurt::, [::rise::]]]]]]
 }
 
 ;; The path of the life where the row `st` is: where a load resumes it.
@@ -239,7 +240,7 @@ func path_of (k, st) {
         has(k.pain)    => fight(::pain::)
         has(k.xdeath)  => [::dead::, [[::rot::, [[::death::, [::xdying::]]]]]]
         has(k.death)   => [::dead::, [[::rot::, [[::death::, [::dying::]]]]]]
-        has(k.raise)   => ::raise::
+        has(k.raise)   => fight(::rise::)
         st == tb.at(:gibs.1) => [::dead::, [::gibs::]]
         else => {
             `I_Error("monster: a row of no phase of its kind: %d", $st:int);`

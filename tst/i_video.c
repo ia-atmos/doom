@@ -52,6 +52,12 @@
 //                              under the player takes the special <n>
 //     <frame> frags <n>        after <frame>, inside a level: the frags of
 //                              the player over the player 1 (below 0, too)
+//     <frame> hurt <type> <n>  after <frame>, inside a level: the player
+//                              hurts by <n> each living thing of the type
+//                              <type>
+//     <frame> wake <type>      after <frame>, inside a level: a noise of
+//                              the player where each living thing of the
+//                              type <type> is
 //     <frame> spawn <type> <d> after <frame>, inside a level: a thing of
 //                              the type <type> (its number, mobjtype_t)
 //                              on the floor, <d> units in front of the
@@ -369,6 +375,15 @@ static void TST_Load (const char *file)
         {
             TST_Add(frame, TST_CALL, 0, "frags");
             tst_cmds[tst_ncmds - 1].n = atoi(arg);
+        }
+        else if (n >= 3 && (!strcmp(cmd, "hurt") || !strcmp(cmd, "wake")))
+        {
+            tst_cmd_t *c;
+            TST_Add(frame, TST_CALL, 0, cmd);
+            c = &tst_cmds[tst_ncmds - 1];
+            c->line = atoi(arg);
+            c->n = 0;
+            sscanf(buf, "%*d %*s %*s %d", &c->n);
         }
         else if (n >= 3 && !strcmp(cmd, "spawn"))
         {
@@ -722,6 +737,27 @@ static void TST_Call (tst_cmd_t* cmd)
             if (*c == '\0') break;
         }
         playeringame[1] = false;
+        return;
+    }
+    if (!strcmp(cmd->file, "hurt") || !strcmp(cmd->file, "wake"))
+    {
+        // the things of now, and not the ones that a death makes
+        static mobj_t* them[1024];
+        int n = 0;
+        thinker_t* th;
+        mobj_t* pmo = players[consoleplayer].mo;
+        for (th = P_FirstThinker(); th != NULL && n < 1024; th = P_NextThinker(th))
+        {
+            mobj_t* mo = (mobj_t*) th;
+            if (th->function.acp1 == (actionf_p1) P_MobjThinker
+                && mo->type == cmd->line && mo->health > 0)
+                them[n++] = mo;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            if (cmd->file[0] == 'w') P_NoiseAlert(pmo, them[i]);
+            else if (them[i]->health > 0) P_DamageMobj(them[i], pmo, pmo, cmd->n);
+        }
         return;
     }
     if (!strcmp(cmd->file, "frags"))

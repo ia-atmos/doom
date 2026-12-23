@@ -1,0 +1,18 @@
+# Four pain elementals, until the lost souls are the most that a level
+# can have; then their deaths. The level starts at frame 41.
+50 press i
+51 press d
+52 press d
+53 press q
+54 press d
+58 spawn 22 200
+60 wake 22
+63 spawn 22 260
+65 wake 22
+68 spawn 22 320
+70 wake 22
+73 spawn 22 380
+75 wake 22
+758 hurt 22 10000
+818 hurt 18 10000
+878 quit

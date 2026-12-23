@@ -23,14 +23,15 @@
 TST=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(dirname "$TST")
 BIN=${BIN:-$ROOT/out/doom-tst}
-WAD=$ROOT/wad/DOOM1.WAD
 N=${N:-35}
 [ $# -eq 0 ] && set -- level death
-[ "$1" = all ] && set -- $(cd "$TST" && ls *.args | sed 's/\.args$//' | grep -v '^demo')
+[ "$1" = all ] && set -- $(cd "$TST" && ls *.args | sed 's/\.args$//' | grep -v '^demo\|^fd-demo')
 
 # run <binary> <name> <script> <trace>
 run () {
     D=$(mktemp -d)
+    WAD=$ROOT/wad/DOOM1.WAD
+    case $2 in fd-*) WAD=$ROOT/wad/freedoom2.wad ;; esac
     echo "show_endoom 0" > "$D/extra.cfg"
     [ -f "$TST/$2.cfg" ] && cat "$TST/$2.cfg" >> "$D/extra.cfg"
     (
