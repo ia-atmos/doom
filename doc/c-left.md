@@ -36,7 +36,8 @@ tests reach was seen with a breakpoint on each function named, over the
 
 The control is of the program, the data mostly not: the things,
 the sectors, the lines and the sides are structs of C, which the renderer
-reads (the players are records since 2026-12-23: `game/players.atm`). Some 2,550 lines of the 12,700 of the program
+reads (the players are records since 2026-12-23, `game/players.atm`, and what
+is not drawn of a thing, `game/objs.atm`). Some 2,550 lines of the 12,700 of the program
 outside the preludes hold a native literal, most to read or write a
 field. The preludes have 3,780 lines of C: the glue, and also code
 (`save.atm`, 552; `menu.atm`, 257; `hu.atm`, 192). What would move, and its

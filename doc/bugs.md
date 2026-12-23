@@ -48,6 +48,17 @@ AddressSanitizer; no test of the shareware does it.
 
 The fix: the index wraps, as the tangent does, at half a turn.
 
+## Bug 4: a reference to a thing that went
+
+A thing keeps who it is after (`target`, `tracer`) as a pointer, and
+nothing clears it when that thing goes (`P_RemoveMobj`): the original
+then reads memory that was freed. Found on 2026-12-23 by reading, when
+the references moved to Atmos; no test reaches it.
+
+The fix, in the program only (`game/objs.atm`): a thing that went is no
+thing, so a monster looks for another target, and a missile has no
+shooter. The engine all in C keeps the pointers.
+
 ## The check
 
 A build of the engine all in C with AddressSanitizer, over the test

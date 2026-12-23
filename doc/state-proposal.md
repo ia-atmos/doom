@@ -1,7 +1,8 @@
 # The state in Atmos: a proposal
 
-For the author's review (2026-12-23). Slice 1, the players, is done (its
-result is at the end); the rest waits for the author. It is
+For the author's review (2026-12-23). Slices 1 (the players) and 2
+(the things, what is not drawn) are done, with their results at the end;
+the rest waits for the author. It is
 section C of `doc/c-left.md`, and it refines the border accepted on
 2026-12-16 (`.claude/plans/261216-doom-logic.md`, "The border with C").
 
@@ -75,7 +76,8 @@ reads the structs at each tic, so the tests call `view` at each tic.
 A target, a tracer, an attacker. The runtime has counts and no collector
 of cycles (`doc/manual.md` of the language), and two monsters that aim
 at each other are a cycle. So a reference stays the number of the thing,
-as today, and `things[n]` gives its record.
+as today, and `things[n]` gives its record. (Slice 2 did it another way:
+the reference is the record, and a thing that goes lets its own go.)
 
 The original never clears a reference to a thing that was removed. What
 the program answers then has to stay as it is today, frame by frame: the
@@ -174,3 +176,34 @@ This does not measure the things. There are one to four players in a
 level, and hundreds of things, whose fields are asked for about 4,000
 times a tic: the estimate of 20% for the slices 2 and 3 stands, neither
 confirmed nor denied.
+
+## Slice 2, the things, what is not drawn: the result
+
+Done on 2026-12-23 (`d32b96d`, `c49caaf`): `game/objs.atm` has a record
+per thing, with its health, momentum, target, tracer, the time of its
+row, its counts and its spot on the map. The mobj_t of C keeps its
+place, size, kind, row, flags and links.
+
+The slot of a thing is given to another when it goes, so a number would
+say the wrong thing. A reference is the record itself, which lasts while
+something refers to it; the record of a thing that went has no slot, and
+no references of its own, which leaves no cycle.
+
+The cost, against `8236587` (after slice 1):
+
+| Demo | Before | After | |
+|---|---|---|---|
+| demo1, no drawing | 20,835 M instructions | 23,536 M | +13.0% |
+| demo3, no drawing | 10,198 M | 11,681 M | +14.5% |
+| demo3, no drawing | 1,183 ms | 1,347 ms | +14% |
+| demo3, drawing | 1,639 ms | 1,779 ms | +9% |
+| Freedoom demo2, no drawing | 7,852 ms | 9,467 ms | +21% |
+
+The times are the best of a few runs on a shared machine (another pair of
+runs of the Freedoom demo, before the last commit, gave +10%); the
+instructions are exact. In demo3 the reads of tables went from 3.1 to 7.4
+million, and the pointers asked of C from 8.5 to 5.0 million.
+
+So the estimate of 20% for the slices 2 and 3 was low. What is left in C
+of a thing (place, size, flags, row) is asked for about as often as what
+moved: slice 3 may cost as much again, some 15%.
