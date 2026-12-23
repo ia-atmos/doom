@@ -85,6 +85,7 @@ static void en_turn (mobj_t* a, int movedir) {
 }
 ```
 
+val T = objs.T
 val FRACBITS   = 16
 val FRACUNIT   = fx.unit
 val MELEERANGE = `:number.integer MELEERANGE`
@@ -186,7 +187,7 @@ func check_missile_range (s) {
             set_flags(s, bit.and(flags(s), bit.not(MF_JUSTHIT)))
             true
         }
-        objs.T[s].reactiontime != 0 => false        ;; not yet
+        T[s].reactiontime != 0 => false        ;; not yet
         else => {
             val kind = `:number.integer MO($s:int)->type`
             val is = \(k) { kind == k }
@@ -228,8 +229,8 @@ val YSPEED = [0, 47000, `:number.integer FRACUNIT`, 47000, 0, -47000, `:number.i
 val OPPOSITE = [4, 5, 6, 7, 0, 1, 2, 3, DI_NODIR]
 val DIAGS = [3, 1, 5, 7]                ;; nw, ne, sw, se
 
-func movedir (s) { objs.T[s].movedir }
-func set_movedir (s, d) { set objs.T[s].movedir = d }
+func movedir (s) { T[s].movedir }
+func set_movedir (s, d) { set T[s].movedir = d }
 
 ;; P_Move (step): a step of `s` in its direction. Blocked, a floater rises or
 ;; sinks to pass, and a monster uses the special lines that it touched
@@ -279,7 +280,7 @@ func step (s) {
 ;; P_TryWalk: a step, and a count of steps before the next choice.
 func try_walk (s) {
     if step(s) {
-        set objs.T[s].movecount = bit.and(random(), 15)
+        set T[s].movecount = bit.and(random(), 15)
         true
     } else {
         false
@@ -360,7 +361,7 @@ func player_slot (p) { `:number.integer th_find(players[$p:int].mo)` }
 ;; or behind but near) becomes the target of `s`; two looks at most,
 ;; from the last.
 func look_for_players (s, allaround) {
-    val me = objs.T[s]
+    val me = T[s]
     var c = 0
     val stop = bit.and(me.lastlook - 1, 3)
     var found = nil
@@ -375,7 +376,7 @@ func look_for_players (s, allaround) {
                 !sight.check_sight(s, player_slot(ll)) => {}
                 !allaround && behind(s, ll) => {}
                 else => {
-                    set me.target = objs.T[player_slot(ll)]
+                    set me.target = T[player_slot(ll)]
                     set found = true
                 }
             }
@@ -400,11 +401,11 @@ func behind (s, p) {
 ;; (heard, or seen if it is in ambush), or to a player that it sees; it
 ;; says so, and goes to chase.
 func sees (s) {
-    val me = objs.T[s]
+    val me = T[s]
     set me.threshold = 0                ;; any shot wakes it
     val who = `:number.integer en_heard(MO($s:int))`
     val seen = if (who >= 0) && has(flags(who), MF_SHOOTABLE) {
-        set me.target = objs.T[who]
+        set me.target = T[who]
         !has(flags(s), MF_AMBUSH) || sight.check_sight(s, target(s)) || look_for_players(s, false)
     } else {
         look_for_players(s, false)
@@ -444,7 +445,7 @@ func look (s) {
 ;; looks again if it lost its target, attacks if it can (melee, else
 ;; missile by chance), else walks; now and then it growls.
 func hunt (s) {
-    val me = objs.T[s]
+    val me = T[s]
     if me.reactiontime != 0 {
         set me.reactiontime -= 1
     }

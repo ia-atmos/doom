@@ -110,6 +110,8 @@ static void tg_off (void) { TG_ON = 0; }
 
 ;; THE ROWS AND THE END OF A THING
 
+val T = objs.T
+
 ;; P_SetMobjState: the thing `s` to the row `st`: for a monster that the
 ;; program plays, the event of its life that the row says; the others
 ;; step through the table. False if the thing went.
@@ -167,7 +169,7 @@ val FRACUNIT = 0x10000
 ;; at each place, and a new one of its kind.
 func nightmare (s) {
     if `:boolean (MO($s:int)->flags & MF_COUNTKILL) && respawnmonsters` {
-        val me = objs.T[s]
+        val me = T[s]
         set me.movecount += 1
         if (me.movecount >= `:number.integer 12*TICRATE`) && `:boolean !(leveltime & 31)`
             && (rnd.play() <= 4) {
@@ -178,7 +180,7 @@ func nightmare (s) {
 
 ;; P_NightmareRespawn
 func nightmare_respawn (s) {
-    val spot = objs.T[s].spawnpoint || NOWHERE
+    val spot = T[s].spawnpoint || NOWHERE
     val x = spot.x * FRACUNIT
     val y = spot.y * FRACUNIT
     if collide.check_position(s, x, y) {
@@ -190,8 +192,8 @@ func nightmare_respawn (s) {
         val options = spot.options
         `MO($again:int)->angle = ANG45 * ($angle:int / 45);`
         `if ($options:int & MTF_AMBUSH) MO($again:int)->flags |= MF_AMBUSH;`
-        set objs.T[again].spawnpoint = spot
-        set objs.T[again].reactiontime = 18
+        set T[again].spawnpoint = spot
+        set T[again].reactiontime = 18
         rows.remove(s)
     }
 }
@@ -221,7 +223,7 @@ func respawn_specials () {
         `  mobj_t* mo = P_SpawnMobj(x, y, $z:int, $i:int);`
         `  mo->angle = ANG45 * (mt->angle / 45); respawned = th_find(mo); }`
         val s = `:number.integer respawned`
-        set objs.T[s].spawnpoint = queued(`:number.integer iquetail`)
+        set T[s].spawnpoint = queued(`:number.integer iquetail`)
         `iquetail = (iquetail + 1) & (ITEMQUESIZE - 1);`
     }
 }
@@ -245,7 +247,7 @@ task Monster (s, gen, kind) {
             await :tic
             until gone()
             until motion.step(s)
-            val it = objs.T[s]
+            val it = T[s]
             if it.tics != -1 {
                 set it.tics -= 1
                 if it.tics == 0 {
@@ -277,7 +279,7 @@ task Thing (slot) {
         await :tic
         until `:boolean th_ptr($slot:int)==NULL || th_gen($slot:int)!=$gen:int`
         until motion.step(slot)
-        val it = objs.T[slot]
+        val it = T[slot]
         if it.tics != -1 {
             set it.tics -= 1
             if it.tics == 0 {

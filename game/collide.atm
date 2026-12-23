@@ -138,6 +138,7 @@ static int cl_spechit_base (void) {
 }
 ```
 
+val T = objs.T
 val FRACBITS      = 16
 val FRACUNIT      = fx.unit
 val MAPBLOCKSHIFT = FRACBITS + 7
@@ -540,7 +541,7 @@ func slide_traverse (it) {
 ;; nearest wall that its three leading corners hit, and along it, and
 ;; tries again (three times); else it moves on one axis only.
 func slide_move (s) {
-    val me = objs.T[s]
+    val me = T[s]
     set slide_mo = s
     var hits = 0
     var stair = false
@@ -859,7 +860,7 @@ func radius_attack (spot, source, damage) {
 func change_thing (t) {
     ifs {
         height_clip(t) => {}
-        objs.T[t].health <= 0 => {
+        T[t].health <= 0 => {
             val gibs = tb.at(:gibs.1)
             `P_SetMobjState(MO($t:int), $gibs:int);`
             `if (gameversion > exe_doom_1_2) MO($t:int)->flags &= ~MF_SOLID;`
@@ -874,8 +875,8 @@ func change_thing (t) {
             if (crush_change != 0) && (crush_change != false) && `:boolean !(leveltime&3)` {
                 `P_DamageMobj(MO($t:int), NULL, NULL, 10);`
                 val b = `:number.integer th_find(P_SpawnMobj(MO($t:int)->x, MO($t:int)->y, MO($t:int)->z + MO($t:int)->height/2, MT_BLOOD))`
-                set objs.T[b].momx = bit.shl(rnd.sub(), 12)
-                set objs.T[b].momy = bit.shl(rnd.sub(), 12)
+                set T[b].momx = bit.shl(rnd.sub(), 12)
+                set T[b].momy = bit.shl(rnd.sub(), 12)
             }
         }
     }

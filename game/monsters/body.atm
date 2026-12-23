@@ -119,6 +119,8 @@ void bd_pend (const char* evt) {
 }
 ```
 
+val T = objs.T
+
 ;; Calls the action `f` of the monster `s`: what it decided (a tag), or
 ;; nil. An event of C that came while it ran is emitted to the monster.
 func act (s, f) {
@@ -152,7 +154,7 @@ task Rows (s, ph, again) {
             }
         }
         set cur = false
-        if objs.T[s].tics != 0 {
+        if T[s].tics != 0 {
             await :row
         }
         set i = i + 1
@@ -175,7 +177,7 @@ func within (st, first, n) {
 ;; health at birth, if its kind has such a death (P_KillMobj).
 func in_pieces (s) {
     val k = tb.kind(s)
-    (objs.T[s].health < -k.health) && (k.rows.xdeath != 0)
+    (T[s].health < -k.health) && (k.rows.xdeath != 0)
 }
 
 ;; THE LIFE

@@ -29,6 +29,7 @@ extern int itemrespawntime[ITEMQUESIZE];
 extern int iquehead, iquetail;
 ```
 
+val T = objs.T
 val NULL = tb.at(:null)       ;; the row that removes a thing
 
 ;; Enters the row `st` of the thing `s` (game/info.atm): what the
@@ -38,7 +39,7 @@ func enter (s, st) {
     val sprite = r.sprite
     val frame = r.frame
     `MO($s:int)->state = &states[$st:int];`
-    set objs.T[s].tics = r.tics
+    set T[s].tics = r.tics
     `MO($s:int)->sprite = $sprite:int; MO($s:int)->frame = $frame:int;`
 }
 
@@ -64,7 +65,7 @@ func table (s, st0) {
                 `I_Error("P_SetMobjState: Infinite state cycle detected!");`
             }
         }
-        until (!alive || (objs.T[s].tics != 0))
+        until (!alive || (T[s].tics != 0))
     }
     alive
 }
@@ -80,7 +81,7 @@ func leave (s) {
 func remove (s) {
     if `:boolean (MO($s:int)->flags & MF_SPECIAL) && !(MO($s:int)->flags & MF_DROPPED) && MO($s:int)->type != MT_INV && MO($s:int)->type != MT_INS` {
         `memset(&itemrespawnque[iquehead], 0, sizeof(mapthing_t));`
-        val spot = objs.T[s].spawnpoint
+        val spot = T[s].spawnpoint
         if spot {
             val x = spot.x
             val y = spot.y

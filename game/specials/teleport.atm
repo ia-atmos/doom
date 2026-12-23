@@ -27,6 +27,7 @@ int EV_Teleport (line_t* line, int side, mobj_t* thing) {
 }
 ```
 
+val T = objs.T
 val FRACUNIT = `:number.integer FRACUNIT`
 val FOG = `:number.integer MT_TFOG`
 
@@ -84,7 +85,7 @@ func go (l, side, s) {
     fog(x + (20 * `:number.integer finecosine[$an:int]`), y + (20 * `:number.integer finesine[$an:int]`),
         `:number.integer MO($s:int)->z`)
     if pl {
-        set objs.T[s].reactiontime = 18      ;; a stop
+        set T[s].reactiontime = 18      ;; a stop
     }
     `MO($s:int)->angle = MO($m:int)->angle;`
     objs.stop(s)

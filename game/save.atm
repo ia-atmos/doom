@@ -522,6 +522,8 @@ static AVal sv_buttons (void) {
 }
 ```
 
+val T = objs.T
+
 ;; The index in `thinkers` of the thing of the slot `s` (nil: none), or
 ;; -1.
 func index (s) {
@@ -555,7 +557,7 @@ func save () {
     emit @:global :save.collect [out=specials]
     loop i, t in iter.kv(s.thinkers) {
         if tag(t) == :Mobj {
-            save_thing(t, objs.T[`:number.integer th_find(SV_TH[$i:int])`])
+            save_thing(t, T[`:number.integer th_find(SV_TH[$i:int])`])
         }
         if tag(t) == :Special {
             val r = specials[t.slot]
@@ -607,7 +609,7 @@ func load (s) {
         }
     }
     `sv_links($s);`
-    val by = \(i) { if i < 0 => nil => objs.T[`:number.integer th_find(SV_TH[$i:int])`] }
+    val by = \(i) { if i < 0 => nil => T[`:number.integer th_find(SV_TH[$i:int])`] }
     loop i in n {
         val t = s.thinkers[i]
         if tag(t) == :Mobj {

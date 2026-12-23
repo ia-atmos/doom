@@ -74,6 +74,7 @@ static void d2_door (int tag, int kind) {       // a line that is not of the map
 }
 ```
 
+val T = objs.T
 val FRACUNIT     = fx.unit
 val ANG90        = `:number.integer ANG90`
 val MISSILERANGE = `:number.integer MISSILERANGE`
@@ -91,7 +92,7 @@ func set_angle (s, a) { `MO($s:int)->angle = $a:int;` }
 ;; The target of `s`, or the dummy of P_SubstNullMobj, which is nowhere.
 func some_target (s) { ai.target(s) || `:number.integer d2_nowhere()` }
 val tracer = objs.tracer
-func dead (s) { objs.T[s].health <= 0 }
+func dead (s) { T[s].health <= 0 }
 
 func sound (s, snd) { `S_StartSound(MO($s:int), $snd:int);` }
 func loud (snd) { `S_StartSound(NULL, $snd:int);` }     ;; heard everywhere
@@ -105,7 +106,7 @@ func along (v, a) {
 ;; The momentum of `s` in the plane: `speed` in its angle.
 func set_speed (s, speed) {
     val m = along(speed, angle(s))
-    val me = objs.T[s]
+    val me = T[s]
     set me.momx = m.x
     set me.momy = m.y
 }
@@ -219,11 +220,11 @@ func skel_missile (s) {
         `MO($s:int)->z += 16*FRACUNIT;`
         val m = spawner.spawn_missile(s, t, `:number.integer MT_TRACER`)
         `MO($s:int)->z -= 16*FRACUNIT;`
-        val it = objs.T[m]
+        val it = T[m]
         val dx = it.momx
         val dy = it.momy
         `MO($m:int)->x += $dx:int; MO($m:int)->y += $dy:int;`
-        set it.tracer = objs.T[t]
+        set it.tracer = T[t]
     }
 }
 
@@ -242,9 +243,9 @@ func tracer_turn (s) {
         return(nil)
     }
     spawner.spawn_puff(x_of(s), y_of(s), z_of(s))
-    val me = objs.T[s]
+    val me = T[s]
     val smoke = spawner.spawn_mobj(x_of(s) - me.momx, y_of(s) - me.momy, z_of(s), `:number.integer MT_SMOKE`)
-    set objs.T[smoke].momz = FRACUNIT
+    set T[smoke].momz = FRACUNIT
     shorter(smoke, 3)
 
     val t = tracer(s)
@@ -276,7 +277,7 @@ func tracer_turn (s) {
 ;; PIT_VileCheck: if the corpse `t` lies still near (x, y), and there is
 ;; room for it alive.
 func raisable (t, x, y) {
-    val still = `:boolean MO($t:int)->flags & MF_CORPSE` && (objs.T[t].tics == -1)
+    val still = `:boolean MO($t:int)->flags & MF_CORPSE` && (T[t].tics == -1)
     if !still || (tb.kind(t).rows.raise == 0) {
         return(false)
     }
@@ -284,8 +285,8 @@ func raisable (t, x, y) {
     if (abs(x_of(t) - x) > dist) || (abs(y_of(t) - y) > dist) {
         return(false)
     }
-    set objs.T[t].momx = 0
-    set objs.T[t].momy = 0
+    set T[t].momx = 0
+    set T[t].momy = 0
     `MO($t:int)->height <<= 2;`
     val fits = collide.check_position(t, x_of(t), y_of(t))
     `MO($t:int)->height >>= 2;`
@@ -296,7 +297,7 @@ func abs (v) { if v < 0 => -v => v }
 ;; The first corpse to raise a step ahead of `s`, by the blocks around, or
 ;; nil.
 func corpse_ahead (s) {
-    val dir = objs.T[s].movedir
+    val dir = T[s].movedir
     if dir == ai.DI_NODIR {
         return(nil)
     }
@@ -331,9 +332,9 @@ func vile_chase (s) {
         return(ai.hunt(s))
     }
     ;; it turns to the corpse, and keeps its target
-    val me = objs.T[s]
+    val me = T[s]
     val old = me.target
-    set me.target = objs.T[t]
+    set me.target = T[t]
     ai.face_target(s)
     set me.target = old
     sound(t, `:number.integer sfx_slop`)
@@ -342,8 +343,8 @@ func vile_chase (s) {
     val flags = k.flags
     `P_SetMobjState(MO($t:int), $raise:int);`
     `MO($t:int)->height <<= 2; MO($t:int)->flags = $flags:int;`
-    set objs.T[t].health = k.health
-    set objs.T[t].target = nil
+    set T[t].health = k.health
+    set T[t].target = nil
     :heal
 }
 func vile_chase_row (s) {
@@ -364,9 +365,9 @@ func vile_target (s) {
     if t != nil {
         ai.face_target(s)
         val f = spawner.spawn_mobj(x_of(t), x_of(t), z_of(t), `:number.integer MT_FIRE`)
-        set objs.T[s].tracer = objs.T[f]
-        set objs.T[f].target = objs.T[s]
-        set objs.T[f].tracer = objs.T[t]
+        set T[s].tracer = T[f]
+        set T[f].target = T[s]
+        set T[f].tracer = T[t]
         fire(f)
     }
 }
@@ -411,7 +412,7 @@ func vile_attack (s) {
     if ai.target(s) == nil {
         return(nil)                     ;; the blow removed it
     }
-    set objs.T[t].momz = (1000 * FRACUNIT) // tb.kind(t).mass
+    set T[t].momz = (1000 * FRACUNIT) // tb.kind(t).mass
     val f = tracer(s)
     if f != nil {
         val d = along(24 * FRACUNIT, angle(s))
@@ -478,7 +479,7 @@ func skull_attack (s) {
     if dist < 1 {
         set dist = 1
     }
-    set objs.T[s].momz = `:number.integer (MO($t:int)->z + (MO($t:int)->height >> 1) - MO($s:int)->z) / $dist:int`
+    set T[s].momz = `:number.integer (MO($t:int)->z + (MO($t:int)->height >> 1) - MO($s:int)->z) / $dist:int`
 }
 
 ;; How many things of the kind `k` the level has.
@@ -507,7 +508,7 @@ func spit_soul (s, a) {
         hurt(m, s, 10000)
         return(nil)
     }
-    set objs.T[m].target = objs.T[s].target
+    set T[m].target = T[s].target
     skull_attack(m)
 }
 func pain_attack (s) {
@@ -564,7 +565,7 @@ func brain_die (s) { `G_ExitLevel();` }
 func blast (x, y) {
     val z = 128 + (random() * 2 * FRACUNIT)
     val m = spawner.spawn_mobj(x, y, z, `:number.integer MT_ROCKET`)
-    set objs.T[m].momz = random() * 512
+    set T[m].momz = random() * 512
     to_row(m, :brainexplode.1)
     shorter(m, 7)
 }
@@ -598,8 +599,8 @@ func brain_spit (s) {
     val t = v[next_spot]
     set next_spot = (next_spot + 1) % #v
     val m = spawner.spawn_missile(s, t, `:number.integer MT_SPAWNSHOT`)
-    val it = objs.T[m]
-    set it.target = objs.T[t]
+    val it = T[m]
+    set it.target = T[t]
     val momy = it.momy
     set it.reactiontime = `:number.integer ((MO($t:int)->y - MO($s:int)->y) / $momy:int) / MO($m:int)->state->tics`
     loud(`:number.integer sfx_bospit`)
@@ -625,7 +626,7 @@ func cube_monster () {
 
 ;; A_SpawnFly: a row of the flight of a cube: :arrived, or nil.
 func cube_fly (s) {
-    val me = objs.T[s]
+    val me = T[s]
     set me.reactiontime -= 1
     if me.reactiontime != 0 => nil => :arrived
 }

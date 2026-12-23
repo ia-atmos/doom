@@ -44,6 +44,7 @@ static boolean pl_onground;
 #define MO(p) (players[p].mo)
 ```
 
+val T = objs.T
 val PL = pls.PL
 val WP = pls.WP
 
@@ -67,7 +68,7 @@ func fine_sin (a) { `:number.integer finesine[$a:int]` }
 func fine_cos (a) { `:number.integer finecosine[$a:int]` }
 
 ;; The thing of the player `p` (objs.atm).
-func thing (p) { objs.T[`:number.integer th_find(MO($p:int))`] }
+func thing (p) { T[`:number.integer th_find(MO($p:int))`] }
 
 ;; P_Thrust: the momentum of the thing of `p` grows by `amount` at `angle`.
 func thrust (p, angle, amount) {

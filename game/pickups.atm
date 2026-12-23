@@ -58,6 +58,7 @@ void P_TouchSpecialThing (mobj_t* special, mobj_t* toucher) {
 }
 ```
 
+val T = objs.T
 val BONUSADD = 6
 val NUMAMMO  = `:number.integer NUMAMMO`
 val MAXHEALTH = `:number.integer MAXHEALTH`
@@ -81,7 +82,7 @@ func pow_sound () { `:boolean gameversion > exe_doom_1_2` }
 ;; The health of the player `p`, and of its thing, at `h`.
 func health (p, h) {
     set PL[p].health = h
-    set objs.T[`:number.integer th_find(players[$p:int].mo)`].health = h
+    set T[`:number.integer th_find(players[$p:int].mo)`].health = h
 }
 
 ;; The message of the item of sprite `m` (or MSG_MEDINEED) to the player.
@@ -350,7 +351,7 @@ func touch (s, t) {
     if (delta > `:number.integer MO($t:int)->height`) || (delta < (-8 * `:number.integer FRACUNIT`)) {
         return(nil)
     }
-    if objs.T[t].health <= 0 {
+    if T[t].health <= 0 {
         return(nil)
     }
     val p = `:number.integer MO($t:int)->player - players`

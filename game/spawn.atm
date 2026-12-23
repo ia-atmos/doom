@@ -91,6 +91,7 @@ mobj_t* P_SubstNullMobj (mobj_t* mo) {
 }
 ```
 
+val T = objs.T
 val PL = pls.PL
 val FRACBITS = 16
 val FRACUNIT = fx.unit
@@ -201,12 +202,12 @@ func spawn_map_thing () {
                     `:boolean nomonsters` && ((i == `:number.integer MT_SKULL`) || has(tb.KINDS[i], `:number.integer MF_COUNTKILL`)) => {}
                     else => {
                         val s = spawn_mobj(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, map_z(i), i)
-                        set objs.T[s].spawnpoint = [
+                        set T[s].spawnpoint = [
                             x = `:number.integer MT->x`, y = `:number.integer MT->y`,
                             angle = `:number.integer MT->angle`, type = `:number.integer MT->type`,
                             options = `:number.integer MT->options`,
                         ]
-                        val me = objs.T[s]
+                        val me = T[s]
                         if me.tics > 0 {
                             ;; the things of the map do not all move at once
                             set me.tics = 1 + (random() % me.tics)
@@ -240,7 +241,7 @@ func spawn_player () {
         map_angle(s)
         val pl = PL[p]                      ;; the new life
         `MO($s:int)->player = &players[$p:int];`
-        set objs.T[s].health = pl.health
+        set T[s].health = pl.health
         `players[$p:int].mo = MO($s:int);`
         set pl.playerstate = :live
         set pl.refire = 0
@@ -273,7 +274,7 @@ func shorter (s) {
 ;; P_SpawnPuff: the puff of a shot that hit a wall (smaller in melee).
 func spawn_puff (x, y, z) {
     val s = spawn_mobj(x, y, splash_z(z), `:number.integer MT_PUFF`)
-    set objs.T[s].momz = FRACUNIT
+    set T[s].momz = FRACUNIT
     shorter(s)
     if `:boolean attackrange == MELEERANGE` {
         to_row(s, :puff.3)
@@ -284,7 +285,7 @@ func spawn_puff (x, y, z) {
 ;; damage).
 func spawn_blood (x, y, z, damage) {
     val s = spawn_mobj(x, y, splash_z(z), `:number.integer MT_BLOOD`)
-    set objs.T[s].momz = 2 * FRACUNIT
+    set T[s].momz = 2 * FRACUNIT
     shorter(s)
     ifs {
         (damage <= 12) && (damage >= 9) => { to_row(s, :blood.2) }
@@ -297,7 +298,7 @@ func spawn_blood (x, y, z, damage) {
 ;; momentum), and explodes if it is blocked there already.
 func check_missile_spawn (s) {
     shorter(s)
-    val me = objs.T[s]
+    val me = T[s]
     val dx = bit.shr(me.momx, 1)
     val dy = bit.shr(me.momy, 1)
     val dz = bit.shr(me.momz, 1)
@@ -313,7 +314,7 @@ func launch (s, an) {
     val a = fx.ushr(an, `:number.integer ANGLETOFINESHIFT`)
     `MO($s:int)->angle = $an:int;`
     val speed = tb.kind(s).speed
-    val me = objs.T[s]
+    val me = T[s]
     set me.momx = fx.mul(speed, `:number.integer finecosine[$a:int]`)
     set me.momy = fx.mul(speed, `:number.integer finesine[$a:int]`)
 }
@@ -324,7 +325,7 @@ func spawn_missile (src, dest, kind) {
     val s = spawn_mobj(`:number.integer MO($src:int)->x`, `:number.integer MO($src:int)->y`,
                        `:number.integer MO($src:int)->z + 4*8*FRACUNIT`, kind)
     sound(s, tb.kind(s).sounds.see)
-    set objs.T[s].target = objs.T[src]
+    set T[s].target = T[src]
     var an = `:number.integer R_PointToAngle2(MO($src:int)->x, MO($src:int)->y, MO($dest:int)->x, MO($dest:int)->y)`
     if `:boolean MO($dest:int)->flags & MF_SHADOW` {
         val r = rnd.sub()
@@ -337,7 +338,7 @@ func spawn_missile (src, dest, kind) {
     if dist < 1 {
         set dist = 1
     }
-    set objs.T[s].momz = `:number.integer (MO($dest:int)->z - MO($src:int)->z) / $dist:int`
+    set T[s].momz = `:number.integer (MO($dest:int)->z - MO($src:int)->z) / $dist:int`
     check_missile_spawn(s)
     s
 }
@@ -364,9 +365,9 @@ func spawn_player_missile (src, kind) {
     val s = spawn_mobj(`:number.integer MO($src:int)->x`, `:number.integer MO($src:int)->y`,
                        `:number.integer MO($src:int)->z + 4*8*FRACUNIT`, kind)
     sound(s, tb.kind(s).sounds.see)
-    set objs.T[s].target = objs.T[src]
+    set T[s].target = T[src]
     launch(s, an)
-    set objs.T[s].momz = fx.mul(tb.kind(s).speed, slope)
+    set T[s].momz = fx.mul(tb.kind(s).speed, slope)
     check_missile_spawn(s)
 }
 

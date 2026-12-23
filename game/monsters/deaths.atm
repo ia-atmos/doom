@@ -36,6 +36,8 @@ static void dt_door (int tag, int kind) {
 }
 ```
 
+val T = objs.T
+
 ;; A_Explode: the blast of the thing `s`, caused by its target.
 func explode (s) {
     val t = objs.target(s) || -1
@@ -45,7 +47,7 @@ func explode (s) {
 ;; A_PlayerScream: louder in Doom 2, for one that died by little less than
 ;; to go in pieces.
 func player_scream (s) {
-    val health = objs.T[s].health
+    val health = T[s].health
     `S_StartSound(MO($s:int), (gamemode == commercial && $health:int < -50) ? sfx_pdiehi : sfx_pldeth);`
 }
 
@@ -87,7 +89,7 @@ func boss_death (s) {
         return(nil)
     }
     val other = thinkers.find_thing(\(o) {
-        (o != s) && `:boolean MO($o:int)->type == $k:int` && (objs.T[o].health > 0)
+        (o != s) && `:boolean MO($o:int)->type == $k:int` && (T[o].health > 0)
     })
     if other {
         return(nil)

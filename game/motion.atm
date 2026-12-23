@@ -29,6 +29,7 @@ val tb = import "table.atm"
 #define MO(s) ((mobj_t*) th_ptr(s))
 ```
 
+val T = objs.T
 val FRACUNIT  = fx.unit
 val MAXMOVE   = 30 * FRACUNIT
 val STOPSPEED = 0x1000
@@ -50,7 +51,7 @@ func clamp (v, m) { ifs { v > m => m ; v < -m => -m ; else => v } }
 
 ;; P_XYMovement: the move of the thing `s` by its momentum in x and y.
 func xy_movement (s) {
-    val me = objs.T[s]
+    val me = T[s]
     if (me.momx == 0) && (me.momy == 0) {
         ;; a lost soul at rest: its flight is over
         if has(flags(s), MF_SKULLFLY) {
@@ -142,7 +143,7 @@ func stopping (me, player) {
 
 ;; P_ZMovement: the move of the thing `s` in z.
 func z_movement (s) {
-    val me = objs.T[s]
+    val me = T[s]
     ;; a player below the floor: its view goes down, and comes back
     if `:boolean MO($s:int)->player && MO($s:int)->z < MO($s:int)->floorz` {
         val pl = pls.of(s)
@@ -214,7 +215,7 @@ func z_movement (s) {
 func step (s) {
     val gen = `:number.integer th_gen($s:int)`
     val gone = \{ `:boolean th_ptr($s:int) == NULL || th_gen($s:int) != $gen:int` }
-    val me = objs.T[s]
+    val me = T[s]
     if (me.momx != 0) || (me.momy != 0) || has(flags(s), MF_SKULLFLY) {
         xy_movement(s)
     }

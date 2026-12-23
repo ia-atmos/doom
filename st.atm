@@ -158,6 +158,8 @@ static int st_turn (void) {
 }
 ```
 
+val T = objs.T
+
 ;; THE STATE OF THE BAR: what it shows, of the last tic; and what the
 ;; last frame drew (the icons, below, keep theirs).
 pin BAR = [
@@ -348,7 +350,7 @@ func st_responder () {
                     set pl.health = `:number.integer deh_god_mode_health`
                     val s = `:number.integer plyr->mo ? th_find(plyr->mo) : -1`
                     if s >= 0 {
-                        set objs.T[s].health = pl.health
+                        set T[s].health = pl.health
                     }
                     `pl_say(DEH_String(STSTR_DQDON));`
                 } else {

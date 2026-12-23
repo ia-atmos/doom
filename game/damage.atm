@@ -42,6 +42,7 @@ void P_DamageMobj (mobj_t* target, mobj_t* inflictor, mobj_t* source, int damage
 }
 ```
 
+val T = objs.T
 val PL = pls.PL
 val FRACUNIT = `:number.integer FRACUNIT`
 val BASETHRESHOLD = `:number.integer BASETHRESHOLD`
@@ -95,7 +96,7 @@ func kill (src, t) {
 
     ;; in pieces, if hurt below its health at birth and its kind can
     val kd = tb.kind(t)
-    val death = if (objs.T[t].health < -kd.health) && (kd.rows.xdeath != 0) => kd.rows.xdeath => kd.rows.death
+    val death = if (T[t].health < -kd.health) && (kd.rows.xdeath != 0) => kd.rows.xdeath => kd.rows.death
     `P_SetMobjState(MO($t:int), $death:int);`
     objs.shorter(t, bit.and(random(), 3))
 
@@ -122,13 +123,13 @@ func push (t, inf, n) {
     var thrust = `:number.integer (int32_t) ((uint32_t) $n:int * (FRACUNIT>>3) * 100) / (int) $mass:int`   ;; wraps, as C
     var back = 0
     val far = `:boolean MO($t:int)->z - MO($inf:int)->z > 64*FRACUNIT`
-    if (n < 40) && (n > objs.T[t].health) && far && ((random() % 2) == 1) {
+    if (n < 40) && (n > T[t].health) && far && ((random() % 2) == 1) {
         set back = `:number.integer ANG180`
         set thrust = thrust * 4
     }
     val a = `:number.integer (int) ((R_PointToAngle2(MO($inf:int)->x, MO($inf:int)->y, MO($t:int)->x, MO($t:int)->y) + (unsigned) $back:int) >> ANGLETOFINESHIFT)`
-    set objs.T[t].momx += fx.mul(thrust, `:number.integer finecosine[$a:int]`)
-    set objs.T[t].momy += fx.mul(thrust, `:number.integer finesine[$a:int]`)
+    set T[t].momx += fx.mul(thrust, `:number.integer finecosine[$a:int]`)
+    set T[t].momy += fx.mul(thrust, `:number.integer finesine[$a:int]`)
 }
 
 ;; The damage `n` that the player of `t` takes, after its armor; none
@@ -138,8 +139,8 @@ func player_damage (t, src, n) {
     val p = pnum(t)
     val pl = PL[p]
     var d = n
-    if `:boolean MO($t:int)->subsector->sector->special == 11` && (d >= objs.T[t].health) {
-        set d = objs.T[t].health - 1
+    if `:boolean MO($t:int)->subsector->sector->special == 11` && (d >= T[t].health) {
+        set d = T[t].health - 1
     }
     if (d < 1000) && (pl.god || (pl.powers.invulnerability != 0)) {
         return(nil)
@@ -168,7 +169,7 @@ func player_damage (t, src, n) {
 ;; -1 for none). Half in the easiest skill for a player. A push but by
 ;; the chainsaw. Then death, or pain by chance, and a new target.
 func damage (t, inf, src, n) {
-    val me = objs.T[t]
+    val me = T[t]
     if !flags(t, `:number.integer MF_SHOOTABLE`) || (me.health <= 0) {
         return(nil)
     }
@@ -206,7 +207,7 @@ func damage (t, inf, src, n) {
     ;; arch-vile always): a stander wakes
     val free = (me.threshold == 0) || `:boolean MO($t:int)->type == MT_VILE`
     if free && (src >= 0) && ((src != t) || `:boolean gameversion < exe_doom_1_5`) && `:boolean MO($src:int)->type != MT_VILE` {
-        set me.target = objs.T[src]
+        set me.target = T[src]
         set me.threshold = BASETHRESHOLD
         if (tb.state(t) == k.rows.spawn) && (k.rows.see != 0) {
             val see = k.rows.see
