@@ -1,0 +1,145 @@
+# The state in Atmos: a proposal
+
+For the author's review (2026-12-23). Nothing here is implemented. It is
+section C of `doc/c-left.md`, and it refines the border accepted on
+2026-12-16 (`.claude/plans/261216-doom-logic.md`, "The border with C").
+
+## Today
+
+The control is in Atmos, the data in C. A thing is a `mobj_t`, and the
+program reads and writes its fields by natives. Of the 14,361 lines of
+the program outside the preludes, 3,094 (22%) hold a native. The fields
+named in them, by a search of the text (approximate: `x` or `flags` of
+a line count as of a thing):
+
+| Struct | Reads | Writes |
+|---|---|---|
+| things (`mobj_t`) | 589 | 225 |
+| players (`player_t`) | 179 | 144 |
+| sectors (`sector_t`) | 92 | 20 |
+| sides (`side_t`) | 1 | 1 |
+
+## What moves
+
+| Data | Goes to Atmos | Stays in C |
+|---|---|---|
+| Thing | all of its state | a `mobj_t` with only what is drawn (`x y z angle sprite frame flags`), and its links in the lists of the sector and of the blockmap |
+| Player | all of its state | a `player_t` with only what is drawn (`mo viewz extralight fixedcolormap powers psprites`) |
+| Sector | heights, light, flats, `special`, `tag`, who made a noise, the special that moves it | the same heights, light and flats, to be drawn; the list of its things |
+| Line | `special`, `flags` | the geometry |
+| Side | nothing: the logic touches it in two places | all |
+| Vertexes, nodes, blockmap | nothing ("geometria fica em C") | all |
+
+## The code, before and after
+
+From `P_XYMovement` (`game/motion.atm`). Today:
+
+```
+val momx = `:number.integer MO($s:int)->momx`
+val momy = `:number.integer MO($s:int)->momy`
+if (momx == 0) && (momy == 0) {
+    if has(flags(s), MF_SKULLFLY) {
+        `MO($s:int)->flags &= ~MF_SKULLFLY;`
+        `MO($s:int)->momx = MO($s:int)->momy = MO($s:int)->momz = 0;`
+```
+
+After (a sketch, not compiled):
+
+```
+if (mo.momx == 0) && (mo.momy == 0) {
+    if has(mo.flags, MF_SKULLFLY) {
+        set mo.flags = clear(mo.flags, MF_SKULLFLY)
+        set mo.momx = 0 ; set mo.momy = 0 ; set mo.momz = 0
+```
+
+## How the drawing in C reads it
+
+- **V1. A copy before each frame (recommended).** One function, `view`,
+  goes over the things, the players and the sectors, and writes the
+  fields that are drawn into the structs of C. The renderer does not
+  change, and the logic never mentions C.
+- **V2. Each write goes to both.** The record and the struct are always
+  equal, but each change of a drawn field, in all the modules, has to
+  go through a function that writes both, and one forgotten is a wrong
+  frame.
+- **V3. The renderer reads the records.** No copy, but the C of the
+  renderer changes all over and depends on the inside of the runtime.
+
+With V1, the lists of C are still linked when a thing moves, as today,
+since their order is the order of the drawing. The hash of the tests
+reads the structs at each tic, so the tests call `view` at each tic.
+
+## References between things
+
+A target, a tracer, an attacker. The runtime has counts and no collector
+of cycles (`doc/manual.md` of the language), and two monsters that aim
+at each other are a cycle. So a reference stays the number of the thing,
+as today, and `things[n]` gives its record.
+
+The original never clears a reference to a thing that was removed. What
+the program answers then has to stay as it is today, frame by frame: the
+first thing to settle in slice 2.
+
+## The cost in speed
+
+Measured on 2026-12-23, small loops, the loop itself taken out:
+
+| Access | Time |
+|---|---|
+| read a field of C by a native | 11 ns |
+| read a field of a record at hand | 43 ns |
+| read a field by `things[n].x` | 53 ns |
+| write a field of C | 4 ns |
+| write a field of a record | 36 ns |
+| `view` of 300 things, 7 fields | 60 us a frame |
+
+- demo3 with no drawing takes about 0.7 ms a tic, and asks for the
+  struct of a thing about 4,000 times a tic (8.5 M calls of `th_ptr` in
+  2,134 tics, by callgrind; some are of the walk of the thinkers).
+- If each became a read of a record, that is 32 to 42 ns more each:
+  0.13 to 0.17 ms a tic, **some 20% slower**. This is an estimate: it
+  leaves out the players and the sectors, and a native that joins
+  several fields becomes several reads.
+- The game has 28.6 ms for a tic. Freedoom's demo2, the heaviest, runs
+  at about 650 tics a second, and would go to about 540; it needs 35.
+- On 2026-12-21 the table of the rows went from natives to records and
+  the program got 2% faster (`doc/bench.md`), so the estimate may be
+  too high. Slice 1 measures it.
+
+## The slices
+
+Each field moves on its own, with its readers and its writers in the
+same commit, and all the expected outputs identical.
+
+1. **The players.** Few, and with many fields that only the logic reads.
+   It gives the first measure of the cost.
+2. **The things, what is not drawn**: health, target, momentum, tics,
+   counters.
+3. **The things, what is drawn**: position, angle, sprite, frame, flags;
+   `view` is born.
+4. **The sectors and the lines.**
+5. **The save**: today it is made field by field in C (`game/save.atm`,
+   552 lines of prelude); with records, `data.dump` writes most of it.
+
+## Risks
+
+- **Slices 2 and 3 touch most modules**: `collide`, `motion`, the
+  monsters, `spawn`.
+- **C that stays and reads more than what is drawn**: the emulation of
+  the overrun of the intercepts (`p_maputl.c`) reads and writes fields of
+  players and things. Each case is found by a search per field, before
+  the field moves.
+- **The variant of the study** (`var.atm`) runs the original `p_mobj.c`,
+  over a whole `mobj_t`, with the modules of the main build. It does not
+  survive slice 2 as it is.
+
+## To decide
+
+1. **How C reads**: (a) V1, a copy before each frame, recommended;
+   (b) V2, each write to both.
+2. **How far**: (a) the five slices, recommended; (b) only slice 1, then
+   decide with the cost measured; (c) nothing: the state stays in C.
+3. **The variant**: (a) it leaves the build and the tests at slice 2,
+   and stays in the history of git, recommended: the main build has the
+   zombieman as a task since slice 4 of the logic; (b) it is ported to
+   the records too.

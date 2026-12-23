@@ -39,7 +39,8 @@ players, the sectors, the lines and the sides are structs of C, which
 the renderer reads. Some 2,550 lines of the 12,700 of the program
 outside the preludes hold a native literal, most to read or write a
 field. The preludes have 3,780 lines of C: the glue, and also code
-(`save.atm`, 552; `menu.atm`, 257; `hu.atm`, 192).
+(`save.atm`, 552; `menu.atm`, 257; `hu.atm`, 192). What would move, and its
+cost: `doc/state-proposal.md`, for the author to decide.
 
 ## D. DeHackEd
 
