@@ -9,8 +9,7 @@
 ;; what a chase decides. The table, for a monster that a patch changed,
 ;; calls the versions that set the row (`..._row`).
 ;;
-;; A thing is its slot. The target and the tracer of a thing are pointers
-;; of C, nil here if there is none.
+;; A thing is its slot, and a record by it (objs.atm).
 
 import bit
 val fx = import "../../fx.atm"

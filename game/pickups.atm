@@ -7,7 +7,7 @@
 ;;
 ;; Each item is a row of ITEMS, by its sprite: what it gives and how
 ;; much. The player is its record (players.atm); the item and the
-;; player's thing are structs of C still. P_TouchSpecialThing keeps its
+;; player's thing are records too (objs.atm). P_TouchSpecialThing keeps its
 ;; name in C, and calls `touch` by doom_fn.
 
 import "thinkers.atm"

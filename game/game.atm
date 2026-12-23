@@ -11,7 +11,7 @@
 ;;
 ;; g_game.c is included, with these left out of it (G_GAME_ATM); the rest
 ;; of it stays C until its part. The players are records (players.atm),
-;; their things structs of C; a spot is a pointer to a map thing of C
+;; and so are their things (objs.atm); a spot is a pointer to a map thing of C
 ;; (`:native.pointer`).
 
 import bit, math, to

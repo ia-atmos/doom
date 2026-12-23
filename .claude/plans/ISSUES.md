@@ -121,4 +121,4 @@ no decision needed), **done**, **closed** (settled with no change),
 | 120 | A walk of the thinkers in a pass read freed ones (test `boss`) | done 2026-12-22 |
 | 121 | The monsters of Doom 2 as tasks (`doc/doom2-labels.md`) | done 2026-12-23 |
 | 122 | A monster that is being raised ignored a hit (test `fd-vile`) | done 2026-12-23 |
-| 123 | The state in Atmos (`doc/state-proposal.md`) | proposal 2026-12-23; slice 1, the players (+1% of instructions), and slice 2, the things but what is drawn (+14%), done 2026-12-23; the slices 3 to 5 are the author's to decide |
+| 123 | The state in Atmos (`doc/state-proposal.md`) | proposal 2026-12-23; slice 1, the players (+1% of instructions), and the slices 2 and 3, the things (+14%, +10%), done 2026-12-23; the slices 4 (sectors, lines) and 5 (the save) are the author's to decide |

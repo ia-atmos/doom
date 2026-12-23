@@ -11,7 +11,7 @@
 ;; event to its task. A row whose action is not one of here (one of a
 ;; thing, that DeHackEd put there) calls it by its name in C,
 ;; as before. The player is a record (players.atm), with the two
-;; sprites; its thing is a struct of C still.
+;; sprites, and so is its thing (objs.atm).
 
 import bit
 val fx = import "../fx.atm"

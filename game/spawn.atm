@@ -8,8 +8,8 @@
 ;; (P_SpawnPlayer), the puffs and the blood of the shots, the missiles
 ;; of the monsters and of the players.
 ;;
-;; The thing is a struct of C still: the struct being born is NEW in C
-;; until its thinker gives it its slot; the map thing being spawned is
+;; A thing is a record (objs.atm), and a struct of C for the renderer:
+;; the one being born is NEW in C until its thinker gives it its slot; the map thing being spawned is
 ;; MT. The functions keep their names in C (p_setup.c, g_game.c,
 ;; p_enemy.c, ... call them), and call these by doom_fn.
 

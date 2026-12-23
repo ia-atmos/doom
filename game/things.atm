@@ -7,8 +7,7 @@
 ;; goes to the next row of the table (P_SetMobjState, with the actions
 ;; of the row), and a monster of a kind that the program plays
 ;; (monsters/) goes on in its phase; in nightmare, a monster comes back.
-;; What is not drawn of a thing is a record (objs.atm), the rest a struct
-;; of C still.
+;; Its state is a record (objs.atm).
 
 import bit
 import to

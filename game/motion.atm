@@ -9,9 +9,7 @@
 ;; ceiling that stop a thing (and explode a missile, and bounce a lost
 ;; soul).
 ;;
-;; The thing is a struct of C still: its slot, and its fields by
-;; natives. p_mobj.c keeps its own (game/things.atm includes it), which
-;; nothing calls.
+;; A thing is its slot, and a record by it (objs.atm).
 
 import bit
 val fx = import "../fx.atm"

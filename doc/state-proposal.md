@@ -1,7 +1,7 @@
 # The state in Atmos: a proposal
 
-For the author's review (2026-12-23). Slices 1 (the players) and 2
-(the things, what is not drawn) are done, with their results at the end;
+For the author's review (2026-12-23). Slices 1 (the players), 2 and
+3 (the things) are done, with their results at the end;
 the rest waits for the author. It is
 section C of `doc/c-left.md`, and it refines the border accepted on
 2026-12-16 (`.claude/plans/261216-doom-logic.md`, "The border with C").
@@ -207,3 +207,36 @@ million, and the pointers asked of C from 8.5 to 5.0 million.
 So the estimate of 20% for the slices 2 and 3 was low. What is left in C
 of a thing (place, size, flags, row) is asked for about as often as what
 moved: slice 3 may cost as much again, some 15%.
+
+## Slice 3, the things, what is drawn: the result
+
+Done on 2026-12-23 (`7be6ad1`). The record of a thing has all of its
+state. C keeps a mobj_t with a copy of what the renderer reads (`view`,
+before each frame), the links of the lists of the sector and of the
+block, and its `type` and its `player`, which the glue of the lines
+reads until slice 4. The thing of a player and who hurt it last left C
+too, and so did the target of an aim (`linetarget`).
+
+The natives that name a field of a thing went from 540 to about 100, by
+the same search of the text as at the start (many of these are of the
+map, the sound and the lines, with fields of the same names).
+
+The cost, against `c49caaf` (after slice 2):
+
+| Demo | Before | After | |
+|---|---|---|---|
+| demo1, no drawing | 23,536 M instructions | 25,780 M | +9.5% |
+| demo3, no drawing | 11,681 M | 12,888 M | +10.3% |
+| demo3, drawing | 14,294 M | 16,583 M | +16.0% |
+| demo3, no drawing | 1,331 ms | 1,514 ms | +14% |
+| demo3, drawing | 1,743 ms | 2,109 ms | +21% |
+| Freedoom demo2, no drawing | 8,540 ms | 9,130 ms | +7% |
+
+With drawing, half of the increase is `view`: some 500 things a frame,
+7 fields each, 0.5 M instructions (about 0.15 ms). The reads of the
+fields are the cost, not the loop: a loop by numbers, in the place of the
+iterator, gave the same count.
+
+The three slices together, against the state in C: +25% (demo1) and +28%
+(demo3) of instructions with no drawing. The estimate before slice 1 was
+20%.

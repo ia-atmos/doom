@@ -8,7 +8,7 @@
 ;; A_Chase (walk, and decide to attack), A_FaceTarget; and the actions
 ;; of all: A_Pain, A_Scream, A_XScream, A_Fall.
 ;;
-;; The things are structs of C still: a thing is its slot, a sector its
+;; A thing is its slot, and a record by it (objs.atm); a sector, its
 ;; index. The table of states calls the actions by their names in C,
 ;; which call these by doom_fn. p_enemy.c leaves the build: its attacks are
 ;; in attacks.atm and in doom2.atm, its deaths in deaths.atm.
