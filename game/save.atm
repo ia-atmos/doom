@@ -490,6 +490,9 @@ func load_thing (t) {
     loop k, _ in iter.kv(objs.new()) {
         set r[k] = t[k]
     }
+    ;; half a turn, the least integer, comes back from data.load as a float
+    val a = t.angle
+    set r.angle = `:number.integer (int32_t) (int64_t) a_dbl($a)`
     set r.spawnpoint = t.spawnpoint
     set r.player = if t.player < 0 => nil => t.player
     r
