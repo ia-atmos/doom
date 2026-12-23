@@ -38,6 +38,16 @@ more, the sky, and the sprites wrap at 128, as in the original.
 
 ![Before and after, demo1, the last frame: a short texture under a ledge](bug2-before-after.png)
 
+## Bug 3: the tangent of a wall is read past its table
+
+`R_RenderSegLoop` (`r_segs.c`) finds the column of the texture of a wall
+by the tangent of an angle. For a wall seen at an extreme angle, the
+angle passes half a turn, and the index the 4096 numbers of
+`finetangent`. Found on 2026-12-23 by the demos of Freedoom, with
+AddressSanitizer; no test of the shareware does it.
+
+The fix: the index wraps, as the tangent does, at half a turn.
+
 ## The check
 
 A build of the engine all in C with AddressSanitizer, over the test

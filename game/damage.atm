@@ -116,7 +116,7 @@ func kill (src, t) {
 ;; four times faster.
 func push (t, inf, n) {
     val mass = tb.kind(t).mass
-    var thrust = `:number.integer $n:int * (FRACUNIT>>3) * 100 / $mass:int`
+    var thrust = `:number.integer (int32_t) ((uint32_t) $n:int * (FRACUNIT>>3) * 100) / (int) $mass:int`   ;; wraps, as C
     var back = 0
     val far = `:boolean MO($t:int)->z - MO($inf:int)->z > 64*FRACUNIT`
     if (n < 40) && `:boolean $n:int > MO($t:int)->health` && far && ((random() % 2) == 1) {

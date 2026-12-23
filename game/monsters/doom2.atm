@@ -82,6 +82,9 @@ func x_of (s) { `:number.integer MO($s:int)->x` }
 func y_of (s) { `:number.integer MO($s:int)->y` }
 func z_of (s) { `:number.integer MO($s:int)->z` }
 func angle (s) { `:number.integer (int) MO($s:int)->angle` }
+;; The angle `a` turned by `b`, wrapping as the angles of C (the variant
+;; has integers of 64 bits).
+func turn (a, b) { `:number.integer (int32_t) ((uint32_t) $a:int + (uint32_t) $b:int)` }
 func set_angle (s, a) { `MO($s:int)->angle = $a:int;` }
 
 ;; The target of `s`, or the dummy of P_SubstNullMobj, which is nowhere.
@@ -132,7 +135,7 @@ func cpos_attack (s) {
     ai.face_target(s)
     val a = angle(s)
     val slope = collide.aim_line_attack(s, a, MISSILERANGE)
-    val err = a + bit.shl(rnd.sub(), 20)
+    val err = turn(a, bit.shl(rnd.sub(), 20))
     collide.line_attack(s, err, MISSILERANGE, slope, ((random() % 5) + 1) * 3)
 }
 
@@ -238,7 +241,7 @@ func tracer_turn (s) {
     val to = `:number.integer (int) R_PointToAngle2(MO($s:int)->x, MO($s:int)->y, MO($t:int)->x, MO($t:int)->y)`
     if to != angle(s) {
         val right = right_of(to, angle(s))
-        set_angle(s, if right => angle(s) - TURN => angle(s) + TURN)
+        set_angle(s, turn(angle(s), if right => -TURN => TURN))
         ;; not past it
         val past = if right => `:boolean (uint32_t) $to:int - MO($s:int)->angle < 0x80000000u` => right_of(to, angle(s))
         if past {
@@ -403,24 +406,24 @@ func fat_raise (s) {
     sound(s, `:number.integer sfx_manatk`)
 }
 
-;; A ball at the target, turned by `turn` (nil: as it goes).
-func fat_shot (s, t, turn) {
+;; A ball at the target, turned by `by` (nil: as it goes).
+func fat_shot (s, t, by) {
     val m = spawner.spawn_missile(s, t, `:number.integer MT_FATSHOT`)
-    if turn {
-        set_angle(m, angle(m) + turn)
+    if by {
+        set_angle(m, turn(angle(m), by))
         set_speed(m, tb.kind(m).speed)
     }
 }
 func fat_attack1 (s) {
     ai.face_target(s)
-    set_angle(s, angle(s) + FATSPREAD)
+    set_angle(s, turn(angle(s), FATSPREAD))
     val t = some_target(s)
     fat_shot(s, t, nil)
     fat_shot(s, t, FATSPREAD)
 }
 func fat_attack2 (s) {
     ai.face_target(s)
-    set_angle(s, angle(s) - FATSPREAD)
+    set_angle(s, turn(angle(s), -FATSPREAD))
     val t = some_target(s)
     fat_shot(s, t, nil)
     fat_shot(s, t, -FATSPREAD * 2)
@@ -490,9 +493,9 @@ func pain_attack (s) {
 }
 func pain_die (s) {
     ai.fall(s)
-    spit_soul(s, angle(s) + ANG90)
-    spit_soul(s, angle(s) + (ANG90 * 2))
-    spit_soul(s, angle(s) + (ANG90 * 3))
+    spit_soul(s, turn(angle(s), ANG90))
+    spit_soul(s, turn(angle(s), `:number.integer (int) ANG180`))
+    spit_soul(s, turn(angle(s), `:number.integer (int) ANG270`))
 }
 
 ;; COMMANDER KEEN: the last one to die opens the doors of the tag 666.
