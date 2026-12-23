@@ -6,11 +6,16 @@
 ;; action of each row. A kind with no melee, no missile or no death in
 ;; pieces has no such phase. The order of the phases is the life of
 ;; body.atm, not the `nextstate` of the table.
+;;
+;; Some have more: `sight` (when it sees a player), `burst` (the rows of an
+;; attack that repeat), `heal`, `fly`; and `life`, if it is not a Life, but
+;; another task of body.atm. A death whose last row ends leaves no corpse.
 
 import "../thinkers.atm"
 val ai = import "ai.atm"
 val at = import "attacks.atm"
 val deaths = import "deaths.atm"
+val d2 = import "doom2.atm"
 val tb = import "../table.atm"
 
 ```:prelude.c
@@ -93,57 +98,278 @@ val BARON = [
     raise   = [first=tb.at(:boss.raise.1), acts=times(no, 7)],
 ]
 
-;; The phases and the first rows of a kind in the table.
+;; THE CHAINGUNNER: it aims once, then fires until it loses its target.
+val CHAINGUY = [
+    stand   = [first=tb.at(:cpos.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:cpos.run.1), acts=times(chase, 8)],
+    missile = [first=tb.at(:cpos.atk.1), acts=[face]],
+    burst   = [first=tb.at(:cpos.atk.2), acts=[d2.cpos_attack, d2.cpos_attack, d2.cpos_refire]],
+    pain    = [first=tb.at(:cpos.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:cpos.die.1), acts=[no, scream, fall, no, no, no, no]],
+    xdeath  = [first=tb.at(:cpos.xdie.1), acts=[no, xscr, fall, no, no, no]],
+    raise   = [first=tb.at(:cpos.raise.1), acts=times(no, 7)],
+]
+
+;; THE SS: as the chaingunner, but it aims again at each burst.
+val WOLFSS = [
+    stand   = [first=tb.at(:sswv.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:sswv.run.1), acts=times(chase, 8)],
+    missile = [first=tb.at(:sswv.atk.1), acts=[face]],
+    burst   = [first=tb.at(:sswv.atk.2), acts=[
+        face, d2.cpos_attack, face, d2.cpos_attack, d2.cpos_refire,
+    ]],
+    pain    = [first=tb.at(:sswv.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:sswv.die.1), acts=[no, scream, fall, no, no]],
+    xdeath  = [first=tb.at(:sswv.xdie.1), acts=[no, xscr, fall, no, no, no, no, no, no]],
+    raise   = [first=tb.at(:sswv.raise.1), acts=times(no, 5)],
+]
+
+;; THE CACODEMON: it flies, bites in reach, else spits a ball.
+val CACODEMON = [
+    stand   = [first=tb.at(:head.stnd.1), acts=[look]],
+    chase   = [first=tb.at(:head.run.1), acts=[chase]],
+    missile = [first=tb.at(:head.atk.1), acts=[face, face, at.head_attack]],
+    pain    = [first=tb.at(:head.pain.1), acts=[no, pain, no]],
+    death   = [first=tb.at(:head.die.1), acts=[no, scream, no, no, fall, no]],
+    raise   = [first=tb.at(:head.raise.1), acts=times(no, 6)],
+]
+
+;; THE HELL KNIGHT: a baron whose death ends nothing.
+val KNIGHT = [
+    stand   = [first=tb.at(:bos2.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:bos2.run.1), acts=times(chase, 8)],
+    missile = [first=tb.at(:bos2.atk.1), acts=[face, face, at.bruis_attack]],
+    melee   = [first=tb.at(:bos2.atk.1), acts=[face, face, at.bruis_attack]],
+    pain    = [first=tb.at(:bos2.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:bos2.die.1), acts=[no, scream, no, fall, no, no, no]],
+    raise   = [first=tb.at(:bos2.raise.1), acts=times(no, 7)],
+]
+
+;; THE REVENANT: its fist in reach, else a missile that follows.
+val REVENANT = [
+    stand   = [first=tb.at(:skel.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:skel.run.1), acts=times(chase, 12)],
+    melee   = [first=tb.at(:skel.fist.1), acts=[face, d2.skel_whoosh, face, d2.skel_fist]],
+    missile = [first=tb.at(:skel.miss.1), acts=[face, face, d2.skel_missile, face]],
+    pain    = [first=tb.at(:skel.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:skel.die.1), acts=[no, no, scream, fall, no, no]],
+    raise   = [first=tb.at(:skel.raise.1), acts=times(no, 6)],
+]
+
+;; THE MANCUBUS: three times two balls; its death may move a floor.
+val MANCUBUS = [
+    stand   = [first=tb.at(:fatt.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:fatt.run.1), acts=times(chase, 12)],
+    missile = [first=tb.at(:fatt.atk.1), acts=[
+        d2.fat_raise, d2.fat_attack1, face, face, d2.fat_attack2, face, face,
+        d2.fat_attack3, face, face,
+    ]],
+    pain    = [first=tb.at(:fatt.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:fatt.die.1), acts=[
+        no, scream, fall, no, no, no, no, no, no, deaths.boss_death,
+    ]],
+    raise   = [first=tb.at(:fatt.raise.1), acts=times(no, 8)],
+]
+
+;; THE ARACHNOTRON: it takes its time when it sees a player (`sight`),
+;; then fires as the chaingunner.
+val ARACHNOTRON = [
+    stand   = [first=tb.at(:bspi.stnd.1), acts=[look, look]],
+    sight   = [first=tb.at(:bspi.sight.1), acts=[no]],
+    chase   = [first=tb.at(:bspi.run.1), acts=[
+        d2.baby_metal, chase, chase, chase, chase, chase, d2.baby_metal,
+        chase, chase, chase, chase, chase,
+    ]],
+    missile = [first=tb.at(:bspi.atk.1), acts=[face]],
+    burst   = [first=tb.at(:bspi.atk.2), acts=[d2.bspi_attack, no, d2.spid_refire]],
+    pain    = [first=tb.at(:bspi.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:bspi.die.1), acts=[scream, fall, no, no, no, no, deaths.boss_death]],
+    raise   = [first=tb.at(:bspi.raise.1), acts=times(no, 7)],
+]
+
+;; THE SPIDER MASTERMIND: the shotgun of a shotgun guy, without end.
+val SPIDER = [
+    stand   = [first=tb.at(:spid.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:spid.run.1), acts=[
+        d2.metal, chase, chase, chase, d2.metal, chase, chase, chase,
+        d2.metal, chase, chase, chase,
+    ]],
+    missile = [first=tb.at(:spid.atk.1), acts=[face]],
+    burst   = [first=tb.at(:spid.atk.2), acts=[at.spos_attack, at.spos_attack, d2.spid_refire]],
+    pain    = [first=tb.at(:spid.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:spid.die.1), acts=[
+        scream, fall, no, no, no, no, no, no, no, no, deaths.boss_death,
+    ]],
+]
+
+;; THE CYBERDEMON: three rockets.
+val CYBERDEMON = [
+    stand   = [first=tb.at(:cyber.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:cyber.run.1), acts=[
+        d2.hoof, chase, chase, chase, chase, chase, d2.metal, chase,
+    ]],
+    missile = [first=tb.at(:cyber.atk.1), acts=[
+        face, d2.cyber_attack, face, d2.cyber_attack, face, d2.cyber_attack,
+    ]],
+    pain    = [first=tb.at(:cyber.pain.1), acts=[pain]],
+    death   = [first=tb.at(:cyber.die.1), acts=[
+        no, scream, no, no, no, fall, no, no, no, deaths.boss_death,
+    ]],
+]
+
+;; THE ARCH-VILE: it raises the corpses that it meets (`heal`), and burns
+;; its target.
+val ARCHVILE = [
+    stand   = [first=tb.at(:vile.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:vile.run.1), acts=times(d2.vile_chase, 12)],
+    missile = [first=tb.at(:vile.atk.1), acts=[
+        d2.vile_start, face, d2.vile_target, face, face, face, face, face,
+        face, d2.vile_attack, no,
+    ]],
+    heal    = [first=tb.at(:vile.heal.1), acts=[no, no, no]],
+    pain    = [first=tb.at(:vile.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:vile.die.1), acts=[no, scream, fall, no, no, no, no, no, no, no]],
+]
+
+;; THE LOST SOUL: its attack is to fly until it hits something; it leaves
+;; no corpse.
+val SOUL = [
+    stand   = [first=tb.at(:skull.stnd.1), acts=[look, look]],
+    chase   = [first=tb.at(:skull.run.1), acts=[chase, chase]],
+    missile = [first=tb.at(:skull.atk.1), acts=[face, d2.skull_attack]],
+    fly     = [first=tb.at(:skull.atk.3), acts=[no, no]],
+    pain    = [first=tb.at(:skull.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:skull.die.1), acts=[no, scream, no, fall, no, no]],
+]
+
+;; THE PAIN ELEMENTAL: it spits lost souls, and three when it dies; no
+;; corpse either.
+val ELEMENTAL = [
+    stand   = [first=tb.at(:pain.stnd.1), acts=[look]],
+    chase   = [first=tb.at(:pain.run.1), acts=times(chase, 6)],
+    missile = [first=tb.at(:pain.atk.1), acts=[face, face, face, d2.pain_attack]],
+    pain    = [first=tb.at(:pain.pain.1), acts=[no, pain]],
+    death   = [first=tb.at(:pain.die.1), acts=[no, scream, no, no, d2.pain_die, no]],
+    raise   = [first=tb.at(:pain.raise.1), acts=times(no, 6)],
+]
+
+;; THE THINGS THAT ONLY WAIT (`Still`): a hurt and a death.
+
+;; COMMANDER KEEN, who hangs: the last one to die opens a door.
+val KEEN = [
+    life    = :still,
+    stand   = [first=tb.at(:keen.1), acts=[no]],
+    pain    = [first=tb.at(:keen.2), acts=[no, pain]],
+    death   = [first=tb.at(:commkeen.1), acts=[
+        no, no, scream, no, no, no, no, no, no, no, d2.keen_die, no,
+    ]],
+]
+
+;; THE BRAIN, THE LAST BOSS: its death ends the game.
+val BRAIN = [
+    life    = :still,
+    stand   = [first=tb.at(:brain.1), acts=[no]],
+    pain    = [first=tb.at(:brain.pain.1), acts=[d2.brain_pain]],
+    death   = [first=tb.at(:brain.die.1), acts=[d2.brain_scream, no, no, d2.brain_die]],
+]
+
+;; THE EYE OF THE BRAIN (`Eye`): it wakes, and spits cubes (`fly`) for ever.
+val EYE = [
+    life    = :eye,
+    stand   = [first=tb.at(:braineye.1), acts=[look]],
+    sight   = [first=tb.at(:braineyesee.1), acts=[d2.brain_awake]],
+    fly     = [first=tb.at(:braineye.2), acts=[d2.brain_spit]],
+]
+
+;; A CUBE (`Cube`): it flies to its spot, and turns into a monster.
+val CUBE = [
+    life    = :cube,
+    fly     = [first=tb.at(:spawn.1), acts=[
+        d2.cube_sound, d2.cube_fly, d2.cube_fly, d2.cube_fly,
+    ]],
+]
+
+;; The phases that start at a row of the kind in the table (the chase of
+;; one with a `sight` starts there), and the other ones.
 val PHASES = [
-    stand = :spawn, chase = :see, melee = :melee, missile = :missile,
+    stand = :spawn, melee = :melee, missile = :missile,
     pain = :pain, death = :death, xdeath = :xdeath, raise = :raise,
 ]
+val INNER = &[:chase, :sight, :burst, :heal, :fly]
+
+;; If no patch gave another next row, or another action, to a row of the
+;; phase `p` (nil: none).
+func intact (p) {
+    if p != nil {
+        loop i in #p.acts {
+            if tb.CHANGED[p.first + i] {
+                return(false)
+            }
+        }
+    }
+    return(true)
+}
 
 ;; If the kind `k`, of the type `t`, is still the one of info.atm: no patch
 ;; gave it other rows, nor another order or another action to one of its
 ;; rows.
 func same (k, t) {
     val first = (tb.KINDS[t]).rows
-    loop ph, r in PHASES {
-        val p = k[ph]
-        if p == nil {
-            if first[r] != 0 {
-                return(false)
-            }
-        } else {
-            if first[r] != p.first {
-                return(false)
-            }
-            loop i in #p.acts {
-                if tb.CHANGED[p.first + i] {
-                    return(false)
-                }
-            }
+    val start = \(p) { if p => p.first => 0 }
+    if k.life == :cube {
+        return((first.spawn == k.fly.first) && intact(k.fly))
+    }
+    if first.see != start(k.sight || k.chase) {
+        return(false)
+    }
+    loop ph, row in PHASES {
+        if (first[row] != start(k[ph])) || !intact(k[ph]) {
+            return(false)
+        }
+    }
+    loop _, ph in INNER {
+        if !intact(k[ph]) {
+            return(false)
         }
     }
     return(true)
 }
 val SAME = []                           ;; type -> `same`, once asked
 
+;; The kinds, by their types (mobjtype_t).
+val TYPES = [
+    .[`:number.integer MT_POSSESSED`] = ZOMBIEMAN,
+    .[`:number.integer MT_SHOTGUY`  ] = SHOTGUY,
+    .[`:number.integer MT_TROOP`    ] = IMP,
+    .[`:number.integer MT_SERGEANT` ] = DEMON,
+    .[`:number.integer MT_SHADOWS`  ] = DEMON,
+    .[`:number.integer MT_BRUISER`  ] = BARON,
+    .[`:number.integer MT_CHAINGUY` ] = CHAINGUY,
+    .[`:number.integer MT_WOLFSS`   ] = WOLFSS,
+    .[`:number.integer MT_HEAD`     ] = CACODEMON,
+    .[`:number.integer MT_KNIGHT`   ] = KNIGHT,
+    .[`:number.integer MT_UNDEAD`   ] = REVENANT,
+    .[`:number.integer MT_FATSO`    ] = MANCUBUS,
+    .[`:number.integer MT_BABY`     ] = ARACHNOTRON,
+    .[`:number.integer MT_SPIDER`   ] = SPIDER,
+    .[`:number.integer MT_CYBORG`   ] = CYBERDEMON,
+    .[`:number.integer MT_VILE`     ] = ARCHVILE,
+    .[`:number.integer MT_SKULL`    ] = SOUL,
+    .[`:number.integer MT_PAIN`     ] = ELEMENTAL,
+    .[`:number.integer MT_KEEN`     ] = KEEN,
+    .[`:number.integer MT_BOSSBRAIN`] = BRAIN,
+    .[`:number.integer MT_BOSSSPIT` ] = EYE,
+    .[`:number.integer MT_SPAWNSHOT`] = CUBE,
+]
+
 ;; The kind of the thing `s`, or nil (the table plays it).
 func kind_of (s) {
     val t = `:number.integer MO($s:int)->type`
-    val k = kind_of_type(t)
+    val k = TYPES[t]
     if k && (SAME[t] == nil) {
         set SAME[t] = same(k, t)
     }
     if k && SAME[t] => k => nil
-}
-func kind_of_type (t) {
-    ifs {
-        t == `:number.integer MT_POSSESSED` => ZOMBIEMAN
-        t == `:number.integer MT_SHOTGUY`   => SHOTGUY
-        t == `:number.integer MT_TROOP`     => IMP
-        t == `:number.integer MT_SERGEANT`  => DEMON
-        t == `:number.integer MT_SHADOWS`   => DEMON
-        t == `:number.integer MT_BRUISER`   => BARON
-        else => nil
-    }
 }
 
 [ kind_of = kind_of ]

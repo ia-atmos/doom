@@ -12,7 +12,7 @@ tests reach was seen with a breakpoint on each function named, over the
 | # | What | Lines | Where | Covered by a test |
 |---|------|-------|-------|-------------------|
 | A1 | **Done** (`game/monsters/deaths.atm`). The end of a boss level (`A_BossDeath`, `CheckBossEnd`), the blast (`A_Explode`), the cry of the player (`A_PlayerScream`) | 129 | `p_enemy.c` | `boss`, `baron`, the demos; the ends of Doom 2, `fd-map07`; not the ones of the other episodes |
-| A2 | **Done** (`game/monsters/doom2.atm`; they go by the table, not by tasks). The actions of the monsters of Doom 2, and of the lost soul: arch-vile, revenant, mancubus, arachnotron, cyberdemon, pain elemental, Keen, the brain and its cubes, the super shotgun | 590 | `p_enemy.c` | Yes, by Freedoom (`fd-*`), but `A_StartFire`, which the original never calls |
+| A2 | **Done** (`game/monsters/doom2.atm`, and the tasks of `body.atm`). The actions of the monsters of Doom 2, and of the lost soul: arch-vile, revenant, mancubus, arachnotron, cyberdemon, pain elemental, Keen, the brain and its cubes, the super shotgun | 590 | `p_enemy.c` | Yes, by Freedoom (`fd-*`), but `A_StartFire`, which the original never calls |
 | A3 | **Done** (`game/specials/sectors.atm`). A floor or a ceiling that moves and crushes (`T_MovePlane`) | 136 | `p_floor.c` | Yes |
 | A4 | **Done** (`game/specials/sectors.atm`; the overrun of the donut stays, as it reads the memory of C). The search of the sectors around (`P_Find*`, `getSector`, ...), the overrun of the donut | 226 | `p_spec.c` | Yes, but the overrun of the donut |
 | A5 | **Done** (`game/specials/teleport.atm`). The teleport (`EV_Teleport`) | 132 (file) | `p_telept.c` | `teleport` |

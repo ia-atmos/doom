@@ -1,0 +1,54 @@
+Patch File for DeHackEd v3.0
+# The patch of the tests fd-tab-*: another next row in the pain (or in the
+# death) of each monster of Doom 2, so that all of them go by the table,
+# and not by their tasks (game/monsters/kinds.atm).
+Doom version = 21
+Patch format = 6
+
+Frame 420
+Next frame = 408
+
+Frame 742
+Next frame = 728
+
+Frame 507
+Next frame = 503
+
+Frame 569
+Next frame = 558
+
+Frame 343
+Next frame = 323
+
+Frame 386
+Next frame = 364
+
+Frame 651
+Next frame = 635
+
+Frame 619
+Next frame = 603
+
+Frame 690
+Next frame = 677
+
+Frame 269
+Next frame = 243
+
+Frame 593
+Next frame = 587
+
+Frame 712
+Next frame = 702
+
+Frame 776
+Next frame = 763
+
+Frame 781
+Next frame = 783
+
+Frame 790
+Next frame = 788
+
+Frame 784
+Next frame = 785

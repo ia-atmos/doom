@@ -490,8 +490,9 @@ func hunt (s) {
 }
 
 ;; A_Chase of the table: what the chase decided, as the row of the kind.
-func chase (s) {
-    match hunt(s) {
+func chase (s) { follow(s, hunt(s)) }
+func follow (s, what) {
+    match what {
         :lost    => to_row(s, tb.kind(s).rows.spawn)
         :melee   => to_row(s, tb.kind(s).rows.melee)
         :missile => to_row(s, tb.kind(s).rows.missile)
@@ -569,6 +570,7 @@ func fall (s) {
     look                = look,
     sees                = sees,
     chase               = chase,
+    follow              = follow,
     hunt                = hunt,
     face_target         = face_target,
     pain                = pain,

@@ -5,19 +5,30 @@
 ;; phase is a stretch with its label, and what may interrupt a phase is a
 ;; `watching` around it. The transitions (from, event, to):
 ;;
-;;      stand                       sees a player (A_Look)      chase
-;;      stand (its first row)       :mo.wake (hurt, no pain)    chase
+;;      stand                       sees a player (A_Look)      sight, if the
+;;                                                              kind has it, or
+;;                                                              chase
+;;      stand (its first row)       :mo.wake (hurt, no pain)    the same
 ;;      chase                       decides a melee (A_Chase)   melee
 ;;      chase                       decides a missile           missile
 ;;      chase                       loses its target            stand
+;;      chase                       a corpse ahead (arch-vile)  heal
+;;      heal                        its rows end                chase
 ;;      melee, missile              its rows end                chase
+;;      missile                     its rows end, if the kind   burst, or fly
+;;                                    has one
+;;      burst                       its target is lost          chase (sight)
+;;      stand, chase, missile, fly  :mo.land (a lost soul that  stand
+;;                                    flew hit something)
 ;;      stand, chase, melee,        :mo.pain (hurt, by chance)  pain
-;;        missile, pain, raise
+;;        missile, sight, heal,
+;;        burst, pain, raise
 ;;      pain                        its rows end                chase
 ;;      any of the above            :mo.die                     death, or
 ;;                                                              xdeath
 ;;      death, xdeath               their rows end              corpse (the
-;;                                                              last row stays)
+;;                                                              last row stays),
+;;                                                              or it goes
 ;;      death, xdeath, corpse       :mo.gibs (crushed)          gibs (stays)
 ;;      corpse, gibs                :mo.raise (an arch-vile)    raise
 ;;      raise                       its rows end                chase
@@ -39,6 +50,7 @@
 import "../thinkers.atm"
 val rows = import "../rows.atm"
 val tb = import "../table.atm"
+val d2 = import "doom2.atm"
 
 ```:prelude.h
 int  bd_on (int slot);
@@ -119,7 +131,7 @@ func act (s, f) {
 ;; each row entered, its action called, its time awaited; again from the
 ;; first, if `again`. What an action decided ends it: that (a tag), or
 ;; nil at the end of the rows. The last row of a death has no time: it
-;; stays. The first phase after a birth or a load resumes at its row.
+;; stays; a row of no time (0) goes on at once. The first phase after a birth or a load resumes at its row.
 task Rows (s, ph, again) {
     var i = 0
     var cur = false
@@ -139,7 +151,9 @@ task Rows (s, ph, again) {
             }
         }
         set cur = false
-        await :row
+        if `:boolean ((mobj_t*) th_ptr($s:int))->tics != 0` {
+            await :row
+        }
         set i = i + 1
         if i == #ph.acts {
             if again {
@@ -165,48 +179,77 @@ func in_pieces (s) {
 
 ;; THE LIFE
 
+;; The gibs of a crushed corpse.
+val GIBS = [first=tb.at(:gibs.1), acts=[false]]
+
 ;; The life of the monster `s` of the kind `k`, from the path `at` (nil:
 ;; its birth).
 task Life (s, k, at) {
     goto at
     ::mortal::
     watching :mo.die {
-        ::calm::
-        watching :mo.pain {
-            ::stand::
-            watching :mo.wake {
-                await Rows(s, k.stand, true)        ;; until it sees
+        ::living::
+        watching :mo.land {                         ;; a soul that flew: it stands
+            ::calm::
+            watching :mo.pain {
+                ::stand::
+                watching :mo.wake {
+                    await Rows(s, k.stand, true)    ;; until it sees
+                }
+                goto [::fight::, [[::hurt::, [::sight::]]]]
             }
-            goto [::fight::, [[::hurt::, [::chase::]]]]
-        }
-        ::fight::
-        loop {
-            ::hurt::
-            watching :mo.pain {                     ;; a pain again: the pain again
-                ::pain::
-                await Rows(s, k.pain, false)
-                goto ::chase::
-                ::rise::                            ;; raised, it may be hurt or die again
-                await Rows(s, k.raise, false)
-                ::chase::
-                loop {
-                    ::walk::
-                    do {
-                        val a = await Rows(s, k.chase, true)
-                        match a {
-                            :melee   => goto ::melee::
-                            :missile => goto ::missile::
-                            :lost    => goto ::calm::
-                        }
+            ::fight::
+            loop {
+                ::hurt::
+                watching :mo.pain {                 ;; a pain again: the pain again
+                    ::pain::
+                    await Rows(s, k.pain, false)
+                    goto ::chase::
+                    ::rise::                        ;; raised, it may be hurt or die again
+                    await Rows(s, k.raise, false)
+                    goto ::chase::
+                    ::sight::
+                    if k.sight {
+                        await Rows(s, k.sight, false)
                     }
-                    ::melee::
-                    await Rows(s, k.melee, false)
-                    goto ::walk::
-                    ::missile::
-                    await Rows(s, k.missile, false)
+                    ::chase::
+                    loop {
+                        ::walk::
+                        do {
+                            val a = await Rows(s, k.chase, true)
+                            match a {
+                                :melee   => goto ::melee::
+                                :missile => goto ::missile::
+                                :heal    => goto ::heal::
+                                :lost    => goto ::calm::
+                            }
+                        }
+                        ::melee::
+                        await Rows(s, k.melee, false)
+                        goto ::walk::
+                        ::heal::
+                        await Rows(s, k.heal, false)
+                        goto ::walk::
+                        ::missile::
+                        await Rows(s, k.missile, false)
+                        ifs {
+                            k.burst => goto ::burst::
+                            k.fly   => goto ::fly::
+                            else    => goto ::walk::
+                        }
+                        ::burst::
+                        loop {
+                            val a = await Rows(s, k.burst, false)
+                            until a == :lost
+                        }
+                        goto ::sight::
+                        ::fly::
+                        await Rows(s, k.fly, true)  ;; until :mo.land
+                    }
                 }
             }
         }
+        goto ::living::
     }
     ::dead::
     watching :mo.raise {
@@ -219,38 +262,124 @@ task Life (s, k, at) {
             } else {
                 ::dying::
                 await Rows(s, k.death, false)
+                rows.leave(s)                       ;; no row that stays: no corpse
+                await false
             }
         }
         ::gibs::
-        await Rows(s, [first=tb.at(:gibs.1), acts=[false]], false)
+        await Rows(s, GIBS, false)
     }
-    goto [::mortal::, [[::fight::, [[::hurt::, [::rise::]]]]]]
+    goto [::mortal::, [[::living::, [[::fight::, [[::hurt::, [::rise::]]]]]]]]
 }
 
 ;; The path of the life where the row `st` is: where a load resumes it.
 func path_of (k, st) {
-    val fight = \(l) { [::mortal::, [[::fight::, [[::hurt::, [l]]]]]] }
-    val chase = \(l) { fight([::chase::, [l]]) }
     val has = \(ph) { (ph != nil) && within(st, ph.first, #ph.acts) }
+    val live = \(p) { [::mortal::, [[::living::, [p]]]] }
+    val fight = \(l) { live([::fight::, [[::hurt::, [l]]]]) }
+    val chase = \(l) { fight([::chase::, [l]]) }
+    val rot = \(l) { [::dead::, [[::rot::, [[::death::, [l]]]]]] }
     ifs {
-        has(k.stand)   => [::mortal::, [[::calm::, [::stand::]]]]
+        has(k.stand)   => live([::calm::, [::stand::]])
+        has(k.sight)   => fight(::sight::)
         has(k.chase)   => chase(::walk::)
         has(k.melee)   => chase(::melee::)
         has(k.missile) => chase(::missile::)
+        has(k.burst)   => chase(::burst::)
+        has(k.fly)     => chase(::fly::)
+        has(k.heal)    => chase(::heal::)
         has(k.pain)    => fight(::pain::)
-        has(k.xdeath)  => [::dead::, [[::rot::, [[::death::, [::xdying::]]]]]]
-        has(k.death)   => [::dead::, [[::rot::, [[::death::, [::dying::]]]]]]
+        has(k.xdeath)  => rot(::xdying::)
+        has(k.death)   => rot(::dying::)
         has(k.raise)   => fight(::rise::)
-        st == tb.at(:gibs.1) => [::dead::, [::gibs::]]
-        else => {
-            `I_Error("monster: a row of no phase of its kind: %d", $st:int);`
-            nil
+        st == GIBS.first => [::dead::, [::gibs::]]
+        else => no_phase(st)
+    }
+}
+func no_phase (st) {
+    `I_Error("monster: a row of no phase of its kind: %d", $st:int);`
+    nil
+}
+;; THE THINGS THAT ARE NOT MONSTERS, BUT LIVE
+
+;; Keen and the brain, which only wait: hurt, they wait again. The
+;; transitions (from, event, to):
+;;
+;;      still, pain     :mo.pain            pain
+;;      pain            its rows end        still
+;;      still, pain     :mo.die             death (its last row stays)
+;;      death           :mo.gibs (crushed)  gibs
+task Still (s, k, st) {
+    goto still_at(k, st)
+    ::alive::
+    watching :mo.die {
+        ::still::
+        watching :mo.pain {
+            await Rows(s, k.stand, true)
         }
+        ::pain::
+        loop {
+            watching :mo.pain {                     ;; a pain again: the pain again
+                await Rows(s, k.pain, false)
+                goto ::still::
+            }
+        }
+    }
+    ::dying::
+    watching :mo.gibs {
+        await Rows(s, k.death, false)
+        await false
+    }
+    ::gibs::
+    await Rows(s, GIBS, false)
+}
+func still_at (k, st) {
+    ifs {
+        within(st, k.stand.first, #k.stand.acts) => [::alive::, [::still::]]
+        within(st, k.pain.first, #k.pain.acts)   => [::alive::, [::pain::]]
+        within(st, k.death.first, #k.death.acts) => ::dying::
+        st == GIBS.first => ::gibs::
+        else => no_phase(st)
     }
 }
 
-[
-    Life    = Life,
-    path_of = path_of,
-    within  = within,
-]
+;; The eye of the brain: asleep until it sees or hears a player, then awake
+;; for a while, then it spits for ever.
+task Eye (s, k, st) {
+    goto eye_at(k, st)
+    ::asleep::
+    await Rows(s, k.stand, true)
+    ::awake::
+    await Rows(s, k.sight, false)
+    ::spit::
+    await Rows(s, k.fly, true)
+}
+func eye_at (k, st) {
+    ifs {
+        st == k.stand.first => ::asleep::
+        st == k.sight.first => ::awake::
+        st == k.fly.first   => ::spit::
+        else => no_phase(st)
+    }
+}
+
+;; A cube flies until it arrives, and opens.
+task Cube (s, k) {
+    await Rows(s, k.fly, true)
+    d2.cube_opens(s)
+    await false
+}
+
+;; The life of the thing `s` of the kind `k`, whose row is on: a birth, or
+;; a load.
+task Play (s, k) {
+    val st = `:number.integer MO($s:int)->state - states`
+    match k.life {
+        :still => await Still(s, k, st)
+        :eye   => await Eye(s, k, st)
+        :cube  => await Cube(s, k)
+        else   => await Life(s, k, path_of(k, st))
+    }
+}
+
+[ Play = Play ]

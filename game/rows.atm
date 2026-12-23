@@ -51,8 +51,7 @@ func table (s, st0) {
     var alive = true
     loop {
         if st == NULL {
-            `MO($s:int)->state = (state_t*) $st:int;`
-            remove(s)
+            leave(s)
             set alive = false
         } else {
             enter(s, st)
@@ -67,6 +66,12 @@ func table (s, st0) {
         until (!alive || `:boolean MO($s:int)->tics`)
     }
     alive
+}
+
+;; The end of the rows of the thing `s`: it goes (the row :null).
+func leave (s) {
+    `MO($s:int)->state = NULL;`
+    remove(s)
 }
 
 ;; P_RemoveMobj: the thing `s` goes; an item that was not dropped (but
@@ -87,4 +92,5 @@ func remove (s) {
     enter  = enter,
     table  = table,
     remove = remove,
+    leave  = leave,
 ]

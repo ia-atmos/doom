@@ -1,10 +1,17 @@
-# The monsters of Doom 2 as tasks: the transitions, for review
+# The monsters of Doom 2 as tasks: the transitions
 
-Rule 3A: this is a proposal, and nothing of it is in the program. The
-actions of these monsters are in Atmos (`game/monsters/doom2.atm`), but
-their rows still go by the table (`game/rows.atm`). Here is what would
-change in the task `Life` of the other monsters (`game/monsters/body.atm`,
-approved in slice 4), and four small tasks.
+Rule 3A: proposed on 2026-12-23, approved by the author on the same day,
+and in the program since then (`game/monsters/body.atm`, the rows in
+`kinds.atm`). What came out other than the proposal:
+
+- `:mo.land` ends any phase of a living monster, and not only `fly`: the
+  soul that a pain elemental spits flies while it stands or chases, as in
+  the original.
+- A row of no time (the first of the fist of the revenant, of the fire of
+  the arch-vile) goes on at once.
+- `reactiontime` stays as the count of a cube: a save keeps it.
+- A monster whose rows a patch changed goes by the table, as the others:
+  the tests `fd-tab-*`.
 
 ## 1. No new transition
 
@@ -96,8 +103,7 @@ table: they are animations with an action at each row, with no phase.
 
 ## 4. What it gives, and what it costs
 
-- The three flags that say a phase today go: the row of the table for the
-  burst and for the flight, and `reactiontime` as the count of a cube.
+- The row of the table no longer says the phase of a burst or of a flight.
 - `MF_SKULLFLY` stays: the collision and the renderer read it.
 - About 150 lines, most of them kinds (data). The save finds the phase by
   the row, as now (`path_of`).

@@ -1,0 +1,28 @@
+# As fd-vile, with the monsters by the table (fd-tab.deh).
+50 press i
+51 press d
+52 press d
+53 press q
+54 press d
+58 spawn 11 150
+58 spawn 12 220
+58 spawn 10 290
+68 hurt 11 10000
+68 hurt 12 10000
+68 hurt 10 10000
+118 spawn 3 400     # the arch-vile
+120 wake 3
+618 hurt 3 60
+618 hurt 11 10000
+618 hurt 12 10000
+618 hurt 10 10000
+818 hurt 3 60
+818 hurt 11 10000
+818 hurt 12 10000
+818 hurt 10 10000
+1018 hurt 3 60
+1018 hurt 11 10000
+1018 hurt 12 10000
+1018 hurt 10 10000
+1218 hurt 3 10000
+1298 quit

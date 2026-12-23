@@ -88,6 +88,7 @@ recorded runs, kept for the eye.
 | `screen` | The sizes of the screen, with a menu, the help, the pause and the automap over them |
 | `frags` | The bar of a deathmatch: its frags, below zero too |
 | `fd-demo1` to `fd-demo3`, `fd-guns`, `fd-magic`, `fd-near`, `fd-vile`, `fd-pain`, `fd-map07`, `fd-brain`, `fd-ssg` | Freedoom (`./wad.sh freedoom2`): its demos, each monster of Doom 2, the arch-vile and its dead, the ends of MAP07 and of MAP30, the super shotgun |
+| `fd-tab-guns`, `fd-tab-magic`, `fd-tab-vile`, `fd-tab-brain` | The same monsters by the table of states, by a patch of DeHackEd |
 
 `tst/` has some more, each with a comment at the top of its script.
 `tst/all.sh` builds and runs every suite in parallel: the program, the

@@ -1,0 +1,47 @@
+# As fd-magic, with the monsters by the table (fd-tab.deh).
+50 press i
+51 press d
+52 press d
+53 press q
+54 press d
+58 spawn 5 300        # UNDEAD
+60 wake 5
+258 hurt 5 1
+261 hurt 5 40
+303 hurt 5 10000
+363 spawn 5 70        # UNDEAD
+365 wake 5
+483 hurt 5 1
+486 hurt 5 40
+528 hurt 5 10000
+588 spawn 8 300        # FATSO
+590 wake 8
+788 hurt 8 1
+791 hurt 8 60
+833 hurt 8 10000
+893 spawn 17 250        # KNIGHT
+895 wake 17
+1023 hurt 17 1
+1026 hurt 17 60
+1068 hurt 17 10000
+1128 spawn 14 250        # HEAD
+1130 wake 14
+1258 hurt 14 1
+1261 hurt 14 60
+1303 hurt 14 10000
+1363 spawn 18 250        # SKULL
+1365 wake 18
+1483 hurt 18 1
+1486 hurt 18 20
+1528 hurt 18 10000
+1588 spawn 22 300        # PAIN
+1590 wake 22
+1838 hurt 22 1
+1841 hurt 22 60
+1883 hurt 22 10000
+1943 spawn 24 200        # KEEN
+1945 wake 24
+2003 hurt 24 1
+2006 hurt 24 20
+2048 hurt 24 10000
+2108 quit

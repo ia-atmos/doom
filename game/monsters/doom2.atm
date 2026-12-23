@@ -3,8 +3,11 @@
 ;; The actions of the rows of the monsters that came with Doom 2, and of
 ;; three of Doom that no map of the shareware has: the lost soul, the
 ;; cyberdemon and the spider mastermind (p_enemy.c, which leaves the
-;; build). These monsters go by the table (game/rows.atm): each action is
-;; a call from its row.
+;; build). The rows of their phases are in kinds.atm, and the tasks in
+;; body.atm. An action that decides what comes next returns it, as a tag:
+;; :lost (its target), :heal (a corpse to raise), :arrived (a cube), or
+;; what a chase decides. The table, for a monster that a patch changed,
+;; calls the versions that set the row (`..._row`).
 ;;
 ;; A thing is its slot. The target and the tracer of a thing are pointers
 ;; of C, nil here if there is none.
@@ -31,11 +34,11 @@ val ai = import "ai.atm"
 // The actions, by their names in the table of states: X(<name of C>,
 // <function of the program>).
 #define D2_ACTS \
-    X(A_CPosAttack, cpos_attack)    X(A_CPosRefire, cpos_refire) \
-    X(A_SpidRefire, spid_refire)    X(A_BspiAttack, bspi_attack) \
+    X(A_CPosAttack, cpos_attack)    X(A_CPosRefire, cpos_refire_row) \
+    X(A_SpidRefire, spid_refire_row) X(A_BspiAttack, bspi_attack) \
     X(A_CyberAttack, cyber_attack)  X(A_SkelWhoosh, skel_whoosh) \
     X(A_SkelFist, skel_fist)        X(A_SkelMissile, skel_missile) \
-    X(A_Tracer, tracer_turn)        X(A_VileChase, vile_chase) \
+    X(A_Tracer, tracer_turn)        X(A_VileChase, vile_chase_row) \
     X(A_VileStart, vile_start)      X(A_VileTarget, vile_target) \
     X(A_VileAttack, vile_attack)    X(A_StartFire, fire_start) \
     X(A_Fire, fire)                 X(A_FireCrackle, fire_crackle) \
@@ -43,12 +46,12 @@ val ai = import "ai.atm"
     X(A_FatAttack2, fat_attack2)    X(A_FatAttack3, fat_attack3) \
     X(A_SkullAttack, skull_attack)  X(A_PainAttack, pain_attack) \
     X(A_PainDie, pain_die)          X(A_KeenDie, keen_die) \
-    X(A_Hoof, hoof)                 X(A_Metal, metal) \
-    X(A_BabyMetal, baby_metal)      X(A_BrainAwake, brain_awake) \
+    X(A_Hoof, hoof_row)             X(A_Metal, metal_row) \
+    X(A_BabyMetal, baby_metal_row)  X(A_BrainAwake, brain_awake) \
     X(A_BrainPain, brain_pain)      X(A_BrainScream, brain_scream) \
     X(A_BrainExplode, brain_explode) X(A_BrainDie, brain_die) \
-    X(A_BrainSpit, brain_spit)      X(A_SpawnSound, cube_sound) \
-    X(A_SpawnFly, cube_fly)
+    X(A_BrainSpit, brain_spit)      X(A_SpawnSound, cube_sound_row) \
+    X(A_SpawnFly, cube_fly_row)
 
 #define X(c, f) static AVal D2_##f = A_NIL_INIT; void c (mobj_t* mo) { doom_fn(D2_##f, 1, th_find(mo)); }
 D2_ACTS
@@ -140,7 +143,7 @@ func cpos_attack (s) {
 }
 
 ;; It fires on, by chance (`n` of 256) or while its target lives and is
-;; seen; else it goes back to the chase.
+;; seen; else :lost.
 func refire (s, n) {
     ai.face_target(s)
     if random() < n {
@@ -148,12 +151,19 @@ func refire (s, n) {
     }
     val t = ai.target(s)
     if (t == nil) || dead(t) || !sight.check_sight(s, t) {
-        val see = tb.kind(s).rows.see
-        `P_SetMobjState(MO($s:int), $see:int);`
+        :lost
     }
 }
 func cpos_refire (s) { refire(s, 40) }
 func spid_refire (s) { refire(s, 10) }
+func refire_row (s, n) {
+    if refire(s, n) {
+        val see = tb.kind(s).rows.see
+        `P_SetMobjState(MO($s:int), $see:int);`
+    }
+}
+func cpos_refire_row (s) { refire_row(s, 40) }
+func spid_refire_row (s) { refire_row(s, 10) }
 
 ;; A missile of the kind `k`, at the target.
 func shoot (s, k) {
@@ -169,16 +179,19 @@ func cyber_attack (s) { shoot(s, `:number.integer MT_ROCKET`) }
 ;; THE STEPS THAT ARE HEARD: a row of the chase with a sound.
 func hoof (s) {
     sound(s, `:number.integer sfx_hoof`)
-    ai.chase(s)
+    ai.hunt(s)
 }
+func hoof_row (s) { ai.follow(s, hoof(s)) }
 func metal (s) {
     sound(s, `:number.integer sfx_metal`)
-    ai.chase(s)
+    ai.hunt(s)
 }
+func metal_row (s) { ai.follow(s, metal(s)) }
 func baby_metal (s) {
     sound(s, `:number.integer sfx_bspwlk`)
-    ai.chase(s)
+    ai.hunt(s)
 }
+func baby_metal_row (s) { ai.follow(s, baby_metal(s)) }
 
 ;; THE REVENANT: its fist, and its missile, which follows the target.
 
@@ -313,17 +326,15 @@ func corpse_ahead (s) {
     found
 }
 
-;; A_VileChase: a corpse ahead rises, as its kind is born; else a step of
-;; the chase.
+;; A_VileChase: a corpse ahead rises, as its kind is born, and :heal; else
+;; a step of the chase.
 func vile_chase (s) {
     val t = corpse_ahead(s)
     if t == nil {
-        ai.chase(s)
-        return(nil)
+        return(ai.hunt(s))
     }
     `{ mobj_t* target = MO($s:int)->target; MO($s:int)->target = MO($t:int);`
     `  A_FaceTarget(MO($s:int)); MO($s:int)->target = target; }`
-    to_row(s, :vile.heal.1)
     sound(t, `:number.integer sfx_slop`)
     val k = tb.kind(t)
     val raise = k.rows.raise
@@ -332,6 +343,15 @@ func vile_chase (s) {
     `P_SetMobjState(MO($t:int), $raise:int);`
     `MO($t:int)->height <<= 2; MO($t:int)->flags = $flags:int;`
     `MO($t:int)->health = $health:int; MO($t:int)->target = NULL;`
+    :heal
+}
+func vile_chase_row (s) {
+    val r = vile_chase(s)
+    if r == :heal {
+        to_row(s, :vile.heal.1)
+    } else {
+        ai.follow(s, r)
+    }
 }
 
 func vile_start (s) { sound(s, `:number.integer sfx_vilatk`) }
@@ -597,12 +617,18 @@ func cube_monster () {
     }
 }
 
-;; A_SpawnFly: the cube, when it arrives: a fire, a monster that wakes at
-;; once and kills what is there, and the cube goes.
+;; A_SpawnFly: a row of the flight of a cube: :arrived, or nil.
 func cube_fly (s) {
-    if `:boolean --MO($s:int)->reactiontime` {
-        return(nil)
-    }
+    if `:boolean --MO($s:int)->reactiontime` => nil => :arrived
+}
+func cube_sound (s) {
+    sound(s, `:number.integer sfx_boscub`)
+    cube_fly(s)
+}
+
+;; The cube arrived: a fire, a monster that wakes at once and kills what
+;; is there, and the cube goes.
+func cube_opens (s) {
     val t = some_target(s)
     val x = x_of(t)
     val y = y_of(t)
@@ -617,21 +643,19 @@ func cube_fly (s) {
     collide.teleport_move(m, x_of(m), y_of(m))
     `P_RemoveMobj(MO($s:int));`
 }
-func cube_sound (s) {
-    sound(s, `:number.integer sfx_boscub`)
-    cube_fly(s)
-}
+func cube_fly_row (s)   { if cube_fly(s)   { cube_opens(s) } }
+func cube_sound_row (s) { if cube_sound(s) { cube_opens(s) } }
 
 `D2_cpos_attack = $cpos_attack; a_inc(D2_cpos_attack);`
-`D2_cpos_refire = $cpos_refire; a_inc(D2_cpos_refire);`
-`D2_spid_refire = $spid_refire; a_inc(D2_spid_refire);`
+`D2_cpos_refire_row = $cpos_refire_row; a_inc(D2_cpos_refire_row);`
+`D2_spid_refire_row = $spid_refire_row; a_inc(D2_spid_refire_row);`
 `D2_bspi_attack = $bspi_attack; a_inc(D2_bspi_attack);`
 `D2_cyber_attack = $cyber_attack; a_inc(D2_cyber_attack);`
 `D2_skel_whoosh = $skel_whoosh; a_inc(D2_skel_whoosh);`
 `D2_skel_fist = $skel_fist; a_inc(D2_skel_fist);`
 `D2_skel_missile = $skel_missile; a_inc(D2_skel_missile);`
 `D2_tracer_turn = $tracer_turn; a_inc(D2_tracer_turn);`
-`D2_vile_chase = $vile_chase; a_inc(D2_vile_chase);`
+`D2_vile_chase_row = $vile_chase_row; a_inc(D2_vile_chase_row);`
 `D2_vile_start = $vile_start; a_inc(D2_vile_start);`
 `D2_vile_target = $vile_target; a_inc(D2_vile_target);`
 `D2_vile_attack = $vile_attack; a_inc(D2_vile_attack);`
@@ -646,16 +670,48 @@ func cube_sound (s) {
 `D2_pain_attack = $pain_attack; a_inc(D2_pain_attack);`
 `D2_pain_die = $pain_die; a_inc(D2_pain_die);`
 `D2_keen_die = $keen_die; a_inc(D2_keen_die);`
-`D2_hoof = $hoof; a_inc(D2_hoof);`
-`D2_metal = $metal; a_inc(D2_metal);`
-`D2_baby_metal = $baby_metal; a_inc(D2_baby_metal);`
+`D2_hoof_row = $hoof_row; a_inc(D2_hoof_row);`
+`D2_metal_row = $metal_row; a_inc(D2_metal_row);`
+`D2_baby_metal_row = $baby_metal_row; a_inc(D2_baby_metal_row);`
 `D2_brain_awake = $brain_awake; a_inc(D2_brain_awake);`
 `D2_brain_pain = $brain_pain; a_inc(D2_brain_pain);`
 `D2_brain_scream = $brain_scream; a_inc(D2_brain_scream);`
 `D2_brain_explode = $brain_explode; a_inc(D2_brain_explode);`
 `D2_brain_die = $brain_die; a_inc(D2_brain_die);`
 `D2_brain_spit = $brain_spit; a_inc(D2_brain_spit);`
-`D2_cube_sound = $cube_sound; a_inc(D2_cube_sound);`
-`D2_cube_fly = $cube_fly; a_inc(D2_cube_fly);`
+`D2_cube_sound_row = $cube_sound_row; a_inc(D2_cube_sound_row);`
+`D2_cube_fly_row = $cube_fly_row; a_inc(D2_cube_fly_row);`
 
-[]
+[
+    cpos_attack  = cpos_attack,
+    cpos_refire  = cpos_refire,
+    spid_refire  = spid_refire,
+    bspi_attack  = bspi_attack,
+    cyber_attack = cyber_attack,
+    skel_whoosh  = skel_whoosh,
+    skel_fist    = skel_fist,
+    skel_missile = skel_missile,
+    vile_chase   = vile_chase,
+    vile_start   = vile_start,
+    vile_target  = vile_target,
+    vile_attack  = vile_attack,
+    fat_raise    = fat_raise,
+    fat_attack1  = fat_attack1,
+    fat_attack2  = fat_attack2,
+    fat_attack3  = fat_attack3,
+    skull_attack = skull_attack,
+    pain_attack  = pain_attack,
+    pain_die     = pain_die,
+    keen_die     = keen_die,
+    hoof         = hoof,
+    metal        = metal,
+    baby_metal   = baby_metal,
+    brain_awake  = brain_awake,
+    brain_pain   = brain_pain,
+    brain_scream = brain_scream,
+    brain_die    = brain_die,
+    brain_spit   = brain_spit,
+    cube_sound   = cube_sound,
+    cube_fly     = cube_fly,
+    cube_opens   = cube_opens,
+]

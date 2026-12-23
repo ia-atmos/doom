@@ -133,8 +133,8 @@ extern int iquehead, iquetail;
 ;; step through the table. False if the thing went.
 ;; The row `st` that C sets on the monster `s` (monsters/body.atm), as
 ;; the event of its life: the pain, the death, the raise of its kind, the
-;; gibs of a crushed corpse, and the chase of a monster hurt while it
-;; stands (P_DamageMobj).
+;; gibs of a crushed corpse, the chase of a monster hurt while it stands
+;; (P_DamageMobj), and the stand of a lost soul that flew into something.
 func event (s, st) {
     val r = tb.kind(s).rows
     ifs {
@@ -143,6 +143,7 @@ func event (s, st) {
         st == r.raise => :mo.raise
         st == tb.at(:gibs.1) => :mo.gibs
         st == r.see => :mo.wake
+        st == r.spawn => :mo.land
         else => `I_Error("P_SetMobjState: the row %d of a monster of the program", $st:int);`
     }
 }
@@ -255,8 +256,7 @@ task Monster (s, gen, kind) {
             until gone()
         }
     } with {
-        val st = `:number.integer ((mobj_t*) th_ptr($s:int))->state - states`
-        await body.Life(s, kind, body.path_of(kind, st))
+        await body.Play(s, kind)
     }
 }
 

@@ -1,0 +1,10 @@
+# As fd-brain, with the monsters by the table (fd-tab.deh).
+50 press i
+51 press d
+52 press d
+53 press q
+54 press d
+60 wake 26             # the eye, which spits
+958 hurt 25 10
+1018 hurt 25 100000
+1358 quit
