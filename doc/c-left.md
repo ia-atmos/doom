@@ -34,12 +34,13 @@ tests reach was seen with a breakpoint on each function named, over the
 
 ## C. The state
 
-The players and the things are records of the program since 2026-12-23
-(`game/players.atm`, `game/objs.atm`); C has a copy of what is drawn. The
-sectors, the lines and the sides are structs of C still, which the
-renderer reads. Some 2,600 lines of the 15,300 of the program outside
-the preludes hold a native literal. The preludes have 3,780 lines of C: the glue, and also code
-(`save.atm`, 552; `menu.atm`, 257; `hu.atm`, 192). What would move, and its
+**Done**, but for what never changes. The players, the things, the sectors
+and the lines are records of the program since 2026-12-24
+(`game/players.atm`, `game/objs.atm`, `game/world.atm`); C has a copy of
+what is drawn. The geometry (by the author) and the sides, their
+textures (the proposal), are structs of C. Some 2,500 lines of the 15,400 of the program outside
+the preludes hold a native literal. The preludes have 3,500 lines of C: the glue, and also code
+(`save.atm`, 414; `menu.atm`, 257; `hu.atm`, 192). What would move, and its
 cost: `doc/state-proposal.md`, for the author to decide.
 
 ## D. DeHackEd

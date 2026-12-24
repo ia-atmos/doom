@@ -1,7 +1,8 @@
 # The state in Atmos: a proposal
 
 For the author's review (2026-12-23). Slices 1 (the players), 2 and
-3 (the things) are done, with their results at the end;
+3 (the things) and 4 (the sectors, the lines) are done, with their results
+at the end;
 the rest waits for the author. It is
 section C of `doc/c-left.md`, and it refines the border accepted on
 2026-12-16 (`.claude/plans/261216-doom-logic.md`, "The border with C").
@@ -240,3 +241,42 @@ iterator, gave the same count.
 The three slices together, against the state in C: +25% (demo1) and +28%
 (demo3) of instructions with no drawing. The estimate before slice 1 was
 20%.
+
+## Slice 4, the sectors and the lines: the result
+
+Done on 2026-12-24 (`2f606bd`). `game/world.atm` has a record per sector
+(the heights, the light, the flat, the special, who made a noise there,
+the special that moves it) and per line (the special, its two sectors).
+What never changes stays in C with the geometry: the tag, the flags, the
+flat of the ceiling. The flags of a line, which the proposal moved, stay:
+only the renderer writes them (a line that was seen).
+
+By V2 here, not V1: these fields change in few places, so each change
+goes by a function that writes the record and the struct of C, and no copy
+is made before a frame.
+
+The five structs of C of the specials (`vldoor_t`, `plat_t`, `ceiling_t`,
+`floormove_t`, the lights) and the arrays `activeplats` and
+`activeceilings` are gone: a special has a bare thinker, for its place in
+the order (`th_new`), and its record is the `mover` of its sector. A door
+line used while another special moves the sector, which in C reads one
+struct as another, is one function (`foreign`, in `doors.atm`); 240 runs
+made for it, 121 of which reach it, gave the same traces as before.
+
+The cost, against `534c042` (after slice 3):
+
+| Demo | Before | After | |
+|---|---|---|---|
+| demo1, no drawing | 25,780 M instructions | 26,259 M | +1.9% |
+| demo3, no drawing | 12,888 M | 13,114 M | +1.8% |
+| demo3, drawing | 16,583 M | 16,808 M | +1.4% |
+| demo3, no drawing | 1,126 ms | 1,153 ms | +2% |
+| demo3, drawing | 1,474 ms | 1,511 ms | +3% |
+| Freedoom demo2, no drawing | 6,928 ms | 7,400 ms | +7% |
+
+The four slices together, against the state in C: +27% (demo1) and +30%
+(demo3) of instructions with no drawing.
+
+Of slice 5, the save, what is left are the sections that C still makes:
+the sides, the flags of the lines, the lists of the things of the sectors
+and of the blocks, the counts of the level.

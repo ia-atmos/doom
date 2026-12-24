@@ -4,7 +4,7 @@
 ;; things, the specials, in the order they came, as the list of C was,
 ;; and so the order of P_Random. At each tic (P_Ticker), each thinker
 ;; gets its tic, a directed emit to its task (`:tic`, to it only); a
-;; thinker with no task (a floor that C made) runs
+;; thinker with no task runs
 ;; its function of C, which is also the kind of a thinker for C
 ;; (P_MobjThinker, T_Special).
 ;;
