@@ -340,3 +340,17 @@ The things still dominate (doc/bench.md, slice 4).
 The modules call each other with no function of C between, and the flags,
 the kinds and the sounds are names of Atmos. The cost of demo3 with no
 drawing: 13,085 M instructions before, 13,029 M after.
+
+## The idioms and the state variables (2026-12-24)
+
+Instructions of the demo 3 with no drawing (callgrind):
+
+| | M instructions |
+|---|---|
+| before (`90054fe`) | 13,133 |
+| constant tables, `is.in` | 13,299 |
+| names through their modules (`objs.T`, with no copy) | 14,107 |
+| the flags as sequences and values | 14,120 |
+| records of the call in the place of globals (collision, traces, sight) | 15,222 |
+
+In all, +16%: +6% of the names, +8% of the records.
