@@ -59,9 +59,9 @@ func set_flags (s, f) { set objs.T[s].flags = f }
 
 ;; NOISE
 
-;; P_RecursiveSound: the noise of `who` (a record) floods the sector `sec` and the sectors
-;; through its open lines of two sides; a line that blocks sound lets it
-;; through once.
+;; P_RecursiveSound: the noise of `who` (a record) floods the sector `sec`
+;; and the sectors through its open lines of two sides; a line that blocks
+;; sound lets it through once.
 func recursive_sound (sec, who, soundblocks) {
     val me = world.S[sec]
     val now = `:number.integer validcount`
