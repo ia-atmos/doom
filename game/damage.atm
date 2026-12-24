@@ -43,6 +43,8 @@ void P_DamageMobj (mobj_t* target, mobj_t* inflictor, mobj_t* source, int damage
 
 val S = world.S
 val T = objs.T
+val MF = objs.MF
+val MT = tb.MT
 val PL = pls.PL
 val FRACUNIT = `:number.integer FRACUNIT`
 val BASETHRESHOLD = `:number.integer BASETHRESHOLD`
@@ -56,18 +58,18 @@ func pnum (s) { T[s].player }
 
 ;; P_KillMobj: the thing `t` dies, killed by `src` (or nil).
 func kill (src, t) {
-    objs.clear_flags(t, `:number.integer (MF_SHOOTABLE|MF_FLOAT|MF_SKULLFLY)`)
-    if (T[t].kind != `:number.integer MT_SKULL`) {
-        objs.clear_flags(t, `:number.integer MF_NOGRAVITY`)
+    objs.clear_flags(t, MF.shootable + MF.float + MF.skullfly)
+    if (T[t].kind != MT.skull) {
+        objs.clear_flags(t, MF.nogravity)
     }
-    objs.set_flags(t, `:number.integer MF_CORPSE|MF_DROPOFF`)
+    objs.set_flags(t, MF.corpse + MF.dropoff)
     set T[t].height = bit.shr(T[t].height, 2)
 
     ;; a kill or a frag for the killer, else for the player alone
     ifs {
         src && player(src) => {
             val k = pnum(src)
-            if flags(t, `:number.integer MF_COUNTKILL`) {
+            if flags(t, MF.countkill) {
                 set PL[k].killcount += 1
             }
             if player(t) {
@@ -75,7 +77,7 @@ func kill (src, t) {
                 set PL[k].frags[v] += 1
             }
         }
-        `:boolean !netgame` && flags(t, `:number.integer MF_COUNTKILL`) => {
+        `:boolean !netgame` && flags(t, MF.countkill) => {
             set PL[0].killcount += 1
         }
     }
@@ -86,7 +88,7 @@ func kill (src, t) {
         if !src {
             set PL[v].frags[v] += 1
         }
-        objs.clear_flags(t, `:number.integer MF_SOLID`)
+        objs.clear_flags(t, MF.solid)
         set PL[v].playerstate = :dead
         `P_DropWeapon(&players[$v:int]);`
         if `:boolean $v:int == consoleplayer && automapactive` {
@@ -105,16 +107,16 @@ func kill (src, t) {
         return(nil)
     }
     val item = match T[t].kind {
-        `:number.integer MT_WOLFSS`    => `:number.integer MT_CLIP`
-        `:number.integer MT_POSSESSED` => `:number.integer MT_CLIP`
-        `:number.integer MT_SHOTGUY`   => `:number.integer MT_SHOTGUN`
-        `:number.integer MT_CHAINGUY`  => `:number.integer MT_CHAINGUN`
+        MT.wolfss    => MT.clip
+        MT.possessed => MT.clip
+        MT.shotguy   => MT.shotgun
+        MT.chainguy  => MT.chaingun
     }
     if item != nil {
         val x = T[t].x
         val y = T[t].y
         val s = birth.thing(x, y, `:number.integer ONFLOORZ`, item)
-        objs.set_flags(s, `:number.integer MF_DROPPED`)
+        objs.set_flags(s, MF.dropped)
     }
 }
 
@@ -173,10 +175,10 @@ func player_damage (t, src, n) {
 ;; the chainsaw. Then death, or pain by chance, and a new target.
 func damage (t, inf, src, n) {
     val me = T[t]
-    if !flags(t, `:number.integer MF_SHOOTABLE`) || (me.health <= 0) {
+    if !flags(t, MF.shootable) || (me.health <= 0) {
         return(nil)
     }
-    if flags(t, `:number.integer MF_SKULLFLY`) {
+    if flags(t, MF.skullfly) {
         objs.stop(t)
     }
     var d = n
@@ -184,7 +186,7 @@ func damage (t, inf, src, n) {
         set d = `:number.integer $d:int >> 1`
     }
     val saw = src && player(src) && (PL[pnum(src)].readyweapon == pls.WP.chainsaw)
-    if inf && !flags(t, `:number.integer MF_NOCLIP`) && !saw {
+    if inf && !flags(t, MF.noclip) && !saw {
         push(t, inf, d)
     }
     if player(t) {
@@ -199,16 +201,16 @@ func damage (t, inf, src, n) {
         return(nil)
     }
     val k = tb.kind(t)
-    if (random() < k.painchance) && !flags(t, `:number.integer MF_SKULLFLY`) {
-        objs.set_flags(t, `:number.integer MF_JUSTHIT`)           ;; fight back!
+    if (random() < k.painchance) && !flags(t, MF.skullfly) {
+        objs.set_flags(t, MF.justhit)           ;; fight back!
         rows.show(t, k.rows.pain)
     }
     set me.reactiontime = 0                  ;; awake now
 
     ;; a new target (not itself after 1.5, not an arch-vile, and the
     ;; arch-vile always): a stander wakes
-    val free = (me.threshold == 0) || (T[t].kind == `:number.integer MT_VILE`)
-    if free && src && ((src != t) || `:boolean gameversion < exe_doom_1_5`) && (T[src].kind != `:number.integer MT_VILE`) {
+    val free = (me.threshold == 0) || (T[t].kind == MT.vile)
+    if free && src && ((src != t) || `:boolean gameversion < exe_doom_1_5`) && (T[src].kind != MT.vile) {
         set me.target = T[src]
         set me.threshold = BASETHRESHOLD
         if (tb.state(t) == k.rows.spawn) && (k.rows.see != 0) {

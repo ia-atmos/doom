@@ -19,6 +19,7 @@ val tb = import "table.atm"
 val rows = import "rows.atm"
 val lines = import "specials/lines.atm"
 val switches = import "specials/switches.atm"
+val sounds = import "sound.atm"
 
 ```:prelude.c
 #include "d_event.h"
@@ -34,6 +35,7 @@ val switches = import "specials/switches.atm"
 val S = world.S
 val L = world.L
 val T = objs.T
+val MF = objs.MF
 val PL = pls.PL
 val WP = pls.WP
 
@@ -224,7 +226,7 @@ func use_lines (s) {
         if L[l].special == 0 {
             map.line_opening(l)
             if `:boolean openrange <= 0` {
-                `S_StartSound(th_ptr($s:int), sfx_noway);`
+                sounds.thing(s, :noway)
                 false                   ;; a wall
             } else {
                 true
@@ -243,16 +245,16 @@ func think (p) {
     val powers = pl.powers
     val me = thing(p)
     if pl.noclip {
-        objs.set_flags(pl.mo, `:number.integer MF_NOCLIP`)
+        objs.set_flags(pl.mo, MF.noclip)
     } else {
-        objs.clear_flags(pl.mo, `:number.integer MF_NOCLIP`)
+        objs.clear_flags(pl.mo, MF.noclip)
     }
     ;; the chainsaw pulls the player forward
-    if objs.has(pl.mo, `:number.integer MF_JUSTATTACKED`) {
+    if objs.has(pl.mo, MF.justattacked) {
         set pl.cmd.angleturn = 0
         set pl.cmd.forwardmove = 0xc800 // 512
         set pl.cmd.sidemove = 0
-        objs.clear_flags(pl.mo, `:number.integer MF_JUSTATTACKED`)
+        objs.clear_flags(pl.mo, MF.justattacked)
     }
     if pl.playerstate == :dead {
         death(p)
@@ -295,7 +297,7 @@ func think (p) {
     if powers.invisibility != 0 {
         fade(powers, :invisibility)
         if powers.invisibility == 0 {
-            objs.clear_flags(pl.mo, `:number.integer MF_SHADOW`)
+            objs.clear_flags(pl.mo, MF.shadow)
         }
     }
     fade(powers, :infrared)

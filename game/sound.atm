@@ -9,9 +9,8 @@
 ;; The music of the level, paused and back. The device stays C
 ;; (i_sound.c): this program tells it what to play.
 ;;
-;; s_sound.c leaves the build. The functions keep their names in C, and
-;; call these by the glue below; a source is a pointer (`:native.pointer`,
-;; nil for none).
+;; s_sound.c leaves the build: C calls these by its names, by the glue below.
+;; A source is a pointer (`:native.pointer`, nil for none).
 
 import bit
 import "thinkers.atm"
@@ -30,6 +29,7 @@ val tb = import "table.atm"
 #include "m_misc.h"
 #include "m_random.h"
 #include "p_local.h"
+#include "r_state.h"
 #include "w_wad.h"
 #include "z_zone.h"
 
@@ -41,24 +41,7 @@ int sfxVolume = 8;
 int musicVolume = 8;
 int snd_channels = 8;
 
-static AVal SN_INIT = A_NIL_INIT, SN_START = A_NIL_INIT, SN_STOP = A_NIL_INIT, SN_SOUND = A_NIL_INIT;
-static AVal SN_PAUSE = A_NIL_INIT, SN_RESUME = A_NIL_INIT, SN_UPDATE = A_NIL_INIT;
-static AVal SN_SFXVOL = A_NIL_INIT, SN_MUSIC = A_NIL_INIT;
-
-// A call with a source (a pointer, or nil) and two integers.
-static void sn_call (AVal f, void* p, int a, int b) {
-    doom_start();
-    int base = a_top;
-    a_push(p ? a_ptr(p) : a_nil());
-    a_push(a_int(a));
-    a_push(a_int(b));
-    AStatus st = a_call(f, base);
-    if (st != A_OK) {
-        if (st == A_ERROR) a_error_dump();
-        I_Error("game/sound.atm: the call to the program failed (%d)", st);
-    }
-    a_settop(base);
-}
+static AVal SN_INIT = A_NIL_INIT;
 
 static void sn_shutdown (void) {
     I_ShutdownSound();
@@ -78,16 +61,6 @@ void S_Init (int sfxv, int musicv) {
     I_AtExit(sn_shutdown, true);
 }
 
-void S_Start (void)                     { doom_fn(SN_START, 0); }
-void S_StopSound (mobj_t* origin)       { sn_call(SN_STOP, origin, 0, 0); }
-void S_StartSound (void* origin, int s) { sn_call(SN_SOUND, origin, s, 0); }
-void S_PauseSound (void)                { doom_fn(SN_PAUSE, 0); }
-void S_ResumeSound (void)               { doom_fn(SN_RESUME, 0); }
-void S_UpdateSounds (mobj_t* listener)  { sn_call(SN_UPDATE, listener, 0, 0); }
-void S_SetSfxVolume (int v)             { doom_fn(SN_SFXVOL, 1, v); }
-void S_StartMusic (int m)               { doom_fn(SN_MUSIC, 2, m, 0); }
-void S_ChangeMusic (int m, int looping) { doom_fn(SN_MUSIC, 2, m, looping); }
-
 void S_SetMusicVolume (int v) {
     if (v < 0 || v > 127) I_Error("Attempt to set music volume at %d", v);
     I_SetMusicVolume(v);
@@ -104,6 +77,15 @@ val ATTENUATOR = (CLIPPING - CLOSE) // FRACUNIT
 val SWING = 96 * FRACUNIT               ;; the stereo
 val NORM_PITCH = `:number.integer NORM_PITCH`
 val NORM_SEP = 128
+
+;; The number of each music in C (musicenum_t), from 1.
+val MUSIC = do {
+    val ix = []
+    loop i, x in tb.MUSICS {
+        set ix[x] = i + 1
+    }
+    ix
+}
 
 ;; The channels: each [sfx (0: free), origin (a pointer, or nil), handle,
 ;; pitch]; the volume of the sounds; the music that plays (its number,
@@ -148,9 +130,7 @@ func stop_channel (i) {
 ;; S_Start: a level starts: its sounds stop, and its music plays (of the
 ;; map in Doom 2; of the episode and map, and some of the first three for
 ;; the fourth episode, else).
-val E4 = [`:number.integer mus_e3m4`, `:number.integer mus_e3m2`, `:number.integer mus_e3m3`,
-          `:number.integer mus_e1m5`, `:number.integer mus_e2m7`, `:number.integer mus_e2m4`,
-          `:number.integer mus_e2m6`, `:number.integer mus_e2m5`, `:number.integer mus_e1m9`]
+val E4 = &[:e3m4, :e3m2, :e3m3, :e1m5, :e2m7, :e2m4, :e2m6, :e2m5, :e1m9]
 func start () {
     loop i in #channels {
         if channels[i].sfx != 0 {
@@ -161,9 +141,9 @@ func start () {
     val map = `:number.integer gamemap`
     val epi = `:number.integer gameepisode`
     val m = ifs {
-        `:boolean gamemode == commercial` => `:number.integer mus_runnin` + map - 1
-        epi < 4 => `:number.integer mus_e1m1` + ((epi - 1) * 9) + map - 1
-        else => E4[map - 1]
+        `:boolean gamemode == commercial` => MUSIC.runnin + map - 1
+        epi < 4 => MUSIC.e1m1 + ((epi - 1) * 9) + map - 1
+        else => MUSIC[E4[map - 1]]
     }
     change_music(m, 1)
 }
@@ -288,10 +268,10 @@ func start_sound (o, s) {
         set vol = a[0]
     }
     ifs {
-        (s >= `:number.integer sfx_sawup`) && (s <= `:number.integer sfx_sawhit`) => {
+        (s >= tb.sound(:sawup)) && (s <= tb.sound(:sawhit)) => {
             set pitch = pitch + 8 - bit.and(rnd.rest(), 15)
         }
-        (s != `:number.integer sfx_itemup`) && (s != `:number.integer sfx_tink`) => {
+        (s != tb.sound(:itemup)) && (s != tb.sound(:tink)) => {
             set pitch = pitch + 16 - bit.and(rnd.rest(), 31)
         }
         else => nil
@@ -321,9 +301,10 @@ func resume () {
     }
 }
 
-;; S_UpdateSounds: at each frame, for the listener `l`: a channel that
+;; S_UpdateSounds: at each frame, for the player of this machine: a channel that
 ;; ended, or went out of hearing, stops; the others follow their source.
-func update (l) {
+func update () {
+    val l = `:atmos players[consoleplayer].mo ? a_ptr(players[consoleplayer].mo) : a_nil()`
     `I_UpdateSound();`
     loop i in #channels {
         val c = channels[i]
@@ -366,10 +347,10 @@ func update (l) {
 ;; own), unless it plays already: the one before stops.
 func change_music (m0, looping) {
     var m = m0
-    if (m == `:number.integer mus_intro`) && `:boolean (snd_musicdevice == SNDDEVICE_ADLIB || snd_musicdevice == SNDDEVICE_SB) && W_CheckNumForName("D_INTROA") >= 0` {
-        set m = `:number.integer mus_introa`
+    if (m == MUSIC.intro) && `:boolean (snd_musicdevice == SNDDEVICE_ADLIB || snd_musicdevice == SNDDEVICE_SB) && W_CheckNumForName("D_INTROA") >= 0` {
+        set m = MUSIC.introa
     }
-    if (m <= `:number.integer mus_None`) || (m >= `:number.integer NUMMUSIC`) {
+    if (m == nil) || (m < 1) || (m > #tb.MUSICS) {
         `I_Error("Bad music number %d", $m:int);`
     }
     if playing == m {
@@ -396,12 +377,38 @@ func stop_music () {
     }
 }
 
-`SN_INIT      = $init;            a_inc(SN_INIT);`
-`SN_START     = $start;           a_inc(SN_START);`
-`SN_STOP      = $stop_sound;      a_inc(SN_STOP);`
-`SN_SOUND     = $start_sound;     a_inc(SN_SOUND);`
-`SN_PAUSE     = $pause;           a_inc(SN_PAUSE);`
-`SN_RESUME    = $resume;          a_inc(SN_RESUME);`
-`SN_UPDATE    = $update;          a_inc(SN_UPDATE);`
-`SN_SFXVOL    = $set_sfx_volume;  a_inc(SN_SFXVOL);`
-`SN_MUSIC     = $change_music;    a_inc(SN_MUSIC);`
+;; FOR THE PROGRAM: a sound by its tag (nil: none), from the thing `s`, from
+;; the sector `sec`, or heard everywhere; and a music by its tag, again and
+;; again if `looping`.
+func thing (s, x) {
+    if x {
+        start_sound(`:atmos a_ptr(th_ptr($s:int))`, tb.sound(x))
+    }
+}
+func sector (sec, x) {
+    start_sound(`:atmos a_ptr(&sectors[$sec:int].soundorg)`, tb.sound(x))
+}
+;; The sound of the thing `s` stops, if any.
+func stop (s) {
+    stop_sound(`:atmos a_ptr(th_ptr($s:int))`)
+}
+;; (of a pointer: the places of the buttons, switches.atm)
+func pointer (p, x) {
+    start_sound(p, tb.sound(x))
+}
+func all (x) {
+    if x {
+        start_sound(nil, tb.sound(x))
+    }
+}
+func music (x, looping) {
+    change_music(MUSIC[x], if looping => 1 => 0)
+}
+
+`SN_INIT = $init; a_inc(SN_INIT);`
+
+[
+    thing = thing, sector = sector, pointer = pointer, all = all, stop = stop,
+    music = music, change_music = change_music, MUSIC = MUSIC,
+    start = start, update = update, pause = pause, resume = resume, set_sfx_volume = set_sfx_volume,
+]

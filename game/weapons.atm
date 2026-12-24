@@ -23,6 +23,7 @@ val birth = import "spawn.atm"
 val missiles = import "missiles.atm"
 val harm = import "damage.atm"
 val ai = import "monsters/ai.atm"
+val sounds = import "sound.atm"
 
 ```:prelude.c
 #include "doomstat.h"
@@ -67,6 +68,8 @@ void P_DropWeapon (player_t* pl) {
 ```
 
 val T = objs.T
+val MF = objs.MF
+val MT = tb.MT
 val AIM = collide.AIM
 val PL = pls.PL
 val WP = pls.WP
@@ -154,7 +157,7 @@ func take_pending (p) {
     val pl = PL[p]
     val w = pl.pendingweapon || pl.readyweapon
     if w == WP.chainsaw {
-        `S_StartSound(MO($p:int), sfx_sawup);`
+        sounds.thing(PL[p].mo, :sawup)
     }
     set pl.pendingweapon = nil
     set pl.psprites[PS_WEAPON].sy = WEAPONBOTTOM
@@ -276,7 +279,7 @@ func bob (p, k) {
 ;; If the ready weapon hums (the chainsaw, at its first row).
 func hum (p, k) {
     if (PL[p].readyweapon == WP.chainsaw) && (row_of(p, k) == tb.at(:saw.ready.1)) {
-        `S_StartSound(MO($p:int), sfx_sawidl);`
+        sounds.thing(PL[p].mo, :sawidl)
     }
 }
 
@@ -331,7 +334,7 @@ func saw_turn (me, it) {
         fx.ult(step, delta)   => angle - off
         else                  => me.angle + step
     }
-    objs.set_flags(me.slot, `:number.integer MF_JUSTATTACKED`)
+    objs.set_flags(me.slot, MF.justattacked)
 }
 
 ;; The actions of the rows, by their tags in the table: f(p, k), of the
@@ -398,7 +401,7 @@ set ACTIONS = [
         val angle = body(p).angle + bit.shl(subrandom(), 18)
         stab(p, angle, MELEERANGE, damage)
         if AIM.target {
-            `S_StartSound(MO($p:int), sfx_punch);`
+            sounds.thing(PL[p].mo, :punch)
             set body(p).angle = map.toward(body(p), T[AIM.target])
         }
     },
@@ -408,31 +411,31 @@ set ACTIONS = [
         val angle = body(p).angle + bit.shl(subrandom(), 18)
         stab(p, angle, MELEERANGE + 1, damage)
         if !AIM.target {
-            `S_StartSound(MO($p:int), sfx_sawful);`
+            sounds.thing(PL[p].mo, :sawful)
             return(nil)
         }
-        `S_StartSound(MO($p:int), sfx_sawhit);`
+        sounds.thing(PL[p].mo, :sawhit)
         saw_turn(body(p), T[AIM.target])
     },
     ;; A_FireMissile
     fire_missile = \(p, k) {
         ammo_less(p, 1)
-        missiles.player_fire(PL[p].mo, `:number.integer MT_ROCKET`)
+        missiles.player_fire(PL[p].mo, MT.rocket)
     },
     ;; A_FireBFG
     fire_bfg = \(p, k) {
         ammo_less(p, `:number.integer deh_bfg_cells_per_shot`)
-        missiles.player_fire(PL[p].mo, `:number.integer MT_BFG`)
+        missiles.player_fire(PL[p].mo, MT.bfg)
     },
     ;; A_FirePlasma
     fire_plasma = \(p, k) {
         ammo_less(p, 1)
         flash(p, weapon(p).flash + bit.and(random(), 1))
-        missiles.player_fire(PL[p].mo, `:number.integer MT_PLASMA`)
+        missiles.player_fire(PL[p].mo, MT.plasma)
     },
     ;; A_FirePistol
     fire_pistol = \(p, k) {
-        `S_StartSound(MO($p:int), sfx_pistol);`
+        sounds.thing(PL[p].mo, :pistol)
         to_row(p, :play.atk.2)
         ammo_less(p, 1)
         flash(p, weapon(p).flash)
@@ -441,7 +444,7 @@ set ACTIONS = [
     },
     ;; A_FireShotgun: seven shots, none accurate
     fire_shotgun = \(p, k) {
-        `S_StartSound(MO($p:int), sfx_shotgn);`
+        sounds.thing(PL[p].mo, :shotgn)
         to_row(p, :play.atk.2)
         ammo_less(p, 1)
         flash(p, weapon(p).flash)
@@ -452,7 +455,7 @@ set ACTIONS = [
     },
     ;; A_FireShotgun2: twenty shots, spread up and down too
     fire_shotgun2 = \(p, k) {
-        `S_StartSound(MO($p:int), sfx_dshtgn);`
+        sounds.thing(PL[p].mo, :dshtgn)
         to_row(p, :play.atk.2)
         ammo_less(p, 2)
         flash(p, weapon(p).flash)
@@ -466,7 +469,7 @@ set ACTIONS = [
     },
     ;; A_FireCGun: the flash of the frame of the gun
     fire_c_gun = \(p, k) {
-        `S_StartSound(MO($p:int), sfx_pistol);`
+        sounds.thing(PL[p].mo, :pistol)
         val a = weapon(p).ammo
         if PL[p].ammo[a] == 0 {
             return(nil)
@@ -480,12 +483,12 @@ set ACTIONS = [
     light0 = \(p, k) { set PL[p].extralight = 0 },
     light1 = \(p, k) { set PL[p].extralight = 1 },
     light2 = \(p, k) { set PL[p].extralight = 2 },
-    bfg_sound = \(p, k) { `S_StartSound(MO($p:int), sfx_bfg);` },
+    bfg_sound = \(p, k) { sounds.thing(PL[p].mo, :bfg) },
     ;; the super shotgun opens, takes two shells, and closes
-    open_shotgun2 = \(p, k) { `S_StartSound(MO($p:int), sfx_dbopn);` },
-    load_shotgun2 = \(p, k) { `S_StartSound(MO($p:int), sfx_dbload);` },
+    open_shotgun2 = \(p, k) { sounds.thing(PL[p].mo, :dbopn) },
+    load_shotgun2 = \(p, k) { sounds.thing(PL[p].mo, :dbload) },
     close_shotgun2 = \(p, k) {
-        `S_StartSound(MO($p:int), sfx_dbcls);`
+        sounds.thing(PL[p].mo, :dbcls)
         ACTIONS.re_fire(p, k)
     },
 ]
@@ -627,19 +630,19 @@ task SuperShotgun (p, at) {
     }
     ::d::
     await Wait(p)
-    show(p, tb.at(:dsgun.atk.5)) ; `S_StartSound(MO($p:int), sfx_dbopn);`
+    show(p, tb.at(:dsgun.atk.5)) ; sounds.thing(PL[p].mo, :dbopn)
     ::e::
     await Wait(p)
     show(p, tb.at(:dsgun.atk.6))
     ::f::
     await Wait(p)
-    show(p, tb.at(:dsgun.atk.7)) ; `S_StartSound(MO($p:int), sfx_dbload);`
+    show(p, tb.at(:dsgun.atk.7)) ; sounds.thing(PL[p].mo, :dbload)
     ::g::
     await Wait(p)
     show(p, tb.at(:dsgun.atk.8))
     ::h::
     await Wait(p)
-    show(p, tb.at(:dsgun.atk.9)) ; `S_StartSound(MO($p:int), sfx_dbcls);`
+    show(p, tb.at(:dsgun.atk.9)) ; sounds.thing(PL[p].mo, :dbcls)
     do { val r = refire(p) ; if r { return(r) } }   ;; A_CloseShotgun2
     ::i::
     await Wait(p)
@@ -935,7 +938,7 @@ func bfg_spray (s) {
         collide.aim_line_attack(shooter, an, 16 * 64 * FRACUNIT)
         val t = AIM.target
         if t {
-            birth.thing(T[t].x, T[t].y, T[t].z + bit.shr(T[t].height, 2), `:number.integer MT_EXTRABFG`)
+            birth.thing(T[t].x, T[t].y, T[t].z + bit.shr(T[t].height, 2), MT.extrabfg)
             var damage = 0
             loop j in 15 {
                 set damage = damage + bit.and(random(), 7) + 1

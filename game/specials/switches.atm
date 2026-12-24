@@ -30,6 +30,7 @@ val doors = import "doors.atm"
 val plats = import "plats.atm"
 val ceilings = import "ceilings.atm"
 val floors = import "floors.atm"
+val sounds = import "../sound.atm"
 
 ```:prelude.c
 #include "deh_main.h"
@@ -163,11 +164,11 @@ func change (l, again) {
     if !again {
         world.line_special(l, 0)
     }
-    val sound = if special(l) == 11 => `:number.integer sfx_swtchx` => `:number.integer sfx_swtchn`
+    val sound = if special(l) == 11 => :swtchx => :swtchn
     loop i, sw in SWITCHES {
         loop w in 3 {
             if sw == texture(l, w) {
-                `S_StartSound(buttonlist->soundorg, $sound:int);`
+                sounds.pointer(`:atmos buttonlist->soundorg ? a_ptr(buttonlist->soundorg) : a_nil()`, sound)
                 set_texture(l, w, SWITCHES[if (i % 2) == 0 => i + 1 => i - 1])
                 if again {
                     button(l, w, sw, BUTTONTIME)
@@ -304,7 +305,7 @@ func update () {
             mirror(i)
             if b.timer == 0 {
                 set_texture(b.line, b.where, b.texture)
-                `S_StartSound(&buttonlist[$i:int].soundorg, sfx_swtchn);`
+                sounds.pointer(`:atmos a_ptr(&buttonlist[$i:int].soundorg)`, :swtchn)
                 set BUTTONS[i] = false
                 mirror(i)
             }

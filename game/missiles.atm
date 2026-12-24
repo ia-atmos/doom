@@ -14,6 +14,7 @@ val collide = import "collide.atm"
 val tb = import "table.atm"
 val rows = import "rows.atm"
 val birth = import "spawn.atm"
+val sounds = import "sound.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -23,14 +24,8 @@ val birth = import "spawn.atm"
 ```
 
 val T = objs.T
+val MF = objs.MF
 val FRACUNIT = fx.unit
-
-;; The sound `snd` (0: none) of the thing `s`.
-func sound (s, snd) {
-    if snd != 0 {
-        `S_StartSound(MO($s:int), $snd:int);`
-    }
-}
 
 ;; P_CheckMissileSpawn: a new missile goes a step at once (half its
 ;; momentum), and explodes if it is blocked there already.
@@ -60,10 +55,10 @@ func launch (s, an) {
 ;; (with an error at a target in shadow), at its height: its slot.
 func fire (src, dest, kind) {
     val s = birth.thing(T[src].x, T[src].y, T[src].z + (32 * FRACUNIT), kind)
-    sound(s, tb.kind(s).sounds.see)
+    sounds.thing(s, tb.kind(s).sounds.see)
     set T[s].target = T[src]
     var an = map.toward(T[src], T[dest])
-    if objs.has(dest, `:number.integer MF_SHADOW`) {
+    if objs.has(dest, MF.shadow) {
         set an += bit.shl(rnd.sub(), 20)
     }
     launch(s, an)
@@ -97,7 +92,7 @@ func player_fire (src, kind) {
         }
     }
     val s = birth.thing(T[src].x, T[src].y, T[src].z + (32 * FRACUNIT), kind)
-    sound(s, tb.kind(s).sounds.see)
+    sounds.thing(s, tb.kind(s).sounds.see)
     set T[s].target = T[src]
     launch(s, an)
     set T[s].momz = fx.mul(tb.kind(s).speed, slope)

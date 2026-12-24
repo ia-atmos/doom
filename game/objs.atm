@@ -64,6 +64,27 @@ static int ob_make (int kind, int player, int x, int y) {
 }
 ```
 
+;; The flags of a thing (mobjflag_t).
+val MF = &[
+    special = `:number.integer MF_SPECIAL`, solid = `:number.integer MF_SOLID`,
+    shootable = `:number.integer MF_SHOOTABLE`,
+    nosector = `:number.integer MF_NOSECTOR`,
+    noblockmap = `:number.integer MF_NOBLOCKMAP`, ambush = `:number.integer MF_AMBUSH`,
+    justhit = `:number.integer MF_JUSTHIT`,
+    justattacked = `:number.integer MF_JUSTATTACKED`,
+    spawnceiling = `:number.integer MF_SPAWNCEILING`,
+    nogravity = `:number.integer MF_NOGRAVITY`, dropoff = `:number.integer MF_DROPOFF`,
+    pickup = `:number.integer MF_PICKUP`, noclip = `:number.integer MF_NOCLIP`,
+    slide = `:number.integer MF_SLIDE`, float = `:number.integer MF_FLOAT`,
+    teleport = `:number.integer MF_TELEPORT`, missile = `:number.integer MF_MISSILE`,
+    dropped = `:number.integer MF_DROPPED`, shadow = `:number.integer MF_SHADOW`,
+    noblood = `:number.integer MF_NOBLOOD`, corpse = `:number.integer MF_CORPSE`,
+    infloat = `:number.integer MF_INFLOAT`, countkill = `:number.integer MF_COUNTKILL`,
+    countitem = `:number.integer MF_COUNTITEM`,
+    skullfly = `:number.integer MF_SKULLFLY`,
+    notdmatch = `:number.integer MF_NOTDMATCH`,
+]
+
 val T = []
 
 ;; A thing with nothing. `target`: who it is after (or who shot it, for a
@@ -213,7 +234,7 @@ func mirror () {
 `OB_MIRROR = $mirror; a_inc(OB_MIRROR);`
 
 [
-    T = T, BODIES = BODIES, ITEMS = ITEMS, empty = empty, make = make,
+    T = T, MF = MF, BODIES = BODIES, ITEMS = ITEMS, empty = empty, make = make,
     new = new, born = born, take = take, gone = gone, clear = clear,
     target = target, tracer = tracer, stop = stop, shorter = shorter,
     has = has, set_flags = set_flags, clear_flags = clear_flags, nowhere = nowhere, view = view,

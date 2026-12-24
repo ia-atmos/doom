@@ -12,10 +12,8 @@
 ;; left out (ST_ATM): the player of the bar and the words of the cheats
 ;; stay.
 ;;
-;; The engine emits:
-;;
-;;      :st.face        once per tic of a level (ST_Ticker), to the task
-;;                      Face only
+;; At each tic of a level (`st_ticker`), the task Face, and only it, gets
+;; :st.face.
 
 import math, bit
 import "game/thinkers.atm"
@@ -27,6 +25,7 @@ val geo = import "game/map.atm"
 val rnd = import "game/random.atm"
 val tb = import "game/table.atm"
 val items = import "game/pickups.atm"
+val sounds = import "game/sound.atm"
 
 ```:prelude.c
 #include "doomdef.h"
@@ -121,19 +120,6 @@ static void st_number (int font, int minus, int digits, int x, int y, int num) {
     }
     if (neg && minus >= 0) st_draw(minus, x - 8, y);
 }
-
-// The task Face, which alone awaits :st.face. It lives as long as the
-// program, so it is kept here with no reference of its own.
-static AVal ST_FACE = A_NIL_INIT;
-static int ST_FACE_ON = 0;
-
-// Called by the engine (ST_updateWidgets), once per tic.
-void ST_updateFaceWidget (void) {
-    doom_start();
-    if (ST_FACE_ON) {
-        doom_emit_to(ST_FACE, "st.face");
-    }
-}
 ```
 
 val T = objs.T
@@ -217,10 +203,6 @@ task Face () {
         set BAR.face = face
     }
 
-    val me = pub
-    `ST_FACE = $me; ST_FACE_ON = 1;`
-    defer { `ST_FACE_ON = 0;` }        ;; C keeps the task with no reference: no event after its end
-
     loop on :st.face {
         val pl      = pls.me()
         val health  = pl.health
@@ -284,7 +266,7 @@ task Face () {
     }
 }
 
-spawn Face()
+pin FACE = spawn Face()
 
 ;; The cheats, and the powers of idbehold, the last one the menu of them.
 val CHEATS = [
@@ -421,14 +403,14 @@ func st_music (a, b) {
         if (n > 35) && `:boolean gameversion >= exe_doom_1_8` {
             `pl_say(DEH_String(STSTR_NOMUS));`
         } else {
-            `S_ChangeMusic(mus_runnin + $n:int - 1, 1);`
+            sounds.change_music(sounds.MUSIC.runnin + n - 1, 1)
         }
     } else {
         val n = ((a - one) * 9) + (b - one)
         if n > 31 {
             `pl_say(DEH_String(STSTR_NOMUS));`
         } else {
-            `S_ChangeMusic(mus_e1m1 + $n:int, 1);`
+            sounds.change_music(sounds.MUSIC.e1m1 + n, 1)
         }
     }
 }
@@ -476,7 +458,7 @@ func st_ticker () {
             else            => -1
         }
     }
-    `ST_updateFaceWidget();`
+    emit @FACE :st.face
     set BAR.arms = !`:boolean deathmatch`
     ;; the frags: of the others, less of itself
     var frags = 0

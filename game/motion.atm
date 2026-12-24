@@ -21,6 +21,7 @@ val map = import "map.atm"
 val collide = import "collide.atm"
 val tb = import "table.atm"
 val rows = import "rows.atm"
+val sounds = import "sound.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -31,6 +32,7 @@ val rows = import "rows.atm"
 
 val S = world.S
 val T = objs.T
+val MF = objs.MF
 val FRACUNIT  = fx.unit
 val MAXMOVE   = 30 * FRACUNIT
 val STOPSPEED = 0x1000
@@ -38,13 +40,6 @@ val FRICTION  = 0xe800
 val GRAVITY   = FRACUNIT
 val FLOATSPEED = 4 * FRACUNIT
 
-val MF_SKULLFLY  = `:number.integer MF_SKULLFLY`
-val MF_MISSILE   = `:number.integer MF_MISSILE`
-val MF_CORPSE    = `:number.integer MF_CORPSE`
-val MF_FLOAT     = `:number.integer MF_FLOAT`
-val MF_INFLOAT   = `:number.integer MF_INFLOAT`
-val MF_NOCLIP    = `:number.integer MF_NOCLIP`
-val MF_NOGRAVITY = `:number.integer MF_NOGRAVITY`
 
 func has (fl, f) { bit.and(fl, f) != 0 }
 func flags (s) { T[s].flags }
@@ -55,8 +50,8 @@ func xy_movement (s) {
     val me = T[s]
     if (me.momx == 0) && (me.momy == 0) {
         ;; a lost soul at rest: its flight is over
-        if has(flags(s), MF_SKULLFLY) {
-            objs.clear_flags(s, `:number.integer MF_SKULLFLY`)
+        if has(flags(s), MF.skullfly) {
+            objs.clear_flags(s, MF.skullfly)
             objs.stop(s)
             rows.show(s, tb.kind(s).rows.spawn)
         }
@@ -86,7 +81,7 @@ func xy_movement (s) {
         if !collide.try_move(s, tx, ty) {
             ifs {
                 player => collide.slide_move(s)
-                has(flags(s), MF_MISSILE) => {
+                has(flags(s), MF.missile) => {
                     ;; into the sky, it vanishes
                     if `:boolean ceilingline && ceilingline->backsector && ceilingline->backsector->ceilingpic == skyflatnum` {
                         rows.remove(s)
@@ -105,9 +100,9 @@ func xy_movement (s) {
 
     ;; the friction
     ifs {
-        has(flags(s), MF_MISSILE + MF_SKULLFLY) => {}                   ;; never for these
+        has(flags(s), MF.missile + MF.skullfly) => {}                   ;; never for these
         me.z > me.floorz => {}             ;; in the air
-        has(flags(s), MF_CORPSE) && sliding(me)
+        has(flags(s), MF.corpse) && sliding(me)
             && (me.floorz != S[me.sector].floor) => {}
         stopping(me, player) => {
             ;; the player stops running
@@ -153,7 +148,7 @@ func z_movement (s) {
     set me.z += me.momz
 
     ;; a floater goes to the height of its target
-    val t = if has(flags(s), MF_FLOAT) && !has(flags(s), MF_SKULLFLY + MF_INFLOAT) => objs.target(s) => nil
+    val t = if has(flags(s), MF.float) && !has(flags(s), MF.skullfly + MF.infloat) => objs.target(s) => nil
     if t != nil {
         val dist = map.apart(me, T[t])
         val delta = T[t].z + bit.shr(me.height, 1) - me.z
@@ -168,7 +163,7 @@ func z_movement (s) {
     if me.z <= me.floorz {
         ;; a lost soul bounces (in Ultimate, before the floor stops it)
         val correct = `:boolean gameversion >= exe_ultimate`
-        if correct && has(flags(s), MF_SKULLFLY) {
+        if correct && has(flags(s), MF.skullfly) {
             set me.momz = -me.momz
         }
         if me.momz < 0 {
@@ -176,20 +171,20 @@ func z_movement (s) {
                 ;; a hard landing
                 val pl = pls.of(s)
                 set pl.deltaviewheight = bit.shr(me.momz, 3)
-                `S_StartSound(MO($s:int), sfx_oof);`
+                sounds.thing(s, :oof)
             }
             set me.momz = 0
         }
         set me.z = me.floorz
-        if !correct && has(flags(s), MF_SKULLFLY) {
+        if !correct && has(flags(s), MF.skullfly) {
             set me.momz = -me.momz
         }
-        if has(flags(s), MF_MISSILE) && !has(flags(s), MF_NOCLIP) {
+        if has(flags(s), MF.missile) && !has(flags(s), MF.noclip) {
             rows.explode(s)
             return(nil)
         }
     } else {
-        if !has(flags(s), MF_NOGRAVITY) {
+        if !has(flags(s), MF.nogravity) {
             set me.momz = if me.momz == 0 => (-2 * GRAVITY) => (me.momz - GRAVITY)
         }
     }
@@ -200,10 +195,10 @@ func z_movement (s) {
             set me.momz = 0
         }
         set me.z = me.ceilingz - me.height
-        if has(flags(s), MF_SKULLFLY) {
+        if has(flags(s), MF.skullfly) {
             set me.momz = -me.momz        ;; the skull slammed
         }
-        if has(flags(s), MF_MISSILE) && !has(flags(s), MF_NOCLIP) {
+        if has(flags(s), MF.missile) && !has(flags(s), MF.noclip) {
             rows.explode(s)
         }
     }
@@ -214,7 +209,7 @@ func step (s) {
     val gen = `:number.integer th_gen($s:int)`
     val gone = \{ `:boolean th_ptr($s:int) == NULL || th_gen($s:int) != $gen:int` }
     val me = T[s]
-    if (me.momx != 0) || (me.momy != 0) || has(flags(s), MF_SKULLFLY) {
+    if (me.momx != 0) || (me.momy != 0) || has(flags(s), MF.skullfly) {
         xy_movement(s)
     }
     ifs {

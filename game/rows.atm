@@ -18,6 +18,7 @@ val objs = import "objs.atm"
 val rnd = import "random.atm"
 val map = import "map.atm"
 val tb = import "table.atm"
+val sounds = import "sound.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -27,6 +28,8 @@ val tb = import "table.atm"
 ```
 
 val T = objs.T
+val MF = objs.MF
+val MT = tb.MT
 val ITEMS = objs.ITEMS
 val NULL = tb.at(:null)       ;; the row that removes a thing
 
@@ -132,11 +135,8 @@ func explode (s) {
     objs.stop(s)
     show(s, tb.kind(s).rows.death)
     objs.shorter(s, bit.and(rnd.play(), 3))
-    objs.clear_flags(s, `:number.integer MF_MISSILE`)
-    val snd = tb.kind(s).sounds.death
-    if snd != 0 {
-        `S_StartSound(MO($s:int), $snd:int);`
-    }
+    objs.clear_flags(s, MF.missile)
+    sounds.thing(s, tb.kind(s).sounds.death)
 }
 
 ;; The end of the rows of the thing `s`: it goes (the row :null).
@@ -148,15 +148,15 @@ func leave (s) {
 ;; the invisibility and the soul sphere) waits to come back.
 func remove (s) {
     val me = T[s]
-    if objs.has(s, `:number.integer MF_SPECIAL`) && !objs.has(s, `:number.integer MF_DROPPED`)
-        && (me.kind != `:number.integer MT_INV`) && (me.kind != `:number.integer MT_INS`) {
+    if objs.has(s, MF.special) && !objs.has(s, MF.dropped)
+        && (me.kind != MT.inv) && (me.kind != MT.ins) {
         if #ITEMS == 127 {              ;; the queue of C is full: the oldest goes
             vector.remove(ITEMS, 0)
         }
         set ITEMS[+] = [spot = me.spawnpoint, time = `:number.integer leveltime`]
     }
     map.unset_position(me, `:atmos a_ptr(MO($s:int))`)
-    `S_StopSound(MO($s:int));`
+    sounds.stop(s)
     objs.gone(s)
     `P_RemoveThinker((thinker_t*) MO($s:int));`
 }

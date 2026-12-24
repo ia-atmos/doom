@@ -16,6 +16,7 @@ import "../thinkers.atm"
 val sectors = import "sectors.atm"
 val movers = import "movers.atm"
 val world = import "../world.atm"
+val sounds = import "../sound.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -35,14 +36,9 @@ val KINDS = &[:lowerFloor, :lowerFloorToLowest, :turboLower, :raiseFloor,
 
 val FRACUNIT = `:number.integer FRACUNIT`
 val SPEED = `:number.integer FLOORSPEED`
-val SFX = &[
-    stop = `:number.integer sfx_pstop`,
-    move = `:number.integer sfx_stnmov`,
-]
-
 val S = world.S
 func floor (s)       { S[s].floor }
-func sound (s, sfx)  { `S_StartSound(&sectors[$s:int].soundorg, $sfx:int);` }
+val sound = sounds.sector
 
 ;; The next step of a stair from `s` (EV_BuildStairs): the sector (its
 ;; record) behind the line `i` of `s`, if it has two sides and `s` in
@@ -79,7 +75,7 @@ task Floor (r) {
         val sec = r.sector
         val res = sectors.move_plane(sec, :floor, r.speed, r.floordestheight, r.crush, r.direction)
         if bit.and(`:number.integer leveltime`, 7) == 0 {
-            sound(sec, SFX.move)
+            sound(sec, :stnmov)
         }
         until res == :pastdest
     }
@@ -92,7 +88,7 @@ task Floor (r) {
     }
     movers.finish(r)
     if `:boolean gameversion > exe_doom_1_2` {
-        sound(s, SFX.stop)
+        sound(s, :pstop)
     }
 }
 

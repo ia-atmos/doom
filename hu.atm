@@ -19,6 +19,7 @@
 ;;                      in `hu_ev`, and a task that takes it sets `hu_eat`
 
 val pls = import "game/players.atm"
+val sounds = import "game/sound.atm"
 
 ```:prelude.c
 #include "doomdef.h"
@@ -274,7 +275,10 @@ func incoming () {
                     if mine && (#line > 0) {
                         message(`:bytes DEH_String(player_names[$i:int])` ++ line)
                         set came = true
-                        `if (gamemode == commercial) S_StartSound(0, sfx_radio); else if (gameversion > exe_doom_1_2) S_StartSound(0, sfx_tink);`
+                        ifs {
+                            `:boolean gamemode == commercial`    => sounds.all(:radio)
+                            `:boolean gameversion > exe_doom_1_2` => sounds.all(:tink)
+                        }
                     }
                     set LINES[i] = ""
                 }

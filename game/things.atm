@@ -22,6 +22,7 @@ val tb = import "table.atm"
 val motion = import "motion.atm"
 val body = import "monsters/body.atm"
 val kinds = import "monsters/kinds.atm"
+val sounds = import "sound.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -68,10 +69,12 @@ static void tg_off (void) { TG_ON = 0; }
 
 val S = world.S
 val T = objs.T
+val MF = objs.MF
+val MT = tb.MT
 
 ;; If the things of the kind `k` are born under the ceiling.
 func ceiling (k) {
-    bit.and(k.flags, `:number.integer MF_SPAWNCEILING`) != 0
+    bit.and(k.flags, MF.spawnceiling) != 0
 }
 
 ;; The spot of a thing that the map did not put.
@@ -85,7 +88,7 @@ func eighth (d) { `:number.integer (int) (ANG45 * ($d:int / 45))` }
 ;; seconds and by chance, where it was born, if nothing is there: a fog
 ;; at each place, and a new one of its kind.
 func nightmare (s) {
-    if `:boolean respawnmonsters` && objs.has(s, `:number.integer MF_COUNTKILL`) {
+    if `:boolean respawnmonsters` && objs.has(s, MF.countkill) {
         val me = T[s]
         set me.movecount += 1
         if (me.movecount >= `:number.integer 12*TICRATE`) && `:boolean !(leveltime & 31)`
@@ -97,8 +100,8 @@ func nightmare (s) {
 
 ;; The fog of a teleport at (x, y, z), with its sound.
 func fog (x, y, z) {
-    val s = birth.thing(x, y, z, `:number.integer MT_TFOG`)
-    `S_StartSound(MO($s:int), sfx_telept);`
+    val s = birth.thing(x, y, z, MT.tfog)
+    sounds.thing(s, :telept)
 }
 
 ;; P_NightmareRespawn
@@ -121,7 +124,7 @@ func nightmare_respawn (s) {
         val options = spot.options
         set T[again].angle = eighth(angle)
         if `:boolean $options:int & MTF_AMBUSH` {
-            objs.set_flags(again, `:number.integer MF_AMBUSH`)
+            objs.set_flags(again, MF.ambush)
         }
         set T[again].spawnpoint = spot
         set T[again].reactiontime = 18
@@ -138,8 +141,8 @@ func respawn_specials () {
         val x = spot.x * FRACUNIT
         val y = spot.y * FRACUNIT
         val floor = world.at(x, y).floor
-        val f = birth.thing(x, y, floor, `:number.integer MT_IFOG`)
-        `S_StartSound(MO($f:int), sfx_itmbk);`
+        val f = birth.thing(x, y, floor, MT.ifog)
+        sounds.thing(f, :itmbk)
         val t = spot.type
         val i = tb.DOOMED[t]
         if i == nil {

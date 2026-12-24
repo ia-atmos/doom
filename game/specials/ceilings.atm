@@ -18,6 +18,7 @@ import "../thinkers.atm"
 val sectors = import "sectors.atm"
 val movers = import "movers.atm"
 val world = import "../world.atm"
+val sounds = import "../sound.atm"
 
 ```:prelude.c
 #include "r_state.h"
@@ -32,15 +33,10 @@ val KINDS = &[:lowerToFloor, :raiseToHighest, :lowerAndCrush, :crushAndRaise,
 
 val FRACUNIT = `:number.integer FRACUNIT`
 val SPEED = `:number.integer CEILSPEED`
-val SFX = &[
-    stop = `:number.integer sfx_pstop`,
-    move = `:number.integer sfx_stnmov`,
-]
-
 val S = world.S
 func floor (s)       { S[s].floor }
 func ceiling (s)     { S[s].ceiling }
-func sound (s, sfx)  { `S_StartSound(&sectors[$s:int].soundorg, $sfx:int);` }
+val sound = sounds.sector
 
 ;; The ceiling goes to the height `dest`: :ok, :crushed or :pastdest.
 func plane (r, dest, crush, dir) {
@@ -50,7 +46,7 @@ func plane (r, dest, crush, dir) {
 ;; The sound of a ceiling that moves, every 8 tics, but the silent one.
 func grind (r) {
     if (r.kind != :silentCrushAndRaise) && (bit.and(`:number.integer leveltime`, 7) == 0) {
-        sound(r.sector, SFX.move)
+        sound(r.sector, :stnmov)
     }
 }
 
@@ -73,7 +69,7 @@ task Ceiling (r) {
                 }
                 (k == :silentCrushAndRaise) || (k == :fastCrushAndRaise) || (k == :crushAndRaise) => {
                     if k == :silentCrushAndRaise {
-                        sound(r.sector, SFX.stop)
+                        sound(r.sector, :pstop)
                     }
                     goto ::down::
                 }
@@ -92,7 +88,7 @@ task Ceiling (r) {
             res == :pastdest => ifs {
                 (k == :silentCrushAndRaise) || (k == :crushAndRaise) || (k == :fastCrushAndRaise) => {
                     if k == :silentCrushAndRaise {
-                        sound(r.sector, SFX.stop)
+                        sound(r.sector, :pstop)
                     }
                     if k != :fastCrushAndRaise {
                         set r.speed = SPEED

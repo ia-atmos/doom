@@ -25,6 +25,7 @@ val objs = import "../objs.atm"
 ```
 
 val T = objs.T
+val MT = tb.MT
 val look   = ai.sees
 val chase  = ai.hunt
 val face   = ai.face_target
@@ -340,28 +341,28 @@ val SAME = []                           ;; type -> `same`, once asked
 
 ;; The kinds, by their types (mobjtype_t).
 val TYPES = [
-    .[`:number.integer MT_POSSESSED`] = ZOMBIEMAN,
-    .[`:number.integer MT_SHOTGUY`  ] = SHOTGUY,
-    .[`:number.integer MT_TROOP`    ] = IMP,
-    .[`:number.integer MT_SERGEANT` ] = DEMON,
-    .[`:number.integer MT_SHADOWS`  ] = DEMON,
-    .[`:number.integer MT_BRUISER`  ] = BARON,
-    .[`:number.integer MT_CHAINGUY` ] = CHAINGUY,
-    .[`:number.integer MT_WOLFSS`   ] = WOLFSS,
-    .[`:number.integer MT_HEAD`     ] = CACODEMON,
-    .[`:number.integer MT_KNIGHT`   ] = KNIGHT,
-    .[`:number.integer MT_UNDEAD`   ] = REVENANT,
-    .[`:number.integer MT_FATSO`    ] = MANCUBUS,
-    .[`:number.integer MT_BABY`     ] = ARACHNOTRON,
-    .[`:number.integer MT_SPIDER`   ] = SPIDER,
-    .[`:number.integer MT_CYBORG`   ] = CYBERDEMON,
-    .[`:number.integer MT_VILE`     ] = ARCHVILE,
-    .[`:number.integer MT_SKULL`    ] = SOUL,
-    .[`:number.integer MT_PAIN`     ] = ELEMENTAL,
-    .[`:number.integer MT_KEEN`     ] = KEEN,
-    .[`:number.integer MT_BOSSBRAIN`] = BRAIN,
-    .[`:number.integer MT_BOSSSPIT` ] = EYE,
-    .[`:number.integer MT_SPAWNSHOT`] = CUBE,
+    .[MT.possessed] = ZOMBIEMAN,
+    .[MT.shotguy  ] = SHOTGUY,
+    .[MT.troop    ] = IMP,
+    .[MT.sergeant ] = DEMON,
+    .[MT.shadows  ] = DEMON,
+    .[MT.bruiser  ] = BARON,
+    .[MT.chainguy ] = CHAINGUY,
+    .[MT.wolfss   ] = WOLFSS,
+    .[MT.head     ] = CACODEMON,
+    .[MT.knight   ] = KNIGHT,
+    .[MT.undead   ] = REVENANT,
+    .[MT.fatso    ] = MANCUBUS,
+    .[MT.baby     ] = ARACHNOTRON,
+    .[MT.spider   ] = SPIDER,
+    .[MT.cyborg   ] = CYBERDEMON,
+    .[MT.vile     ] = ARCHVILE,
+    .[MT.skull    ] = SOUL,
+    .[MT.pain     ] = ELEMENTAL,
+    .[MT.keen     ] = KEEN,
+    .[MT.bossbrain] = BRAIN,
+    .[MT.bossspit ] = EYE,
+    .[MT.spawnshot] = CUBE,
 ]
 
 ;; The kind of the thing `s`, or nil (the table plays it).

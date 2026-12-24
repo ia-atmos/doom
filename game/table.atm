@@ -159,6 +159,9 @@ func name (t) {
 val AMMO = indices(info.ammo)
 val T = objs.T
 
+;; The number of each kind of thing in C (mobjtype_t): MT.player.
+val MT = indices(info.order)
+
 ;; The index of the row of the tag `t` (0, S_NULL, for none).
 val ROW = do {
     val ix = []
@@ -181,10 +184,7 @@ val SFX = do {
 
 ;; The index of the sound of the tag `t` (0, sfx_None, for none).
 func sound (t) {
-    if !t {
-        return(0)
-    }
-    SFX[t]
+    if t => SFX[t] => 0
 }
 
 ;; THE TABLE FOR THE PROGRAM, by the indices of C (the index of a row
@@ -192,7 +192,8 @@ func sound (t) {
 ;; ROWS[st] is [sprite, frame (lit: + 0x8000), tics, next, act, misc1,
 ;; misc2], the next row by its index and the action by its tag (false
 ;; for none); KINDS[type] is the kind with its flags as bits of C, the
-;; first rows of its phases and its sounds by their indices (0: none).
+;; first rows of its phases by their indices (0: none), and its sounds by
+;; their tags (nil: none).
 ;; Made once by `fill`, from game/info.atm.
 val ROWS  = []
 val KINDS = []
@@ -320,6 +321,11 @@ val DEH_WEAPON = [
 
 val DEH_SFX = [.[:value] = [:priority], .[:zero_2] = [:pitch], .[:zero_3] = [:volume]]
 
+;; The tag of the sound of the index `i` (nil for none).
+func sound_tag (i) {
+    if i == 0 => nil => (SOUNDS[i]).name
+}
+
 ;; What DeHackEd changed, in order, over the tables.
 func dehacked () {
     loop d in `:number.integer TB_NDEH` {
@@ -328,7 +334,10 @@ func dehacked () {
         val v = `:number.integer TB_DEH[$d:int].value`
         match `:number.integer TB_DEH[$d:int].section` {
             `:number.integer DEH_FRAME`  => change(ROWS[i], DEH_ROW[k], v)
-            `:number.integer DEH_THING`  => change(KINDS[i], DEH_KIND[k], v)
+            `:number.integer DEH_THING`  => {
+                val path = DEH_KIND[k]
+                change(KINDS[i], path, if path && (path[0] == :sounds) => sound_tag(v) => v)
+            }
             `:number.integer DEH_SOUND`  => change(SOUNDS[i], DEH_SFX[k], v)
             `:number.integer DEH_POINTER` => {
                 val x = ROWS[i]
@@ -402,8 +411,8 @@ func fill () {
                 death = row(rs.death), xdeath = row(rs.xdeath), raise = row(rs.raise),
             ],
             sounds = [
-                see = sound(ss.see), attack = sound(ss.attack), pain = sound(ss.pain),
-                death = sound(ss.death), active = sound(ss.active),
+                see = ss.see, attack = ss.attack, pain = ss.pain,
+                death = ss.death, active = ss.active,
             ],
         ]
     }
@@ -458,11 +467,11 @@ func fill () {
         }
         ;; the fields of mobjinfo_t, in their order
         val v = [
-            x.doomednum, x.rows.spawn, x.health, x.rows.see, x.sounds.see,
-            x.reaction, x.sounds.attack, x.rows.pain, x.painchance,
-            x.sounds.pain, x.rows.melee, x.rows.missile, x.rows.death,
-            x.rows.xdeath, x.sounds.death, x.speed, x.radius, x.height,
-            x.mass, x.damage, x.sounds.active, x.flags, x.rows.raise,
+            x.doomednum, x.rows.spawn, x.health, x.rows.see, sound(x.sounds.see),
+            x.reaction, sound(x.sounds.attack), x.rows.pain, x.painchance,
+            sound(x.sounds.pain), x.rows.melee, x.rows.missile, x.rows.death,
+            x.rows.xdeath, sound(x.sounds.death), x.speed, x.radius, x.height,
+            x.mass, x.damage, sound(x.sounds.active), x.flags, x.rows.raise,
         ]
         loop j, f in v {
             `TB_FIELD($i:int, $j:int) = $f:int;`
@@ -474,6 +483,6 @@ func fill () {
 
 [
     ROWS = ROWS, KINDS = KINDS, WEAPONS = WEAPONS, SOUNDS = SOUNDS, DOOMED = DOOMED,
-    CHANGED = CHANGED, MUSICS = info.musics,
+    CHANGED = CHANGED, MUSICS = info.musics, MT = MT, sound = sound,
     at = at, state = state, kind = kind, acts = acts, act = act, name = name,
 ]

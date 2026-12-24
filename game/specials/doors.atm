@@ -18,6 +18,7 @@ val pls = import "../players.atm"
 val sectors = import "sectors.atm"
 val movers = import "movers.atm"
 val world = import "../world.atm"
+val sounds = import "../sound.atm"
 
 ```:prelude.c
 #include "deh_main.h"
@@ -41,7 +42,7 @@ val FRACUNIT = `:number.integer FRACUNIT`
 val S = world.S
 val L = world.L
 func ceiling (s)     { S[s].ceiling }
-func sound (s, sfx)  { `S_StartSound(&sectors[$s:int].soundorg, $sfx:int);` }
+val sound = sounds.sector
 
 ;; The sector behind the line `l` (its index).
 func behind (l) {
@@ -56,13 +57,6 @@ func behind (l) {
 func plane (d, dest, dir) {
     sectors.move_plane(d.sector, :ceiling, d.speed, dest, 0, dir)
 }
-
-val SFX = &[
-    opn   = `:number.integer sfx_doropn`,
-    cls   = `:number.integer sfx_dorcls`,
-    bdopn = `:number.integer sfx_bdopn`,
-    bdcls = `:number.integer sfx_bdcls`,
-]
 
 ;; A door. Its tics come from its thinker; a use comes as an event.
 task Door (d) {
@@ -99,15 +93,15 @@ task Door (d) {
             if d.topcountdown == 0 {
                 match d.kind {
                     :blazeRaise => {
-                        sound(d.sector, SFX.bdcls)
+                        sound(d.sector, :bdcls)
                         goto ::closing::
                     }
                     :normal => {
-                        sound(d.sector, SFX.cls)
+                        sound(d.sector, :dorcls)
                         goto ::closing::
                     }
                     :close30ThenOpen => {
-                        sound(d.sector, SFX.opn)
+                        sound(d.sector, :doropn)
                         goto ::opening::
                     }
                     else => nil
@@ -130,7 +124,7 @@ task Door (d) {
                 :pastdest => ifs {
                     (k == :blazeRaise) || (k == :blazeClose) => {
                         movers.finish(d)
-                        sound(sec, SFX.bdcls)
+                        sound(sec, :bdcls)
                         goto ::ended::
                     }
                     (k == :normal) || (k == :close) => {
@@ -145,7 +139,7 @@ task Door (d) {
                 }
                 :crushed => {
                     if (k != :blazeClose) && (k != :close) {    ;; else: do not go back up
-                        sound(sec, SFX.opn)
+                        sound(sec, :doropn)
                         goto ::opening::
                     }
                 }
@@ -164,7 +158,7 @@ task Door (d) {
             set d.topcountdown = d.topcountdown - 1
             if (d.topcountdown == 0) && (d.kind == :raiseIn5Mins) {
                 set d.kind = :normal
-                sound(d.sector, SFX.opn)
+                sound(d.sector, :doropn)
                 goto ::opening::
             }
         }
@@ -182,7 +176,8 @@ task Door (d) {
 func key (p, c, msg) {
     val cards = pls.PL[p].cards
     cards[c] || cards[c + 3] || do {
-        `pl_say_to($p:int, DEH_String($msg:text)); S_StartSound(NULL, sfx_oof);`
+        `pl_say_to($p:int, DEH_String($msg:text));`
+        sounds.all(:oof)
         false
     }
 }
@@ -239,23 +234,23 @@ func tagged (tag_, k) {
         match k {
             :blazeClose => {
                 new(s, k, ::closing::, top, SPEED * 4)
-                sound(s, SFX.bdcls)
+                sound(s, :bdcls)
             }
             :close => {
                 new(s, k, ::closing::, top, SPEED)
-                sound(s, SFX.cls)
+                sound(s, :dorcls)
             }
             :close30ThenOpen => {
                 new(s, k, ::closing::, ceiling(s), SPEED)
-                sound(s, SFX.cls)
+                sound(s, :dorcls)
             }
             \{ (it == :blazeRaise) || (it == :blazeOpen) } => {
                 new(s, k, ::opening::, top, SPEED * 4)
-                if moves { sound(s, SFX.bdopn) }
+                if moves { sound(s, :bdopn) }
             }
             else => {
                 new(s, k, ::opening::, top, SPEED)
-                if moves && (k != :raiseIn5Mins) { sound(s, SFX.opn) }
+                if moves && (k != :raiseIn5Mins) { sound(s, :doropn) }
             }
         }
     }
@@ -306,7 +301,7 @@ func vertical (l, p) {
         }
         return(nil)
     }
-    sound(s, if v.fast => SFX.bdopn => SFX.opn)
+    sound(s, if v.fast => :bdopn => :doropn)
     if !v.again {
         world.line_special(l, 0)
     }

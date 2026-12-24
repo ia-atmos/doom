@@ -57,6 +57,7 @@ void WI_End    (void) { doom_emit("wi.end");  }
 val patch = import "patch.atm"
 val pls = import "game/players.atm"
 val rnd = import "game/random.atm"
+val sounds = import "game/sound.atm"
 
 ;; DRAWING
 
@@ -243,14 +244,10 @@ func wi_level (n) {
     }
 }
 
-func wi_sound (id) {
-    `S_StartSound(0, a_dbl($id));`
-}
-
 ;; The pistol shots while a counter runs: one at each 4 tics.
 func wi_sound_count () {
     if bit.and(WI.tics, 3) == 0 {
-        wi_sound(`:number sfx_pistol`)
+        sounds.all(:pistol)
     }
 }
 
@@ -331,7 +328,7 @@ task WI_Count (cnt, key, max) {
         until cnt[key] >= max
     }
     set cnt[key] = max
-    wi_sound(`:number sfx_barexp`)
+    sounds.all(:barexp)
 }
 
 ;; Kills, items, secrets, and then the time with the par: each counter
@@ -380,7 +377,7 @@ task WI_Stats () {
             set cnt.par  = math.min(cnt.par  + 3, WI.par)
             until (cnt.par >= WI.par) && (cnt.time >= WI.time)
         }
-        wi_sound(`:number sfx_barexp`)
+        sounds.all(:barexp)
         await :wi.tic -> drop(34)
     }
 
@@ -390,11 +387,11 @@ task WI_Stats () {
         set cnt.secret = WI.secret
         set cnt.time   = WI.time
         set cnt.par    = WI.par
-        wi_sound(`:number sfx_barexp`)
+        sounds.all(:barexp)
     }
 
     await :wi.accel
-    wi_sound(`:number sfx_sgcock`)
+    sounds.all(:sgcock)
 }
 
 ;; THE STATISTICS OF A NET GAME
@@ -424,7 +421,7 @@ task WI_Count_All (cnts, key, max, step, sound) {
         }
         until !ticking
     }
-    wi_sound(sound)
+    sounds.all(sound)
 }
 
 task WI_Stats_Net () {
@@ -475,7 +472,7 @@ task WI_Stats_Net () {
     }
 
     val done = watching :wi.accel {
-        val bang = `:number sfx_barexp`
+        val bang = :barexp
         await :wi.tic -> drop(34)
         await WI_Count_All(cnts, :kills, :kills, 2, bang)
         await :wi.tic -> drop(34)
@@ -484,7 +481,7 @@ task WI_Stats_Net () {
         await WI_Count_All(cnts, :secret, :secret, 2, bang)
         await :wi.tic -> drop(34)
         if frags {
-            await WI_Count_All(cnts, :frags, :total, 1, `:number sfx_pldeth`)
+            await WI_Count_All(cnts, :frags, :total, 1, :pldeth)
             await :wi.tic -> drop(34)
         }
     }
@@ -499,11 +496,11 @@ task WI_Stats_Net () {
                 set cnt.frags = p.total
             }
         }
-        wi_sound(`:number sfx_barexp`)
+        sounds.all(:barexp)
     }
 
     await :wi.accel
-    wi_sound(`:number sfx_sgcock`)
+    sounds.all(:sgcock)
 }
 
 ;; In a deathmatch, a matrix with the kills of each player over each
@@ -571,7 +568,7 @@ task WI_Stats_Deathmatch () {
             }
             until !ticking
         }
-        wi_sound(`:number sfx_barexp`)
+        sounds.all(:barexp)
         await :wi.tic -> drop(34)
     }
 
@@ -582,11 +579,11 @@ task WI_Stats_Deathmatch () {
             }
             set totals[p.i] = p.total
         }
-        wi_sound(`:number sfx_barexp`)
+        sounds.all(:barexp)
     }
 
     await :wi.accel
-    wi_sound(`:number sfx_slop`)
+    sounds.all(:slop)
 }
 
 ;; THE MAP
@@ -701,9 +698,9 @@ task WI_Intermission () {
     spawn {
         await :wi.tic
         if WI.commercial {
-            `S_ChangeMusic(mus_dm2int, true);`
+            sounds.music(:dm2int, true)
         } else {
-            `S_ChangeMusic(mus_inter, true);`
+            sounds.music(:inter, true)
         }
     }
 

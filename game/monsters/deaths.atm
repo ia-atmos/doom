@@ -10,6 +10,7 @@ val collide = import "../collide.atm"
 val doors = import "../specials/doors.atm"
 val floors = import "../specials/floors.atm"
 val tb = import "../table.atm"
+val sounds = import "../sound.atm"
 
 ```:prelude.c
 #include "doomstat.h"
@@ -23,6 +24,7 @@ val tb = import "../table.atm"
 ```
 
 val T = objs.T
+val MT = tb.MT
 
 ;; A_Explode: the blast of the thing `s`, caused by its target.
 func explode (s) {
@@ -32,15 +34,15 @@ func explode (s) {
 ;; A_PlayerScream: louder in Doom 2, for one that died by little less than
 ;; to go in pieces.
 func player_scream (s) {
-    val health = T[s].health
-    `S_StartSound(MO($s:int), (gamemode == commercial && $health:int < -50) ? sfx_pdiehi : sfx_pldeth);`
+    val loud = `:boolean gamemode == commercial` && (T[s].health < -50)
+    sounds.thing(s, if loud => :pdiehi => :pldeth)
 }
 
-val FATSO   = `:number.integer MT_FATSO`
-val BABY    = `:number.integer MT_BABY`
-val BRUISER = `:number.integer MT_BRUISER`
-val CYBORG  = `:number.integer MT_CYBORG`
-val SPIDER  = `:number.integer MT_SPIDER`
+val FATSO   = MT.fatso
+val BABY    = MT.baby
+val BRUISER = MT.bruiser
+val CYBORG  = MT.cyborg
+val SPIDER  = MT.spider
 
 ;; If the death of the last one of the kind `k` ends the level (or opens
 ;; its end). Before Ultimate Doom (CheckBossEnd), any kind did in the map

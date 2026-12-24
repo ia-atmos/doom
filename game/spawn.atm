@@ -66,6 +66,8 @@ void P_SpawnMapThing (mapthing_t* mt) {
 
 val S = world.S
 val T = objs.T
+val MF = objs.MF
+val MT = tb.MT
 val PL = pls.PL
 val FRACBITS = 16
 val FRACUNIT = fx.unit
@@ -126,7 +128,7 @@ func thing (x, y, z, kind) {
 ;; The z of a thing of the kind `i` born on the map: on the ceiling, or
 ;; on the floor.
 func map_z (i) {
-    if has(tb.KINDS[i], `:number.integer MF_SPAWNCEILING`) => ONCEILINGZ => ONFLOORZ
+    if has(tb.KINDS[i], MF.spawnceiling) => ONCEILINGZ => ONFLOORZ
 }
 
 ;; The angle of a thing of the map, in eighths.
@@ -163,8 +165,8 @@ func spawn_map_thing () {
                     `I_Error("P_SpawnMapThing: Unknown type %i at (%i, %i)", MT->type, MT->x, MT->y);`
                 }
                 ifs {
-                    `:boolean deathmatch` && has(tb.KINDS[i], `:number.integer MF_NOTDMATCH`) => {}
-                    `:boolean nomonsters` && ((i == `:number.integer MT_SKULL`) || has(tb.KINDS[i], `:number.integer MF_COUNTKILL`)) => {}
+                    `:boolean deathmatch` && has(tb.KINDS[i], MF.notdmatch) => {}
+                    `:boolean nomonsters` && ((i == MT.skull) || has(tb.KINDS[i], MF.countkill)) => {}
                     else => {
                         val s = thing(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, map_z(i), i)
                         set T[s].spawnpoint = [
@@ -177,15 +179,15 @@ func spawn_map_thing () {
                             ;; the things of the map do not all move at once
                             set me.tics = 1 + (random() % me.tics)
                         }
-                        if has(me, `:number.integer MF_COUNTKILL`) {
+                        if has(me, MF.countkill) {
                             `totalkills++;`
                         }
-                        if has(me, `:number.integer MF_COUNTITEM`) {
+                        if has(me, MF.countitem) {
                             `totalitems++;`
                         }
                         map_angle(s)
                         if `:boolean MT->options & MTF_AMBUSH` {
-                            objs.set_flags(s, `:number.integer MF_AMBUSH`)
+                            objs.set_flags(s, MF.ambush)
                         }
                     }
                 }
@@ -204,7 +206,7 @@ func spawn_player () {
         if PL[p].playerstate == :reborn {
             `G_PlayerReborn($p:int);`
         }
-        val s = thing(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, ONFLOORZ, `:number.integer MT_PLAYER`)
+        val s = thing(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, ONFLOORZ, MT.player)
         ;; the colors of the other players
         if t > 1 {
             objs.set_flags(s, `:number.integer ($t:int - 1) << MF_TRANSSHIFT`)
@@ -246,7 +248,7 @@ func shorter (s) {
 
 ;; P_SpawnPuff: the puff of a shot that hit a wall (smaller in melee).
 func puff (x, y, z) {
-    val s = thing(x, y, splash_z(z), `:number.integer MT_PUFF`)
+    val s = thing(x, y, splash_z(z), MT.puff)
     set T[s].momz = FRACUNIT
     shorter(s)
     if `:boolean attackrange == MELEERANGE` {
@@ -257,7 +259,7 @@ func puff (x, y, z) {
 ;; P_SpawnBlood: the blood of a shot that hit a thing (less for less
 ;; damage).
 func blood (x, y, z, damage) {
-    val s = thing(x, y, splash_z(z), `:number.integer MT_BLOOD`)
+    val s = thing(x, y, splash_z(z), MT.blood)
     set T[s].momz = 2 * FRACUNIT
     shorter(s)
     ifs {

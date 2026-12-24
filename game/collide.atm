@@ -78,21 +78,13 @@ static int cl_spechit_base (void) {
 val S = world.S
 val L = world.L
 val T = objs.T
+val MF = objs.MF
+val MT = tb.MT
 val FRACBITS      = 16
 val FRACUNIT      = fx.unit
 val MAPBLOCKSHIFT = FRACBITS + 7
 val MAXRADIUS     = 32 * FRACUNIT
 
-val MF_SOLID      = `:number.integer MF_SOLID`
-val MF_SHOOTABLE  = `:number.integer MF_SHOOTABLE`
-val MF_SPECIAL    = `:number.integer MF_SPECIAL`
-val MF_MISSILE    = `:number.integer MF_MISSILE`
-val MF_SKULLFLY   = `:number.integer MF_SKULLFLY`
-val MF_PICKUP     = `:number.integer MF_PICKUP`
-val MF_NOCLIP     = `:number.integer MF_NOCLIP`
-val MF_TELEPORT   = `:number.integer MF_TELEPORT`
-val MF_DROPOFF    = `:number.integer MF_DROPOFF`
-val MF_FLOAT      = `:number.integer MF_FLOAT`
 
 ;; What a special line does when a thing crosses it, cross(l, side, s), or
 ;; when a shot hits it, shoot(l, s): of lines.atm, which imports this module.
@@ -195,7 +187,7 @@ var no_fit       = false
 ;; monster only on the level 30.
 func stomp_thing (s) {
     ifs {
-        !has(T[s].flags, MF_SHOOTABLE) => true
+        !has(T[s].flags, MF.shootable) => true
         !touches(s) => true
         s == tm => true                 ;; itself
         (T[tm].player == nil) && `:boolean gamemap != 30` => false
@@ -257,8 +249,8 @@ func check_line (l) {
         `:boolean $tm_bottom:int >= lines[$l:int].bbox[BOXTOP]` => true
         map.box_on_line_side(tm_top, tm_bottom, tm_left, tm_right, l) != -1 => true
         !L[l].back => false             ;; one side
-        !has(tm_flags, MF_MISSILE) && `:boolean lines[$l:int].flags & ML_BLOCKING` => false
-        !has(tm_flags, MF_MISSILE) && (T[tm].player == nil) && `:boolean lines[$l:int].flags & ML_BLOCKMONSTERS` => false
+        !has(tm_flags, MF.missile) && `:boolean lines[$l:int].flags & ML_BLOCKING` => false
+        !has(tm_flags, MF.missile) && (T[tm].player == nil) && `:boolean lines[$l:int].flags & ML_BLOCKMONSTERS` => false
         else => {
             map.line_opening(l)
             if `:boolean opentop < $tm_ceiling:int` {
@@ -285,33 +277,33 @@ func check_line (l) {
 func check_thing (s) {
     val flags = T[s].flags
     ifs {
-        !has(flags, MF_SOLID + MF_SPECIAL + MF_SHOOTABLE) => true
+        !has(flags, MF.solid + MF.special + MF.shootable) => true
         !touches(s) => true
         s == tm => true                 ;; itself
-        has(tm_flags, MF_SKULLFLY) => {
+        has(tm_flags, MF.skullfly) => {
             ;; a skull slams into it
             val damage = ((rnd.play() % 8) + 1) * tb.kind(tm).damage
             harm.damage(s, tm, tm, damage)
-            objs.clear_flags(tm, `:number.integer MF_SKULLFLY`)
+            objs.clear_flags(tm, MF.skullfly)
             objs.stop(tm)
             rows.show(tm, tb.kind(tm).rows.spawn)
             false
         }
-        has(tm_flags, MF_MISSILE) => missile_hits(s, flags)
-        has(flags, MF_SPECIAL) => {
-            if has(tm_flags, MF_PICKUP) {
+        has(tm_flags, MF.missile) => missile_hits(s, flags)
+        has(flags, MF.special) => {
+            if has(tm_flags, MF.pickup) {
                 pickups.touch(s, tm)
             }
-            !has(flags, MF_SOLID)
+            !has(flags, MF.solid)
         }
-        else => !has(flags, MF_SOLID)
+        else => !has(flags, MF.solid)
     }
 }
 
 ;; If two kinds are of one species: a missile of one does not hurt the
 ;; other (the baron and the knight are).
-val KNIGHT  = `:number.integer MT_KNIGHT`
-val BRUISER = `:number.integer MT_BRUISER`
+val KNIGHT  = MT.knight
+val BRUISER = MT.bruiser
 func same_species (a, b) {
     (a == b) || ((a == KNIGHT) && (b == BRUISER)) || ((a == BRUISER) && (b == KNIGHT))
 }
@@ -328,14 +320,14 @@ func missile_hits (s, flags) {
         me.z > (it.z + it.height)  => true          ;; over
         (me.z + me.height) < it.z  => true          ;; under
         same && (s == from) => true
-        same && (it.kind != `:number.integer MT_PLAYER`) && `:boolean !deh_species_infighting` => false
+        same && (it.kind != MT.player) && `:boolean !deh_species_infighting` => false
         else => missile_damage(s, flags)
     }
 }
 
 func missile_damage (s, flags) {
-    if !has(flags, MF_SHOOTABLE) {
-        !has(flags, MF_SOLID)           ;; no damage
+    if !has(flags, MF.shootable) {
+        !has(flags, MF.solid)           ;; no damage
     } else {
         val damage = ((rnd.play() % 8) + 1) * tb.kind(tm).damage
         harm.damage(s, tm, objs.target(tm), damage)
@@ -349,7 +341,7 @@ func missile_damage (s, flags) {
 func check_position (s, x, y) {
     check_start(s, x, y)
     ifs {
-        has(tm_flags, MF_NOCLIP) => true
+        has(tm_flags, MF.noclip) => true
         !near_things(check_thing) => false
         else => near_lines(check_line)
     }
@@ -365,14 +357,14 @@ func try_move (s, x, y) {
         val height = T[s].height
         val floor = tm_floor()
         ifs {
-            has(flags, MF_NOCLIP) => true
+            has(flags, MF.noclip) => true
             tm_ceiling - floor < height => false
             else => {
                 `floatok = true;`
                 ifs {
-                    !has(flags, MF_TELEPORT) && (tm_ceiling - z < height) => false
-                    !has(flags, MF_TELEPORT) && (floor - z > (24 * FRACUNIT)) => false
-                    !has(flags, MF_DROPOFF + MF_FLOAT) && (floor - tm_dropoff > (24 * FRACUNIT)) => false
+                    !has(flags, MF.teleport) && (tm_ceiling - z < height) => false
+                    !has(flags, MF.teleport) && (floor - z > (24 * FRACUNIT)) => false
+                    !has(flags, MF.dropoff + MF.float) && (floor - tm_dropoff > (24 * FRACUNIT)) => false
                     else => true
                 }
             }
@@ -382,7 +374,7 @@ func try_move (s, x, y) {
         val ox = T[s].x
         val oy = T[s].y
         place(s, x, y)
-        if !has(T[s].flags, MF_TELEPORT + MF_NOCLIP) {
+        if !has(T[s].flags, MF.teleport + MF.noclip) {
             loop {
                 until `:boolean numspechit-- == 0`
                 val l = `:number.integer spechit[numspechit] - lines`
@@ -564,7 +556,6 @@ var la_damage    = 0
 var aim_slope    = 0
 var top_slope    = 0
 var bottom_slope = 0
-val MF_NOBLOOD   = `:number.integer MF_NOBLOOD`
 
 ;; attackrange, in C (spawn.atm reads it)
 func attack_range () { `:number.integer attackrange` }
@@ -620,7 +611,7 @@ func aim_traverse (it) {
         val t = it.thing
         ifs {
             t == shoot_mo => true       ;; itself
-            !has(T[t].flags, MF_SHOOTABLE) => true
+            !has(T[t].flags, MF.shootable) => true
             else => {
                 val sl = thing_slopes(t, it.frac)
                 val top = sl[0]
@@ -706,7 +697,7 @@ func shoot_traverse (it) {
         val t = it.thing
         ifs {
             t == shoot_mo => true       ;; itself
-            !has(T[t].flags, MF_SHOOTABLE) => true
+            !has(T[t].flags, MF.shootable) => true
             else => {
                 val sl = thing_slopes(t, it.frac)
                 ifs {
@@ -718,7 +709,7 @@ func shoot_traverse (it) {
                         val y = p[1]
                         val z = p[2]
                         val dmg = la_damage
-                        if has(T[t].flags, MF_NOBLOOD) {
+                        if has(T[t].flags, MF.noblood) {
                             birth.puff(x, y, z)
                         } else {
                             birth.blood(x, y, z, dmg)
@@ -760,8 +751,8 @@ func radius_attack (spot, source, damage) {
     val xl = bit.shr(sx - dist - ox, MAPBLOCKSHIFT)
     val hit = \(t) {
         ifs {
-            !has(T[t].flags, MF_SHOOTABLE) => {}
-            (T[t].kind == `:number.integer MT_CYBORG`) || (T[t].kind == `:number.integer MT_SPIDER`) => {}
+            !has(T[t].flags, MF.shootable) => {}
+            (T[t].kind == MT.cyborg) || (T[t].kind == MT.spider) => {}
             else => {
                 val dx = abs(T[t].x - sx)
                 val dy = abs(T[t].y - sy)
@@ -797,15 +788,15 @@ func change_thing (t) {
         T[t].health <= 0 => {
             rows.show(t, tb.at(:gibs.1))
             if `:boolean gameversion > exe_doom_1_2` {
-                objs.clear_flags(t, MF_SOLID)
+                objs.clear_flags(t, MF.solid)
             }
             set T[t].height = 0
             set T[t].radius = 0
         }
-        objs.has(t, `:number.integer MF_DROPPED`) => {
+        objs.has(t, MF.dropped) => {
             rows.remove(t)
         }
-        !has(T[t].flags, MF_SHOOTABLE) => {}
+        !has(T[t].flags, MF.shootable) => {}
         else => {
             set no_fit = true
             if (crush_change != 0) && (crush_change != false) && `:boolean !(leveltime&3)` {
@@ -813,7 +804,7 @@ func change_thing (t) {
                 val x = T[t].x
                 val y = T[t].y
                 val z = T[t].z + (T[t].height // 2)
-                val b = birth.thing(x, y, z, `:number.integer MT_BLOOD`)
+                val b = birth.thing(x, y, z, MT.blood)
                 set T[b].momx = bit.shl(rnd.sub(), 12)
                 set T[b].momy = bit.shl(rnd.sub(), 12)
             }

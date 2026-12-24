@@ -28,6 +28,7 @@ val ceilings = import "ceilings.atm"
 val floors = import "floors.atm"
 val switches = import "switches.atm"
 val teleport = import "teleport.atm"
+val tb = import "../table.atm"
 
 ```:prelude.c
 #define P_SPEC_ATM
@@ -59,6 +60,7 @@ static void ln_donut_overrun (int l, int s1) {
 val S = world.S
 val L = world.L
 val T = objs.T
+val MT = tb.MT
 val tag_of = sectors.tag_of
 func special (l)    { L[l].special }
 func unspecial (l)  { world.line_special(l, 0) }
@@ -161,8 +163,8 @@ val CROSS = [
 ;; The specials that a monster may cross; the projectiles that cross
 ;; none.
 val MONSTER = &[.[39]=true, .[97]=true, .[125]=true, .[126]=true, .[4]=true, .[10]=true, .[88]=true]
-val SHOTS = &[`:number.integer MT_ROCKET`, `:number.integer MT_PLASMA`, `:number.integer MT_BFG`,
-              `:number.integer MT_TROOPSHOT`, `:number.integer MT_HEADSHOT`, `:number.integer MT_BRUISERSHOT`]
+val SHOTS = &[MT.rocket, MT.plasma, MT.bfg,
+              MT.troopshot, MT.headshot, MT.bruisershot]
 
 ;; P_CrossSpecialLine: the thing `s` crosses the line `l` from `sd`.
 func cross (l, sd, s) {

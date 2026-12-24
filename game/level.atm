@@ -21,6 +21,7 @@ val things = import "things.atm"
 val player = import "player.atm"
 val lines = import "specials/lines.atm"
 val switches = import "specials/switches.atm"
+val sounds = import "sound.atm"
 
 ```:prelude.c
 #define P_SETUP_ATM
@@ -112,7 +113,7 @@ func setup (episode, map) {
         set pl.itemcount = 0
     }
     set pls.me().viewz = 1     ;; the player's think sets it
-    `S_Start();`                            ;; before the memory goes
+    sounds.start()                          ;; before the memory goes
     `Z_FreeTags(PU_LEVEL, PU_PURGELEVEL-1);`
     `P_InitThinkers();`
     `W_Reload();`                           ;; a map in development

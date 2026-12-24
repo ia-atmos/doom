@@ -7,12 +7,13 @@
 
 val wipe = import "wipe.atm"
 val screen = import "display.atm"
+val sounds = import "game/sound.atm"
 
 task Frames () {
     loop on :frame {
         `I_StartFrame();`
         `TryRunTics(); st = a_chk_aborted(DOOM_ST);`
-        `S_UpdateSounds(players[consoleplayer].mo);`
+        sounds.update()
         if `:boolean screenvisible && !nodrawers` {
             val changed = screen.display()
             `st = a_chk_aborted(DOOM_ST);`

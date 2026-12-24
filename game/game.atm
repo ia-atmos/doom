@@ -27,6 +27,7 @@ val tb = import "table.atm"
 val rows = import "rows.atm"
 val birth = import "spawn.atm"
 val levels = import "level.atm"
+val sounds = import "sound.atm"
 
 ```:prelude.c
 // these six are left out of g_game.c (G_GAME_ATM), for the ones below:
@@ -139,6 +140,8 @@ static int gg_par33 (void) {
 ```
 
 val T = objs.T
+val MF = objs.MF
+val MT = tb.MT
 val PL = pls.PL
 val WP = pls.WP
 val FRACBITS = 16
@@ -155,7 +158,7 @@ func finish_level (p) {
     val none = pls.new()
     set pl.powers = none.powers
     set pl.cards = none.cards
-    objs.clear_flags(pl.mo, `:number.integer MF_SHADOW`)    ;; invisible no more
+    objs.clear_flags(pl.mo, MF.shadow)    ;; invisible no more
     set pl.extralight = 0                         ;; the flashes of the gun
     set pl.fixedcolormap = 0                      ;; the goggles
     set pl.damagecount = 0
@@ -236,9 +239,9 @@ func check_spot (p, mt) {
     val xa = a[0]
     val ya = a[1]
     val floor = world.at(x, y).floor
-    val fog = birth.thing(x + (20 * xa), y + (20 * ya), floor, `:number.integer MT_TFOG`)
+    val fog = birth.thing(x + (20 * xa), y + (20 * ya), floor, MT.tfog)
     if pls.me().viewz != 1 {            ;; not at the first frame
-        `S_StartSound(th_ptr($fog:int), sfx_telept);`
+        sounds.thing(fog, :telept)
     }
     true
 }
@@ -1117,7 +1120,8 @@ func ticker () {
             val what = `:number.integer $buttons:int & BT_SPECIALMASK`
             ifs {
                 what == `:number.integer BTS_PAUSE` => {
-                    `paused ^= 1; if (paused) S_PauseSound(); else S_ResumeSound();`
+                    `paused ^= 1;`
+                    if `:boolean paused` => sounds.pause() => sounds.resume()
                 }
                 what == `:number.integer BTS_SAVEGAME` => {
                     `if (!savedescription[0]) M_StringCopy(savedescription, "NET GAME", sizeof(savedescription));`
@@ -1262,7 +1266,8 @@ func demo_status () {
 ;; another skill. Then the level.
 func init_new (skill0, episode0, map0) {
     if `:boolean paused` {
-        `paused = false; S_ResumeSound();`
+        `paused = false;`
+        sounds.resume()
     }
     val nightmare = `:number.integer sk_nightmare`
     val skill = if skill0 > nightmare => nightmare => skill0
@@ -1330,8 +1335,8 @@ func fast (faster) {
         `states[$st:int].tics = $tics:int;`
     }
     val shots = [
-        `:number.integer MT_BRUISERSHOT`, `:number.integer MT_HEADSHOT`,
-        `:number.integer MT_TROOPSHOT`,
+        MT.bruisershot, MT.headshot,
+        MT.troopshot,
     ]
     val speeds = if faster => [20, 20, 20] => [15, 10, 10]
     loop j, k in shots {

@@ -11,6 +11,8 @@ val objs = import "../objs.atm"
 val collide = import "../collide.atm"
 val birth = import "../spawn.atm"
 val sectors = import "sectors.atm"
+val tb = import "../table.atm"
+val sounds = import "../sound.atm"
 
 ```:prelude.c
 #include "doomstat.h"
@@ -23,8 +25,10 @@ val sectors = import "sectors.atm"
 ```
 
 val T = objs.T
+val MF = objs.MF
+val MT = tb.MT
 val FRACUNIT = `:number.integer FRACUNIT`
-val FOG = `:number.integer MT_TFOG`
+val FOG = MT.tfog
 
 ;; The landing of the tag `t` (its slot), or nil: in the first sector of
 ;; the tag that has one, the first in the order of the thinkers.
@@ -35,7 +39,7 @@ func landing (t) {
             return(nil)
         }
         val m = thinkers.find_thing(\(s) {
-            (T[s].kind == `:number.integer MT_TELEPORTMAN`) && (T[s].sector == sec)
+            (T[s].kind == MT.teleportman) && (T[s].sector == sec)
         })
         if m {
             return(m)
@@ -47,14 +51,14 @@ func landing (t) {
 ;; A fog at (x, y, z), with its sound.
 func fog (x, y, z) {
     val s = birth.thing(x, y, z, FOG)
-    `S_StartSound(MO($s:int), sfx_telept);`
+    sounds.thing(s, :telept)
 }
 
 ;; EV_Teleport: the thing `s` crosses the line `l` from `side`; true if it
 ;; went. A missile does not go, nor one that comes from behind (which so
 ;; can leave the teleport).
 func go (l, side, s) {
-    if objs.has(s, `:number.integer MF_MISSILE`) || (side == 1) {
+    if objs.has(s, MF.missile) || (side == 1) {
         return(false)
     }
     val m = landing(`:number.integer lines[$l:int].tag`)

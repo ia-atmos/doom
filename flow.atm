@@ -103,6 +103,7 @@ void D_PageDrawer (void) { doom_emit("page.draw"); }
 
 val pls = import "game/players.atm"
 val patch = import "patch.atm"
+val sounds = import "game/sound.atm"
 
 ;; THE TITLE
 ;;
@@ -131,9 +132,9 @@ task Page (name, tics) {
 
 func title_music () {
     if `:boolean gamemode == commercial` {
-        `S_StartMusic(mus_dm2ttl);`
+        sounds.music(:dm2ttl, false)
     } else {
-        `S_StartMusic(mus_intro);`
+        sounds.music(:intro, false)
     }
 }
 

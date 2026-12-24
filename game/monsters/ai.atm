@@ -25,6 +25,7 @@ val sight = import "../sight.atm"
 val tb = import "../table.atm"
 val rows = import "../rows.atm"
 val switches = import "../specials/switches.atm"
+val sounds = import "../sound.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -46,28 +47,17 @@ void P_NoiseAlert (mobj_t* target, mobj_t* emitter) {
 val S = world.S
 val L = world.L
 val T = objs.T
+val MF = objs.MF
+val MT = tb.MT
 val FRACBITS   = 16
 val FRACUNIT   = fx.unit
 val MELEERANGE = `:number.integer MELEERANGE`
 val DI_NODIR   = 8
 
-val MF_SHOOTABLE     = `:number.integer MF_SHOOTABLE`
-val MF_AMBUSH        = `:number.integer MF_AMBUSH`
-val MF_JUSTHIT       = `:number.integer MF_JUSTHIT`
-val MF_JUSTATTACKED  = `:number.integer MF_JUSTATTACKED`
-val MF_FLOAT         = `:number.integer MF_FLOAT`
-val MF_INFLOAT       = `:number.integer MF_INFLOAT`
 
 func has (fl, f) { bit.and(fl, f) != 0 }
 func abs (v) { if v < 0 => -v => v }
 func random () { rnd.play() }
-
-;; The sound `snd` of the thing `s` (0: none).
-func start_sound (s, snd) {
-    if snd != 0 {
-        `S_StartSound(MO($s:int), $snd:int);`
-    }
-}
 
 ;; The flags of the thing `s`, and their change.
 func flags (s) { T[s].flags }
@@ -143,8 +133,8 @@ func check_missile_range (s) {
     val t = target(s)
     ifs {
         !sight.check_sight(s, t) => false
-        has(flags(s), MF_JUSTHIT) => {
-            set_flags(s, bit.and(flags(s), bit.not(MF_JUSTHIT)))
+        has(flags(s), MF.justhit) => {
+            set_flags(s, bit.and(flags(s), bit.not(MF.justhit)))
             true
         }
         T[s].reactiontime != 0 => false        ;; not yet
@@ -157,19 +147,19 @@ func check_missile_range (s) {
             }
             set dist = bit.shr(dist, FRACBITS)
             ifs {
-                is(`:number.integer MT_VILE`) && (dist > (14 * 64)) => false   ;; too far
-                is(`:number.integer MT_UNDEAD`) && (dist < 196) => false       ;; its fist
+                is(MT.vile) && (dist > (14 * 64)) => false   ;; too far
+                is(MT.undead) && (dist < 196) => false       ;; its fist
                 else => {
-                    if is(`:number.integer MT_UNDEAD`) {
+                    if is(MT.undead) {
                         set dist = bit.shr(dist, 1)
                     }
-                    if is(`:number.integer MT_CYBORG`) || is(`:number.integer MT_SPIDER`) || is(`:number.integer MT_SKULL`) {
+                    if is(MT.cyborg) || is(MT.spider) || is(MT.skull) {
                         set dist = bit.shr(dist, 1)
                     }
                     if dist > 200 {
                         set dist = 200
                     }
-                    if is(`:number.integer MT_CYBORG`) && (dist > 160) {
+                    if is(MT.cyborg) && (dist > 160) {
                         set dist = 160
                     }
                     random() >= dist
@@ -206,18 +196,18 @@ func step (s) {
             val x = T[s].x + (speed * XSPEED[d])
             val y = T[s].y + (speed * YSPEED[d])
             if collide.try_move(s, x, y) {
-                set_flags(s, bit.and(flags(s), bit.not(MF_INFLOAT)))
-                if !has(flags(s), MF_FLOAT) {
+                set_flags(s, bit.and(flags(s), bit.not(MF.infloat)))
+                if !has(flags(s), MF.float) {
                     set T[s].z = T[s].floorz
                 }
                 true
             } else {
                 ifs {
-                    has(flags(s), MF_FLOAT) && `:boolean floatok` => {
+                    has(flags(s), MF.float) && `:boolean floatok` => {
                         val me = T[s]
                         val up = me.z < `:number.integer tmfloorz`
                         set me.z += if up => `:number.integer FLOATSPEED` => `:number.integer -FLOATSPEED`
-                        set_flags(s, bit.or(flags(s), MF_INFLOAT))
+                        set_flags(s, bit.or(flags(s), MF.infloat))
                         true
                     }
                     `:boolean !numspechit` => false
@@ -359,10 +349,32 @@ func behind (s, p) {
 
 ;; ACTIONS
 
-;; The bosses are heard everywhere.
-func loud (s) {
+;; The cries of the zombies and of the imps are one of a few, by chance.
+val CRIES = do {
+    val posit = [:posit1, :posit2, :posit3]
+    val bgsit = [:bgsit1, :bgsit2]
+    val podth = [:podth1, :podth2, :podth3]
+    val bgdth = [:bgdth1, :bgdth2]
+    [
+        posit1 = posit, posit2 = posit, posit3 = posit, bgsit1 = bgsit, bgsit2 = bgsit,
+        podth1 = podth, podth2 = podth, podth3 = podth, bgdth1 = bgdth, bgdth2 = bgdth,
+    ]
+}
+
+;; The cry `x` (nil: none) of the monster `s`; the bosses are heard
+;; everywhere.
+func cry (s, x) {
+    if !x {
+        return(nil)
+    }
+    val some = CRIES[x]
+    val one = if some => some[random() % #some] => x
     val k = T[s].kind
-    (k == `:number.integer MT_SPIDER`) || (k == `:number.integer MT_CYBORG`)
+    if (k == MT.spider) || (k == MT.cyborg) {
+        sounds.all(one)
+    } else {
+        sounds.thing(s, one)
+    }
 }
 
 ;; A_Look: a monster that stands wakes up to a noise of a shootable thing
@@ -372,30 +384,14 @@ func sees (s) {
     val me = T[s]
     set me.threshold = 0                ;; any shot wakes it
     val who = S[me.sector].heard
-    val seen = if who && who.slot && has(who.flags, MF_SHOOTABLE) {
+    val seen = if who && who.slot && has(who.flags, MF.shootable) {
         set me.target = who
-        !has(flags(s), MF_AMBUSH) || sight.check_sight(s, target(s)) || look_for_players(s, false)
+        !has(flags(s), MF.ambush) || sight.check_sight(s, target(s)) || look_for_players(s, false)
     } else {
         look_for_players(s, false)
     }
     if seen {
-        val see = tb.kind(s).sounds.see
-        if see != 0 {
-            val sound = ifs {
-                (see >= `:number.integer sfx_posit1`) && (see <= `:number.integer sfx_posit3`) => {
-                    `:number.integer sfx_posit1` + (random() % 3)
-                }
-                (see >= `:number.integer sfx_bgsit1`) && (see <= `:number.integer sfx_bgsit2`) => {
-                    `:number.integer sfx_bgsit1` + (random() % 2)
-                }
-                else => see
-            }
-            if loud(s) {
-                `S_StartSound(NULL, $sound:int);`       ;; heard everywhere
-            } else {
-                `S_StartSound(MO($s:int), $sound:int);`
-            }
-        }
+        cry(s, tb.kind(s).sounds.see)
         :sees
     } else {
         nil
@@ -442,24 +438,24 @@ func hunt (s) {
     val t = target(s)
     val skill = `:boolean gameskill != sk_nightmare && !fastparm`
     ifs {
-        (t == nil) || !has(flags(t), MF_SHOOTABLE) => {
+        (t == nil) || !has(flags(t), MF.shootable) => {
             if look_for_players(s, true) => nil => :lost
         }
-        has(flags(s), MF_JUSTATTACKED) => {
-            set_flags(s, bit.and(flags(s), bit.not(MF_JUSTATTACKED)))
+        has(flags(s), MF.justattacked) => {
+            set_flags(s, bit.and(flags(s), bit.not(MF.justattacked)))
             if skill {
                 new_chase_dir(s)
             }
             nil
         }
         (tb.kind(s).rows.melee != 0) && check_melee_range(s) => {
-            start_sound(s, tb.kind(s).sounds.attack)
+            sounds.thing(s, tb.kind(s).sounds.attack)
             :melee
         }
         (tb.kind(s).rows.missile != 0)
             && !((me.movecount != 0) && `:boolean gameskill < sk_nightmare && !fastparm`)
             && check_missile_range(s) => {
-            set_flags(s, bit.or(flags(s), MF_JUSTATTACKED))
+            set_flags(s, bit.or(flags(s), MF.justattacked))
             :missile
         }
         `:boolean netgame` && (me.threshold == 0) && !sight.check_sight(s, t) && look_for_players(s, true) => nil
@@ -468,8 +464,8 @@ func hunt (s) {
             if (me.movecount < 0) || !step(s) {
                 new_chase_dir(s)
             }
-            if (tb.kind(s).sounds.active != 0) && (random() < 3) {
-                start_sound(s, tb.kind(s).sounds.active)
+            if tb.kind(s).sounds.active && (random() < 3) {
+                sounds.thing(s, tb.kind(s).sounds.active)
             }
             nil
         }
@@ -492,10 +488,10 @@ func follow (s, what) {
 func face_target (s) {
     val t = target(s)
     if t != nil {
-        set_flags(s, bit.and(flags(s), bit.not(MF_AMBUSH)))
+        set_flags(s, bit.and(flags(s), bit.not(MF.ambush)))
         val me = T[s]
         set me.angle = map.toward(me, T[t])
-        if objs.has(t, `:number.integer MF_SHADOW`) {
+        if objs.has(t, MF.shadow) {
             set me.angle += bit.shl(rnd.sub(), 21)
         }
     }
@@ -503,39 +499,23 @@ func face_target (s) {
 
 ;; A_Pain: its cry of pain.
 func pain (s) {
-    start_sound(s, tb.kind(s).sounds.pain)
+    sounds.thing(s, tb.kind(s).sounds.pain)
 }
 
 ;; A_Scream: its cry of death (one of a few, by chance, for the zombies
 ;; and the imps); the bosses are heard everywhere.
 func scream (s) {
-    val death = tb.kind(s).sounds.death
-    if death != 0 {
-        val sound = ifs {
-            (death >= `:number.integer sfx_podth1`) && (death <= `:number.integer sfx_podth3`) => {
-                `:number.integer sfx_podth1` + (random() % 3)
-            }
-            (death >= `:number.integer sfx_bgdth1`) && (death <= `:number.integer sfx_bgdth2`) => {
-                `:number.integer sfx_bgdth1` + (random() % 2)
-            }
-            else => death
-        }
-        if loud(s) {
-            `S_StartSound(NULL, $sound:int);`
-        } else {
-            `S_StartSound(MO($s:int), $sound:int);`
-        }
-    }
+    cry(s, tb.kind(s).sounds.death)
 }
 
 ;; A_XScream: the sound of a death in pieces.
 func xscream (s) {
-    `S_StartSound(MO($s:int), sfx_slop);`
+    sounds.thing(s, :slop)
 }
 
 ;; A_Fall: the corpse can be walked over.
 func fall (s) {
-    set_flags(s, bit.and(flags(s), bit.not(`:number.integer MF_SOLID`)))
+    set_flags(s, bit.and(flags(s), bit.not(MF.solid)))
 }
 
 `EN_NOISE = $noise_alert; a_inc(EN_NOISE);`

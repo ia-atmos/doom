@@ -204,10 +204,7 @@ static void fi_cast_sprite (int st) {
 val patch = import "patch.atm"
 val pls = import "game/players.atm"
 val tb = import "game/table.atm"
-
-func fi_sound (id) {
-    `S_StartSound(NULL, a_dbl($id));`
-}
+val sounds = import "game/sound.atm"
 
 ;; THE TEXT
 ;;
@@ -275,7 +272,7 @@ task FI_Bunny () {
             } else {
                 val step = math.min(6, (tics - 1180) // 5)
                 if step > FI_END {
-                    fi_sound(`:number sfx_pistol`)
+                    sounds.all(:pistol)
                     set FI_END = step
                 }
                 patch.draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, to.stringf("END%d", step))
@@ -317,38 +314,35 @@ func tics_of (st) {
     (tb.ROWS[st]).tics
 }
 
-;; The sound of a row of the cast, when it enters it (0: none).
+;; The sound of a row of the cast, when it enters it (nil: none).
 val CAST_SOUNDS = [
-    .[tb.at(:play.atk.1)] = `:number.integer sfx_dshtgn`,
-    .[tb.at(:poss.atk.2)] = `:number.integer sfx_pistol`,
-    .[tb.at(:spos.atk.2)] = `:number.integer sfx_shotgn`,
-    .[tb.at(:vile.atk.2)] = `:number.integer sfx_vilatk`,
-    .[tb.at(:skel.fist.2)] = `:number.integer sfx_skeswg`,
-    .[tb.at(:skel.fist.4)] = `:number.integer sfx_skepch`,
-    .[tb.at(:skel.miss.2)] = `:number.integer sfx_skeatk`,
-    .[tb.at(:fatt.atk.8)] = `:number.integer sfx_firsht`,
-    .[tb.at(:fatt.atk.5)] = `:number.integer sfx_firsht`,
-    .[tb.at(:fatt.atk.2)] = `:number.integer sfx_firsht`,
-    .[tb.at(:cpos.atk.2)] = `:number.integer sfx_shotgn`,
-    .[tb.at(:cpos.atk.3)] = `:number.integer sfx_shotgn`,
-    .[tb.at(:cpos.atk.4)] = `:number.integer sfx_shotgn`,
-    .[tb.at(:troo.atk.3)] = `:number.integer sfx_claw`,
-    .[tb.at(:sarg.atk.2)] = `:number.integer sfx_sgtatk`,
-    .[tb.at(:boss.atk.2)] = `:number.integer sfx_firsht`,
-    .[tb.at(:bos2.atk.2)] = `:number.integer sfx_firsht`,
-    .[tb.at(:head.atk.2)] = `:number.integer sfx_firsht`,
-    .[tb.at(:skull.atk.2)] = `:number.integer sfx_sklatk`,
-    .[tb.at(:spid.atk.2)] = `:number.integer sfx_shotgn`,
-    .[tb.at(:spid.atk.3)] = `:number.integer sfx_shotgn`,
-    .[tb.at(:bspi.atk.2)] = `:number.integer sfx_plasma`,
-    .[tb.at(:cyber.atk.2)] = `:number.integer sfx_rlaunc`,
-    .[tb.at(:cyber.atk.4)] = `:number.integer sfx_rlaunc`,
-    .[tb.at(:cyber.atk.6)] = `:number.integer sfx_rlaunc`,
-    .[tb.at(:pain.atk.3)] = `:number.integer sfx_sklatk`,
+    .[tb.at(:play.atk.1)] = :dshtgn,
+    .[tb.at(:poss.atk.2)] = :pistol,
+    .[tb.at(:spos.atk.2)] = :shotgn,
+    .[tb.at(:vile.atk.2)] = :vilatk,
+    .[tb.at(:skel.fist.2)] = :skeswg,
+    .[tb.at(:skel.fist.4)] = :skepch,
+    .[tb.at(:skel.miss.2)] = :skeatk,
+    .[tb.at(:fatt.atk.8)] = :firsht,
+    .[tb.at(:fatt.atk.5)] = :firsht,
+    .[tb.at(:fatt.atk.2)] = :firsht,
+    .[tb.at(:cpos.atk.2)] = :shotgn,
+    .[tb.at(:cpos.atk.3)] = :shotgn,
+    .[tb.at(:cpos.atk.4)] = :shotgn,
+    .[tb.at(:troo.atk.3)] = :claw,
+    .[tb.at(:sarg.atk.2)] = :sgtatk,
+    .[tb.at(:boss.atk.2)] = :firsht,
+    .[tb.at(:bos2.atk.2)] = :firsht,
+    .[tb.at(:head.atk.2)] = :firsht,
+    .[tb.at(:skull.atk.2)] = :sklatk,
+    .[tb.at(:spid.atk.2)] = :shotgn,
+    .[tb.at(:spid.atk.3)] = :shotgn,
+    .[tb.at(:bspi.atk.2)] = :plasma,
+    .[tb.at(:cyber.atk.2)] = :rlaunc,
+    .[tb.at(:cyber.atk.4)] = :rlaunc,
+    .[tb.at(:cyber.atk.6)] = :rlaunc,
+    .[tb.at(:pain.atk.3)] = :sklatk,
 ]
-func cast_sound (st) {
-    CAST_SOUNDS[st] || 0
-}
 
 func fi_cast_see (num) {
     cast_kind(num).rows.see
@@ -363,7 +357,7 @@ task FI_Cast () {
     var attacking = false
 
     `wipegamestate = -1;`       ;; forces a screen wipe
-    `S_ChangeMusic(mus_evil, true);`
+    sounds.music(:evil, true)
     `FI_CAST = 1;`
 
     spawn {
@@ -398,10 +392,7 @@ task FI_Cast () {
             set tics      = tics_of(st)
             set frames    = 0
             set attacking = false
-            val snd = cast_kind(num).sounds.death
-            if snd != 0 {
-                fi_sound(snd)
-            }
+            sounds.all(cast_kind(num).sounds.death)
         } else {
             var stop = false    ;; the attack of the player has one row ("gross hack")
 
@@ -409,10 +400,7 @@ task FI_Cast () {
                 ;; the last row of a death: the next monster
                 set num   = (num + 1) % (`:number arrlen(FI_ORDER)`)
                 set dying = false
-                val snd = cast_kind(num).sounds.see
-                if snd != 0 {
-                    fi_sound(snd)
-                }
+                sounds.all(cast_kind(num).sounds.see)
                 set st     = fi_cast_see(num)
                 set frames = 0
             } else {
@@ -421,10 +409,7 @@ task FI_Cast () {
                 } else {
                     set st = (tb.ROWS[st]).next
                     set frames += 1
-                    val snd = cast_sound(st)
-                    if snd != 0 {
-                        fi_sound(snd)
-                    }
+                    sounds.all(CAST_SOUNDS[st])
                 }
             }
 
@@ -468,9 +453,9 @@ task FI_Finale () {
     val text       = `:bytes FI_TEXT`
 
     if `:boolean logical_gamemission == doom` {
-        `S_ChangeMusic(mus_victor, true);`
+        sounds.music(:victor, true)
     } else {
-        `S_ChangeMusic(mus_read_m, true);`
+        sounds.music(:read_m, true)
     }
 
     if commercial {
@@ -493,7 +478,7 @@ task FI_Finale () {
         `wipegamestate = -1;`       ;; forces a screen wipe
         val episode = `:number gameepisode`
         if episode == 3 {
-            `S_StartMusic(mus_bunny);`
+            sounds.music(:bunny, false)
         }
         await FI_Art(episode)
     }
