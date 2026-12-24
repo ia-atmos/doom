@@ -25,13 +25,15 @@
 ;;      cheat.atm   the words of the cheats
 ;;      display.atm what a frame shows, and who gets an event
 ;;      flow.atm    the flow: the title, the demos, the levels
-;;      game/       the logic of the game, rewritten: game/thinkers.atm
-;;                  (the thinkers of C and the tasks), game/specials/
-;;                  (the lights, the doors, the lifts, the ceilings, the floors, the switches, the lines and the sectors)
+;;      frames.atm  the loop of frames
+;;      game/       the logic of the game: what it plays with (players,
+;;                  objs, world), the table of its things (info, table),
+;;                  the tic (thinkers, level, game), the moves, the
+;;                  weapons, the sound, the save; game/monsters/ and
+;;                  game/specials/ (the doors, the lifts, ...)
 ;;
 ;; The program is game.atm, which imports this module and then runs the
-;; loop of frames (frames.atm). The variant of the study (var.atm)
-;; imports its parts between them.
+;; loop of frames.
 
 ```:prelude.h
 #include "doomdef.h"
@@ -130,7 +132,7 @@ import "menu.atm"
 import "am.atm"
 import "flow.atm"
 
-;; The logic of the game, rewritten (plan 261216-doom-logic).
+;; The logic of the game.
 import "game/thinkers.atm"
 import "game/specials/sectors.atm"
 import "game/specials/movers.atm"

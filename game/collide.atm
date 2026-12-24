@@ -12,8 +12,7 @@
 ;; modules read of it stays in the globals of C: floatok, tmfloorz,
 ;; ceilingline, spechit and numspechit, and of a shot: attackrange.
 ;;
-;; A thing is its slot, and a record by it (objs.atm); a line, a struct of
-;; C still, its index. p_map.c left the build.
+;; A thing is its slot, and a record by it (objs.atm); a line, its index.
 
 import bit
 val fx = import "../fx.atm"

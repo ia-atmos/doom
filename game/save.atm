@@ -1,7 +1,7 @@
 ;; THE SAVE
 ;;
 ;; The state of a level as data, written by data.dump and read by
-;; data.load (plan 261216-doom-impl, slice 2):
+;; data.load:
 ;;
 ;;      :Save [version, game, time, random, level, sectors, sides, lines,
 ;;             blocks, thinkers, players, buttons]

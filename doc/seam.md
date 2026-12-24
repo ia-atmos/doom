@@ -93,7 +93,7 @@ From the program to the engine, as native calls:
 | `G_WorldDone()` | The intermission is over: the next level may start |
 | `M_Random()` | The first frame of each animation of the map |
 | `wipegamestate = -1`, `gameaction = ga_worlddone`, `gamestate`, `viewactive`, `automapactive` | Variables of the engine that the finale writes: a wipe is forced, the next level is asked |
-| `G_DoNewGame()`, `G_DoLoadGame()`, `G_DoPlayDemo()`, `G_DeferedPlayDemo(...)`, `G_DoCompleted()`, `G_DoWorldDone()`, `G_DoLoadLevel()`, `G_DoSaveGame()`, `V_ScreenShot(...)`, `S_StartMusic(...)` | The flow does each action with the function of the engine |
+| `G_DeferedPlayDemo(...)`, `V_ScreenShot(...)` | The flow asks the engine for a demo, and for a screenshot |
 | `gameaction`, `advancedemo`, `usergame`, `paused`, `gamestate`, `viewactive` | Variables of the engine that the flow reads and writes, as the C did |
 | `states[]`, `mobjinfo[]`, `sprites[]` | The table of states, read by the cast of the finale |
 | `gameepisode`, `gamemap`, `gamemission` | What the finale reads to choose its screens |
@@ -109,12 +109,11 @@ From the engine to the program:
 | `WI_Ticker()` | A tic of the game in the intermission (`G_Ticker`). Emits `:wi.tic` |
 | `WI_Drawer()` | The intermission must be drawn (`D_Display`). Emits `:wi.draw` |
 | `WI_End()` | The game left the intermission (`G_Ticker`). Emits `:wi.end` |
-| `G_DoActions()` | The start of each tic (`G_Ticker`). For each action in `gameaction`, emits its event (`:g.newgame`, `:g.loadgame`, `:g.playdemo`, `:g.completed`, `:g.victory`, `:g.worlddone`, `:g.loadlevel`, `:g.savegame`, `:g.screenshot`). An action that no task does is an error |
+| (`actions`, of `game/game.atm`) | The start of each tic. For each action in `gameaction`, emits its event (`:g.newgame`, `:g.loadgame`, `:g.playdemo`, `:g.completed`, `:g.victory`, `:g.worlddone`, `:g.loadlevel`, `:g.savegame`, `:g.screenshot`). An action that no task does is an error |
 | `D_StartTitle()` | The title starts (`D_DoomMain`, the menu that ends a game). Emits `:title.start` |
 | `D_DoAdvanceDemo()` | The next step of the title (`RunTic`, when `advancedemo` is set). Emits `:title.next` |
-| `D_PageTicker()`, `D_PageDrawer()` | A tic, and a frame, of a page of the title. Emit `:page.tic` and `:page.draw` |
+| `D_PageDrawer()` | A frame of a page of the title. Emits `:page.draw` (its tic, `:page.tic`, is of `game/game.atm`) |
 | `D_AdvanceDemo()` | A demo ended (`G_CheckDemoStatus`). Sets `advancedemo`, as before; emits nothing |
-| `ST_updateFaceWidget()` | A tic of the status bar (`ST_Ticker`). Emits `:st.face` |
 | `HU_Start()` | A level starts (`P_SpawnPlayer`). Makes the widgets again, and emits `:hu.start` |
 | `HU_Ticker()` | A tic of a level (`G_Ticker`). Emits `:hu.tic`, then `:hu.check` |
 | `HU_Responder(ev)` | An input event in a level (`G_Responder`). The shifts and the alts are handled in C; a key down emits `:hu.key`, and the function answers what the task Hud set in `hu_eat` |
@@ -194,49 +193,56 @@ engine with no Atmos, to compare (`make test-c`, and the benchmark).
 
 ## The logic in Atmos (game/)
 
-The rewrite of the logic (plan `261216-doom-logic.md`), one slice at a
-time. The files of C that it replaces leave the build of the program;
-two more are included, unedited, with one function each renamed:
+The files of C that the logic replaces leave the build of the program, or
+are included by a module with what the program has left out by a guard. The
+modules of the program call each other: they do not go by the names of C
+(2026-12-24). What C defines there is what the rest of the engine, or the
+test platform, still calls or reads.
 
-| File | In the program | The program defines |
-|------|----------------|---------------------|
-| `src/doom/p_tick.c` | Included by `game/thinkers.atm`, with `P_InitThinkers`, `P_AddThinker`, `P_RemoveThinker`, `P_RunThinkers`, `P_Ticker`, `P_FirstThinker` and `P_NextThinker` renamed: its list is no longer used (2026-12-21) | the order of the thinkers is a vector of Atmos (`order`); `P_Ticker` and `P_RunThinkers` are Atmos (a tic to the task of each thinker, in order, by a directed emit; a thinker with no task runs its function of C); `P_FirstThinker` and `P_NextThinker` walk the order for C (the teleports, the precache, Doom 2, the saves, the checksum of the test platform); `P_InitThinkers`: the order emptied, then `:thinkers.reset`; `P_AddThinker` and `P_RemoveThinker`: a thing gets or loses its slot and its task |
-| `src/doom/p_mobj.c` | Out (2026-12-18): `game/things.atm` (the stub thinker, the rows of a monster, the explosion, the respawns), `game/rows.atm` (the walk of the table, the removal), `game/motion.atm`, `game/spawn.atm` | `P_MobjThinker`: a stub, `:tic` to the task of the thing; `P_SetMobjState` (for a monster of `game/monsters/kinds.atm`, the row says an event of its life: `:mo.pain`, `:mo.die`, `:mo.raise`, `:mo.gibs`, `:mo.wake`; while its own action runs, the event waits for the action), `P_ExplodeMissile`, `P_RemoveMobj`, `P_RespawnSpecials`, `P_SpawnMobj`, `P_SpawnMapThing`, `P_SpawnPlayer`, `P_SpawnPuff`, `P_SpawnBlood`, `P_SpawnMissile`, `P_SpawnPlayerMissile`, each a call by `doom_fn`; `P_SubstNullMobj`, in C (the queue of the items of deathmatch 2 is `objs.ITEMS`) |
-| `src/doom/p_maputl.c` | Included by `game/map.atm`, with all but the overrun of the intercepts left out by a guard (`P_MAPUTL_ATM`) | the eight, each a call of a function of the program (`doom_fn`), and `P_SetThingPosition` and `P_UnsetThingPosition`, by the pointer of the thing |
-| `src/doom/p_map.c` | Out (2026-12-17): `game/collide.atm` | its functions (`P_CheckPosition`, `P_TryMove`, `P_TeleportMove`, `P_ThingHeightClip`, `P_SlideMove`, `P_AimLineAttack`, `P_LineAttack`, `P_UseLines`, `P_RadiusAttack`, `P_ChangeSector`), each a call by `doom_fn`; the globals that C reads (`floatok`, `tmfloorz`, `ceilingline`, `spechit`, `numspechit`, `linetarget`, `attackrange`) |
-| `src/doom/p_sight.c` | Out (2026-12-18): `game/sight.atm` | `P_CheckSight`, a call by `doom_fn` |
-| `src/doom/p_enemy.c` | Out (2026-12-23): `game/monsters/` (`ai.atm`, `attacks.atm`, `deaths.atm`, `doom2.atm`) | `P_NoiseAlert`, and the actions `A_Look`, `A_Chase`, `A_FaceTarget`, `A_Pain`, `A_Scream`, `A_XScream`, `A_Fall` (`ai.atm`) and the attacks `A_PosAttack`, `A_SPosAttack`, `A_TroopAttack`, `A_SargAttack`, `A_HeadAttack`, `A_BruisAttack` (`attacks.atm`), and `A_Explode`, `A_PlayerScream`, `A_BossDeath` (`deaths.atm`), and the ones of Doom 2 (`doom2.atm`), which the table of states still names: each a call by `doom_fn` |
-| `src/doom/p_inter.c` | Out (2026-12-20): `game/pickups.atm` (the items, a table by sprite), `game/damage.atm` (the damage, the death) | `P_TouchSpecialThing`, `P_GivePower` (the cheats of `st_stuff.c`), `P_DamageMobj`, `P_KillMobj`, each a call by `doom_fn`; `maxammo` and `clipammo`, which a dehacked patch changes |
-| `src/doom/p_setup.c` | Included by `game/level.atm`, with `P_SetupLevel` and `P_LoadThings` renamed: the loaders of the geometry stay, and the geometry stays in the structs of C, which the renderer reads (the author, 2026-12-21) | `P_SetupLevel`: starts the program if a `-warp` comes first, then a call by `doom_fn`; the things of the map are read into a vector of Atmos and spawned from it |
-| `src/doom/info.c` | Out (2026-12-21): `game/info.atm` (made once by `tools/convert-info.py`, the source from then on), `game/table.atm` | `states`, `mobjinfo`, `sprnames`: filled from `game/info.atm` (and a patch, `-patch file.atm`, from `tools/convert-deh.py`) at `P_Init` (renamed in `p_setup.c`, `game/level.atm`), before the sprites load; a DeHackEd patch of C, applied before, reaches the table by `DEH_Changed`; the program reads `ROWS` and `KINDS` of `game/table.atm` |
-| `src/doom/d_items.c`, `sounds.c` | Out (2026-12-22): `game/info.atm` | `weaponinfo`, `S_sfx`, `S_music`: filled by the program, for the bar and the sound device |
-| `src/doom/m_random.c`, `src/m_cheat.c` | Out (2026-12-22): `game/random.atm`, `cheat.atm` | `P_Random`, `P_SubRandom`, `M_Random` (the actions of Doom 2, the variant), `rndindex`, `prndindex` |
-| `src/doom/g_game.c` | Included by `game/game.atm`, with the players between their lives left out (`G_GAME_ATM`, a guard in the file: g_game.c calls them too); the rest stays C until its part (slice 6) | `G_InitPlayer`, `G_PlayerFinishLevel`, `G_PlayerReborn`, `G_DeathMatchSpawnPlayer`, `G_DoReborn`, `G_ExitLevel`, `G_SecretExitLevel`, `G_DoCompleted`, `G_WorldDone`, `G_DoWorldDone`, `G_DoLoadLevel`, `G_Responder`, `G_Ticker`, `G_DoPlayDemo` (the task `Playback` reads the commands; `G_ReadDemoTiccmd`, the bytes, stays C), `G_BeginRecording` (the task `Record` writes the commands, and the file at its end), `G_CheckDemoStatus`, `G_InitNew` (a fast game changes `game/table.atm` too), `G_DoNewGame`, `G_DoLoadGame`, `G_DoSaveGame`, each a call by `doom_fn` (`G_CheckSpot` and the par times are the program's); `G_BuildTiccmd`: `:cmd` to the task `Commands` (the turn, the double clicks, the pause and the save sent, the command); `G_SaveGame`: `:send.save` to it; the joystick of a command, in C (`gg_joy_*`) |
-| `src/doom/st_stuff.c` | Included by `st.atm` (2026-12-22), with all but the player of the bar, the words of the cheats and the names of the places left out by a guard (`ST_ATM`) | `ST_Responder`, `ST_Ticker`, `ST_Start`, `ST_Init` |
-| `src/doom/st_lib.c` | Out (2026-12-22): `st.atm` | none |
-| `src/doom/d_main.c` | Included by `display.atm` (2026-12-22), with `D_Display` and `D_ProcessEvents` left out by a guard (`D_MAIN_ATM`): the start of the engine stays | `D_ProcessEvents` |
-| `src/doom/s_sound.c` | Out (2026-12-22): `game/sound.atm` (the channels as a vector of Atmos, their sources as pointers, the music) | `S_Init`, `S_Start`, `S_StartSound`, `S_StopSound`, `S_UpdateSounds`, `S_PauseSound`, `S_ResumeSound`, `S_SetSfxVolume`, `S_StartMusic`, `S_ChangeMusic`, `S_StopMusic`, each a call of the program; `S_SetMusicVolume`, `S_MusicPlaying`, `S_Shutdown` and the configuration (`sfxVolume`, `musicVolume`, `snd_channels`) in C; the device stays `i_sound.c`, which tells the test platform what it is asked (`TST_Sound`) |
-| `src/doom/p_saveg.c` | Out (2026-12-17): `game/save.atm` writes and reads the state as data, and `game/game.atm` the file (2026-12-24) | what the menus and `d_main.c` call: `P_SaveGameFile`, `P_TempSaveGameFile` |
-| `src/doom/p_lights.c` | Out: `game/specials/lights.atm` | `EV_TurnTagLightsOff`, `EV_LightTurnOn` |
-| `src/doom/p_pspr.c` | Out: `game/weapons.atm` | `P_SetupPsprites`, `P_DropWeapon`, `A_BFGSpray`, and the actions of the weapons in the table of states (each a directed event to the module); `P_SetPsprite` and the actions are Atmos |
-| `src/doom/p_user.c` | Out: `game/player.atm` | `P_PlayerThink`: `:tic` to the task of the player |
-| `d_player.h` | The players are records of `game/players.atm` (2026-12-23); `players[]` keeps `mo`, `attacker`, and what is drawn | `view`, before each frame; `D_Say`, the message of a player that leaves (weak in `d_net.c`); `TST_Players` and `TST_Player` (weak in `tst/i_video.c`) |
-| `p_mobj.h` | The things are records of `game/objs.atm` (2026-12-23); a `mobj_t` keeps what is drawn (`x`, `y`, `z`, `angle`, `sprite`, `frame`, `flags`), its links, its `subsector`, its `type` and its `player` | `view`, before each frame and before the precache; `TST_Things` (weak in `tst/i_video.c`): what the tests sum, to C |
-| `r_defs.h`, `p_spec.h` | What changes of a sector or of a line is a record of `game/world.atm` (2026-12-24); each change writes the struct of C too. The structs of the doors, lifts, ceilings, floors and lights are not used: a bare `thinker_t` each (`th_new`) | `TST_Special` (weak in `tst/i_video.c`): a special that a script gives |
-| `src/doom/p_switch.c` | Out (2026-12-22): `game/specials/switches.atm`, with the list of the switches | `P_ChangeSwitchTexture`, `P_StartButton`, `P_UseSpecialLine`, `P_InitSwitchList`; the array `buttonlist`, a copy, for the place of its sounds |
-| `src/doom/p_spec.c` | Included by `game/specials/lines.atm`, with all but the overrun of the donut left out by a guard (`P_SPEC_ATM`): the searches of the sectors are in `game/specials/sectors.atm`, the animations in `anims.atm` | `P_CrossSpecialLine`, `P_ShootSpecialLine`, `P_PlayerInSpecialSector`, `P_SpawnSpecials`, `EV_DoDonut`, `P_UpdateSpecials`, `P_InitPicAnims` |
-| `src/doom/p_floor.c` | Out: `game/specials/floors.atm`; `T_MovePlane` in `game/specials/sectors.atm` | `EV_DoFloor`, `EV_BuildStairs` |
-| `src/doom/p_telept.c` | Out (2026-12-22): `game/specials/teleport.atm` | `EV_Teleport` (for the test platform) |
-| `src/doom/hu_lib.c` | Included by `hu.atm`, with the text of the lines left out by a guard (`HU_LIB_ATM`): the drawing and the erasing stay | none |
-| `src/doom/deh_frame.c`, `deh_ptr.c`, `deh_thing.c`, `deh_weapon.c` | Tell the program each field that a patch changes (`DEH_Changed`, weak: the engine all in C has none) | `DEH_Changed` (`game/table.atm`) |
-| `src/doom/p_ceilng.c` | Out: `game/specials/ceilings.atm` | its functions: `EV_DoCeiling`, `EV_CeilingCrushStop`, `P_ActivateInStasisCeiling` |
-| `src/doom/p_plats.c` | Out: `game/specials/plats.atm` | its functions: `EV_DoPlat`, `EV_StopPlat`, `P_ActivateInStasis` |
-| `src/doom/p_doors.c` | Out: `game/specials/doors.atm` | its functions: `EV_DoDoor`, `EV_DoLockedDoor`, `EV_VerticalDoor` |
+| File | In the program |
+|------|----------------|
+| `p_tick.c` | Out: `game/thinkers.atm` (the order of the thinkers, a vector; the tic of each to its task), `game/level.atm` (the tic of a level) |
+| `p_mobj.c` | Out: `game/objs.atm` (the records), `game/things.atm` (their tasks), `game/rows.atm` (the walk of the table, the removal), `game/motion.atm`, `game/spawn.atm`, `game/missiles.atm` |
+| `p_maputl.c` | Included by `game/map.atm`: the overrun of the intercepts stays, as it writes over variables of C (`P_MAPUTL_ATM`) |
+| `p_map.c` | Out: `game/collide.atm`; the use of a line, `game/player.atm` |
+| `p_sight.c` | Out: `game/sight.atm` |
+| `p_enemy.c` | Out: `game/monsters/` |
+| `p_inter.c` | Out: `game/pickups.atm`, `game/damage.atm` |
+| `p_pspr.c` | Out: `game/weapons.atm` |
+| `p_user.c` | Out: `game/player.atm` |
+| `p_setup.c` | Included by `game/level.atm`: the loaders of the geometry stay, by the author, 2026-12-21 (`P_SETUP_ATM`) |
+| `p_spec.c` | Included by `game/specials/lines.atm`: the overrun of the donut stays (`P_SPEC_ATM`); the rest in `sectors.atm`, `anims.atm`, `switches.atm` |
+| `p_doors.c`, `p_plats.c`, `p_ceilng.c`, `p_floor.c`, `p_lights.c`, `p_switch.c`, `p_telept.c` | Out: `game/specials/`; what the specials have in common, `movers.atm` |
+| `p_saveg.c` | Out: `game/save.atm`; the file, `game/game.atm` |
+| `info.c`, `d_items.c`, `sounds.c` | Out: `game/info.atm` (the source), `game/table.atm`, which fills `states`, `mobjinfo`, `sprnames`, `weaponinfo` and `S_sfx` for the renderer and the devices, before the sprites load (`P_Init`), with the patches |
+| `m_random.c`, `m_cheat.c` | Out: `game/random.atm`, `cheat.atm` |
+| `s_sound.c` | Out: `game/sound.atm`; the device stays, `i_sound.c` |
+| `g_game.c` | Included by `game/game.atm`: its variables stay, the requests of a game, a load, a demo, the version, the memory of a demo (`G_GAME_ATM`); the players between their lives, `game/lives.atm` |
+| `st_stuff.c` | Included by `st.atm`: the player of the bar, the words of the cheats (`ST_ATM`); `st_lib.c` is out |
+| `d_main.c` | Included by `display.atm`: the start of the engine stays (`D_MAIN_ATM`) |
+| `hu_lib.c` | Included by `hu.atm`: the drawing and the erasing of the lines stay (`HU_LIB_ATM`) |
+| `deh_frame.c`, `deh_ptr.c`, `deh_thing.c`, `deh_weapon.c` | Tell the program each field that a patch changes (`DEH_Changed`, weak: the engine all in C has none) |
 
-What crosses:
+The structs of C that keep a copy, which the program never reads back:
 
-| Direction | What |
-|-----------|------|
-| Engine to program | A function of C that the program took, which C still calls often (the map, the collision): a call of a function of the program with integers, by `doom_fn` (`a_call`, about 340 instructions, against 1,500 for an emit); a thing is its slot, a line its index; a function of C that it takes (an iterator's) is called back from a stack in C |
-| Engine to program | The thinker of a light, a door or a thing (a stub, at its place in the list): `:tic` to its task. A function of C that the program took: an event with its arguments (`:light.flash [...]`, `:door.ev.do [...]`), and for one that returns a number, what the program puts in `doom_ret` (`doom_call`). `:thinkers.reset` |
-| Program to engine | The geometry by index (the vertexes of a line, its flags and its tag, the nodes, the blockmap); the places of a sound (`soundorg`); each change of a sector or of a line (`game/world.atm`); `S_StartSound` |
+| Struct | What | When |
+|--------|------|------|
+| `player_t` (`game/players.atm`) | What is drawn: the view, the colors, the two sprites | `view`, before each frame |
+| `mobj_t` (`game/objs.atm`) | What is drawn; and its links, its `subsector`, its `type` | `view`, before each frame |
+| `sector_t`, `line_t` (`game/world.atm`) | The heights, the light, the flat; the special | at each change |
+| `buttonlist` (`game/specials/switches.atm`) | The buttons: the place of each is where its sound comes from | at each change |
+
+What the rest of the engine calls: `G_BuildTiccmd`, `G_Ticker`,
+`G_InitNew`, `G_CheckDemoStatus`, `M_Ticker`, `D_DoAdvanceDemo`,
+`D_ProcessEvents` (the loop of the tics, the network), `P_FirstThinker` and
+`P_NextThinker` (the precache of a level, in `r_data.c`), and
+`P_TempSaveGameFile`; and by the files that a module includes, `S_Init`,
+`S_SetMusicVolume`, `HU_Init`, `ST_Init`, `M_Init`, `P_Init`,
+`P_InitSwitchList`, `P_InitPicAnims`, `G_BeginRecording`.
+
+What the test platform calls (`tst/i_video.c`; the ones of `TST_` are weak,
+as the engine all in C has none): `AM_Ticker`, `HU_Ticker`, `P_DamageMobj`,
+`P_NoiseAlert`, `P_SpawnMobj`, `P_UseSpecialLine`, and `TST_Players`,
+`TST_Player`, `TST_Things`, `TST_Special`, `TST_Start`, `TST_Dump`,
+`TST_Reload_Data`.
+

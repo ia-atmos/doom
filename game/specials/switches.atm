@@ -17,7 +17,6 @@
 ;; array as a thing (whether the sound is heard, and so M_Random, depends
 ;; on it).
 ;;
-;; p_switch.c leaves the build.
 
 import iter, data
 import "../thinkers.atm"

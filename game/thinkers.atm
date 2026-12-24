@@ -1,12 +1,10 @@
 ;; THE THINKERS AND THE TASKS
 ;;
 ;; The order of the thinkers is the program's (`order`, at the end): the
-;; things, the specials, in the order they came, as the list of C was,
+;; things, the specials, in the order they came, as the list of C is,
 ;; and so the order of P_Random. At each tic (P_Ticker), each thinker
-;; gets its tic, a directed emit to its task (`:tic`, to it only); a
-;; thinker with no task runs
-;; its function of C, which is also the kind of a thinker for C
-;; (P_MobjThinker, T_Special).
+;; gets its tic, a directed emit to its task (`:tic`, to it only). The
+;; function of a thinker is only its kind, for C (P_MobjThinker, T_Special).
 ;;
 ;; The tasks of the thinkers (C side, below):
 ;;
@@ -334,17 +332,9 @@ static int th_removed (thinker_t* th) {
     return th->function.acv == (actionf_v) (-1);
 }
 
-// The tic of a thinker: to its task; a thinker with no task (a floor
-// that C made) runs its function of C.
+// The tic of a thinker, but of a lift or a ceiling in stasis.
 static void th_run (thinker_t* th) {
-    if (th->function.acp1 == NULL) return;      // a lift or a ceiling in stasis
-    int s = th_find(th);
-    AVal t = (s >= 0) ? TH_S[s].task : a_nil();
-    if (t.type == A_NIL) {
-        th->function.acp1(th);
-    } else {
-        th_tic(th);
-    }
+    if (th->function.acp1 != NULL) th_tic(th);
 }
 
 // The slots go (P_InitThinkers).

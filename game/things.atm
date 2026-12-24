@@ -2,7 +2,7 @@
 ;;
 ;; Each thing of the level (a mobj_t of C: the monsters, the player, the
 ;; items, the decorations, the missiles) is a task, which its thinker
-;; wakes (`:tic`, to it only) at its place in the list of C. At each tic
+;; wakes (`:tic`, to it only) at its place in the order. At each tic
 ;; it moves (motion.atm), and counts the time of its row: at 0, a thing
 ;; goes to the next row of the table (P_SetMobjState, with the actions
 ;; of the row), and a monster of a kind that the program plays
@@ -31,8 +31,6 @@ val sounds = import "sound.atm"
 #include "m_random.h"
 #include "r_main.h"
 
-// p_mobj.c left the build: its functions are the program's (rows.atm,
-// motion.atm, spawn.atm, this module).
 // The task of this module, to which a new thing goes.
 static AVal TG_TASK = A_NIL_INIT;
 static int TG_ON = 0;
@@ -207,7 +205,7 @@ task Thing (s) {
     }
 }
 
-;; The things of a level, in one pool, until the list of C is emptied.
+;; The things of a level, in one pool, until the thinkers are emptied.
 spawn {
     val me = pub
     `tg_on($me);`

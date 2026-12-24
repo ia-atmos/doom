@@ -38,9 +38,10 @@ tests reach was seen with a breakpoint on each function named, over the
 and the lines are records of the program since 2026-12-24
 (`game/players.atm`, `game/objs.atm`, `game/world.atm`); C has a copy of
 what is drawn. The geometry (by the author) and the sides, their
-textures (the proposal), are structs of C. Some 2,500 lines of the 15,400 of the program outside
-the preludes hold a native literal. The preludes have 3,100 lines of C: the glue, and also code
-(`menu.atm`, 257; `hu.atm`, 192). What moved, and its cost:
+textures (the proposal), are structs of C. Since the final
+review (2026-12-24), 1,528 of the 12,256 lines of code of the program hold
+a native literal (`game/info.atm` aside), and the preludes have 2,200 lines
+of C: the glue, and the drawing of the screens. What moved, and its cost:
 `doc/state-proposal.md`, whose five slices are done.
 
 ## D. DeHackEd
@@ -65,6 +66,5 @@ and the test platform.
 
 ## F. Dead in the program
 
-`P_AllocateThinker`, `AM_getIslope`, `AM_updateLightLev`, and the 10
-functions renamed away in the files that are included with no guard
-(`p_tick.c`, `p_setup.c`).
+`P_AllocateThinker`, `AM_getIslope`, `AM_updateLightLev` and the like, in
+the files that a module includes.
