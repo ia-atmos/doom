@@ -6,13 +6,18 @@
 ;; gets its tic, a directed emit to its task (`:tic`, to it only); a
 ;; thinker with no task (a floor that C made) runs
 ;; its function of C, which is also the kind of a thinker for C
-;; (P_MobjThinker, T_MoveFloor, ...).
+;; (P_MobjThinker, T_Special).
 ;;
 ;; The tasks of the thinkers (C side, below):
 ;;
 ;;      th_add(th)      a new thinker: its slot, a small integer, which a
 ;;                      task keeps (a pointer of C does not fit an integer
 ;;                      of 32 bits)
+;;      th_new()        the thinker of a special (a door, a lift, a light):
+;;                      its slot; it has nothing but its place in the order
+;;      th_end(slot)    it goes, and its slot
+;;      th_stop(slot,b) it stops (no tic, but it keeps its place), or goes on
+;;      th_stopped(s)   if it is stopped
 ;;      th_find(th)     the slot of a thinker, or -1
 ;;      th_ptr(slot)    the thinker of a slot
 ;;      th_tic(th)      the tic of a thinker: to its task
@@ -41,6 +46,10 @@ val objs = import "objs.atm"
 #include <stdarg.h>
 #include "p_local.h"
 int   th_add (void* th);
+int   th_new (void);
+void  th_end (int slot);
+void  th_stop (int slot, int stop);
+int   th_stopped (int slot);
 int   th_find (void* th);
 void* th_ptr (int slot);
 int   th_gen (int slot);
@@ -166,6 +175,31 @@ int th_add (void* th) {
         TH_USED++;
     }
     return s;
+}
+
+// The thinker of a special: only its place in the order of the thinkers.
+static void T_Special (thinker_t* th) {
+    th_tic(th);
+}
+
+int th_new (void) {
+    thinker_t* th = Z_Malloc(sizeof(*th), PU_LEVSPEC, 0);
+    th->function.acp1 = (actionf_p1) T_Special;
+    P_AddThinker(th);
+    return th_add(th);
+}
+
+void th_end (int s) {
+    P_RemoveThinker(TH_S[s].th);
+    th_del(s);
+}
+
+void th_stop (int s, int stop) {
+    ((thinker_t*) TH_S[s].th)->function.acp1 = stop ? NULL : (actionf_p1) T_Special;
+}
+
+int th_stopped (int s) {
+    return ((thinker_t*) TH_S[s].th)->function.acp1 == NULL;
 }
 
 void* th_ptr (int s) {

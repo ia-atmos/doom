@@ -23,6 +23,7 @@
 import iter, vector, data
 import "../thinkers.atm"
 val anims = import "anims.atm"
+val world = import "../world.atm"
 
 ```:prelude.c
 #include "deh_main.h"
@@ -149,7 +150,7 @@ func init () {
 }
 `SW_INIT = $init; a_inc(SW_INIT);`
 
-func special (l)    { `:number.integer lines[$l:int].special` }
+func special (l)    { world.L[l].special }
 func texture (l, w) { `:number.integer *sw_texture($l:int, $w:int)` }
 func set_texture (l, w, t) { `*sw_texture($l:int, $w:int) = $t:int;` }
 
@@ -191,7 +192,7 @@ func button (l, w, tex, time) {
 ;; looked at after its special is cleared, as in C: it is never heard.
 func change (l, again) {
     if !again {
-        `lines[$l:int].special = 0;`
+        world.line_special(l, 0)
     }
     val sound = if special(l) == 11 => `:number.integer sfx_swtchx` => `:number.integer sfx_swtchn`
     loop i, sw in SWITCHES {
@@ -318,7 +319,8 @@ func update () {
     anims.animate()
     ;; the walls that scroll (special 48)
     loop i in `:number.integer numlinespecials` {
-        if `:boolean linespeciallist[$i:int]->special == 48` {
+        val l = `:number.integer linespeciallist[$i:int] - lines`
+        if special(l) == 48 {
             `sides[linespeciallist[$i:int]->sidenum[0]].textureoffset += FRACUNIT;`
         }
     }

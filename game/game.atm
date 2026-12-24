@@ -19,6 +19,7 @@ val fx = import "../fx.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
+val world = import "world.atm"
 val rnd = import "random.atm"
 val collide = import "collide.atm"
 val tb = import "table.atm"
@@ -224,8 +225,9 @@ func check_spot (p, mt) {
     val a = ahead(an)
     val xa = a[0]
     val ya = a[1]
+    val floor = world.at(x, y).floor
     val heard = if pls.me().viewz != 1 => 1 => 0        ;; not at the first frame
-    `{ mobj_t* fog = P_SpawnMobj((fixed_t) ($x:int + 20 * (int64_t) $xa:int), (fixed_t) ($y:int + 20 * (int64_t) $ya:int), R_PointInSubsector($x:int, $y:int)->sector->floorheight, MT_TFOG);`
+    `{ mobj_t* fog = P_SpawnMobj((fixed_t) ($x:int + 20 * (int64_t) $xa:int), (fixed_t) ($y:int + 20 * (int64_t) $ya:int), $floor:int, MT_TFOG);`
     `  if ($heard:int) S_StartSound(fog, sfx_telept); }`
     true
 }

@@ -5,26 +5,24 @@
 ;; and the move of a floor or of a ceiling, with the check of the things
 ;; in it (T_MovePlane, p_floor.c).
 ;;
-;; A sector is its index in `sectors`. The sector across a line is a
-;; pointer: a line of two sides with no second side gives, as in C, a
-;; sector that is not of the map (GetSectorAtNullAddress, p_setup.c).
+;; A sector is its index, and a record by it (world.atm).
 
 import bit, math
 import "../thinkers.atm"
 val collide = import "../collide.atm"
+val world = import "../world.atm"
 
 ```:prelude.c
 #include <limits.h>
 #include "i_system.h"
 #include "p_local.h"
 #include "r_state.h"
-#define SEC(o) ((sector_t*) (o))
 ```
 
 val FRACUNIT = `:number.integer FRACUNIT`
 
-func floor (s)   { `:number.integer sectors[$s:int].floorheight` }
-func ceiling (s) { `:number.integer sectors[$s:int].ceilingheight` }
+val S = world.S
+val L = world.L
 
 ;; P_FindSectorFromLineTag: the next sector of the tag after `s` (-1: the
 ;; first), or -1.
@@ -37,39 +35,32 @@ func tagged (t, s) {
     return(-1)
 }
 
-;; getNextSector: the sector across the line `i` of the sector `s`, or nil
-;; if the line has one side.
+;; The lines of the sector `s`: how many, and the index of the line `i`.
+func count (s)   { `:number.integer sectors[$s:int].linecount` }
+func line (s, i) { `:number.integer sectors[$s:int].lines[$i:int] - lines` }
+
+;; getNextSector: the sector (its record) across the line `i` of the
+;; sector `s`, or nil if the line has one side.
 func across (s, i) {
+    val l = line(s, i)
     ifs {
-        `:boolean !(sectors[$s:int].lines[$i:int]->flags & ML_TWOSIDED)` => nil
-        `:boolean sectors[$s:int].lines[$i:int]->frontsector != &sectors[$s:int]` => {
-            `:atmos a_ptr(sectors[$s:int].lines[$i:int]->frontsector)`
-        }
-        `:boolean sectors[$s:int].lines[$i:int]->backsector == NULL` => nil
-        else => `:atmos a_ptr(sectors[$s:int].lines[$i:int]->backsector)`
+        `:boolean !(lines[$l:int].flags & ML_TWOSIDED)` => nil
+        L[l].front != S[s] => L[l].front
+        else => L[l].back
     }
 }
 
-;; The index of the sector across the line `i` of `s`, or -1.
-func across_index (s, i) {
-    val o = across(s, i)
-    if o => `:number.integer SEC($o:pointer) - sectors` => -1
-}
-
-;; What f gives for each sector around `s`, by its lines.
-func around (s, f) {
+;; The `field` of each sector around `s`, by its lines.
+func around (s, field) {
     val vs = []
-    loop i in `:number.integer sectors[$s:int].linecount` {
+    loop i in count(s) {
         val o = across(s, i)
         if o {
-            set vs[+] = f(o)
+            set vs[+] = o[field]
         }
     }
     vs
 }
-func floors_around (s)   { around(s, \(o) { `:number.integer SEC($o:pointer)->floorheight` }) }
-func ceilings_around (s) { around(s, \(o) { `:number.integer SEC($o:pointer)->ceilingheight` }) }
-func lights_around (s)   { around(s, \(o) { `:number.integer SEC($o:pointer)->lightlevel` }) }
 
 ;; f (math.min, math.max) of `v` and of all of `vs`.
 func fold (vs, v, f) {
@@ -81,20 +72,20 @@ func fold (vs, v, f) {
 }
 
 ;; P_Find*Surrounding: the floors, the ceilings and the lights around.
-func lowest_floor (s)    { fold(floors_around(s), floor(s), math.min) }
-func highest_floor (s)   { fold(floors_around(s), -500 * FRACUNIT, math.max) }
-func lowest_ceiling (s)  { fold(ceilings_around(s), `:number.integer INT_MAX`, math.min) }
-func highest_ceiling (s) { fold(ceilings_around(s), 0, math.max) }
-func lowest_light (s)    { fold(lights_around(s), `:number.integer sectors[$s:int].lightlevel`, math.min) }
+func lowest_floor (s)    { fold(around(s, :floor), S[s].floor, math.min) }
+func highest_floor (s)   { fold(around(s, :floor), -500 * FRACUNIT, math.max) }
+func lowest_ceiling (s)  { fold(around(s, :ceiling), `:number.integer INT_MAX`, math.min) }
+func highest_ceiling (s) { fold(around(s, :ceiling), 0, math.max) }
+func lowest_light (s)    { fold(around(s, :light), S[s].light, math.min) }
 
 ;; P_FindNextHighestFloor: the lowest floor around that is above the one
 ;; of `s`, or its own (before Doom 1.5, 0). The list of C had 20 heights:
 ;; the 22nd fell over the height to compare with, and one more ends the
 ;; game.
 func next_floor (s) {
-    var height = floor(s)
+    var height = S[s].floor
     val hs = []
-    loop _, h in floors_around(s) {
+    loop _, h in around(s, :floor) {
         if h > height {
             if #hs == 21 {
                 set height = h
@@ -108,15 +99,7 @@ func next_floor (s) {
     ifs {
         #hs > 0 => fold(hs, hs[0], math.min)
         `:boolean gameversion < exe_doom_1_5` => 0
-        else => floor(s)
-    }
-}
-
-func set_height (s, plane, h) {
-    if plane == :floor {
-        `sectors[$s:int].floorheight = $h:int;`
-    } else {
-        `sectors[$s:int].ceilingheight = $h:int;`
+        else => S[s].floor
     }
 }
 
@@ -128,13 +111,13 @@ func set_height (s, plane, h) {
 ;; is 1; the stairs have 10, which does not count) while it closes. A
 ;; ceiling that rises is never blocked, but at its last step.
 func move_plane (s, plane, speed, dest, crush, dir) {
-    val last = if plane == :floor => floor(s) => ceiling(s)
+    val last = S[s][plane]
     val next = last + (speed * dir)
     val arrives = if dir == 1 => next > dest => next < dest
-    set_height(s, plane, if arrives => dest => next)
+    world.raise(s, plane, if arrives => dest => next)
     val stuck = collide.change_sector(s, crush) == true
     val back = func () {
-        set_height(s, plane, last)
+        world.raise(s, plane, last)
         collide.change_sector(s, crush)
     }
     val closes = if plane == :floor => dir == 1 => dir == -1
@@ -158,7 +141,8 @@ func move_plane (s, plane, speed, dest, crush, dir) {
 [
     tagged          = tagged,
     across          = across,
-    across_index    = across_index,
+    count           = count,
+    line            = line,
     lowest_floor    = lowest_floor,
     highest_floor   = highest_floor,
     next_floor      = next_floor,

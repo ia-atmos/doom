@@ -16,6 +16,7 @@
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
+val world = import "world.atm"
 
 ```:prelude.c
 #define P_SetupLevel P_SetupLevel_C
@@ -139,6 +140,7 @@ func setup (episode, map) {
     `P_LoadSegs($lump:int + ML_SEGS);`
     `P_GroupLines();`
     `P_LoadReject($lump:int + ML_REJECT);`
+    world.load()
 
     ;; the things, and the players of deathmatch at random starts
     `bodyqueslot = 0;`

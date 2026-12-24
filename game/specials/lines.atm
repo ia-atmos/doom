@@ -19,6 +19,7 @@ val objs = import "../objs.atm"
 val rnd = import "../random.atm"
 val sectors = import "sectors.atm"
 val teleport = import "teleport.atm"
+val world = import "../world.atm"
 
 ```:prelude.c
 #define P_SPEC_ATM
@@ -72,49 +73,22 @@ int EV_DoDonut (line_t* line) {
     return doom_call_to(LN_TASK, e);
 }
 
-// A floor of the donut: a struct of C with its thinker, which floors.atm
-// takes at its first tic.
-static void ln_donut_floor (int s, int type, int dir, int tex, int dest) {
-    floormove_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0);
-    P_AddThinker(&f->thinker);
-    sectors[s].specialdata = f;
-    f->thinker.function.acp1 = (actionf_p1) T_MoveFloor;
-    f->type = type;
-    f->crush = false;
-    f->direction = dir;
-    f->sector = &sectors[s];
-    f->speed = FLOORSPEED / 2;
-    if (type == donutRaise) {
-        f->texture = tex;
-        f->newspecial = 0;
-    }
-    f->floordestheight = dest;
-}
-
-// The third sector of a donut, and what C reads past its end when the
-// line has no back sector (DonutOverrun, with -donut).
+// What C reads for the third sector of a donut when the line has no back
+// sector (DonutOverrun, with -donut).
 static int ln_donut_height, ln_donut_pic;
-static void ln_donut_s3 (int s3, int l, int s1) {
-    if (s3 < 0) {
-        fixed_t h; short p;
-        DonutOverrun(&h, &p, (l < 0) ? NULL : &lines[l], &sectors[s1]);
-        ln_donut_height = h;
-        ln_donut_pic = p;
-    } else {
-        ln_donut_height = sectors[s3].floorheight;
-        ln_donut_pic = sectors[s3].floorpic;
-    }
-}
-
-static int ln_back (int s, int i) {
-    sector_t* b = sectors[s].lines[i]->backsector;
-    return (b == NULL) ? -1 : (b - sectors);
+static void ln_donut_overrun (int l, int s1) {
+    fixed_t h; short p;
+    DonutOverrun(&h, &p, (l < 0) ? NULL : &lines[l], &sectors[s1]);
+    ln_donut_height = h;
+    ln_donut_pic = p;
 }
 
 ```
 
-func special (l)    { `:number.integer lines[$l:int].special` }
-func unspecial (l)  { `lines[$l:int].special = 0;` }
+val S = world.S
+val L = world.L
+func special (l)    { L[l].special }
+func unspecial (l)  { world.line_special(l, 0) }
 
 ;; What a line does when it is crossed: special -> [once, action]. A line
 ;; of `once` loses its special after its action.
@@ -123,13 +97,22 @@ func flr (l, k)   { `EV_DoFloor(&lines[$l:int], $k:int);` }
 func ceil (l, k)  { `EV_DoCeiling(&lines[$l:int], $k:int);` }
 func plat (l, k)  { `EV_DoPlat(&lines[$l:int], $k:int, 0);` }
 func light (l, b) { `EV_LightTurnOn(&lines[$l:int], $b:int);` }
+;; P_SpawnStrobeFlash: the light of the sector `s` flashes, dark for `dark`
+;; tics; all of a `sync` start together.
+val SLOWDARK = `:number.integer SLOWDARK`
+val FASTDARK = `:number.integer FASTDARK`
+func flash (s, dark, sync) {
+    emit @:global :light.strobe [sector = s, dark = dark, sync = sync]
+}
 ;; EV_StartLightStrobing: the free sectors of the tag flash.
 func strobe (l) {
     val t = `:number.integer lines[$l:int].tag`
     var s = sectors.tagged(t, -1)
     loop {
         until s < 0
-        `if (!sectors[$s:int].specialdata) P_SpawnStrobeFlash(&sectors[$s:int], SLOWDARK, 0);`
+        if !S[s].mover {
+            flash(s, SLOWDARK, false)
+        }
         set s = sectors.tagged(t, s)
     }
 }
@@ -306,10 +289,10 @@ func damage (p, n) {
 func sector (p) {
     val me = objs.T[pls.PL[p].mo]
     val s = me.sector
-    if me.z != `:number.integer sectors[$s:int].floorheight` {
+    if me.z != S[s].floor {
         return(nil)
     }
-    val sp = `:number.integer sectors[$s:int].special`
+    val sp = S[s].special
     val pl = pls.PL[p]
     val suit = pl.powers.ironfeet != 0
     val every = `:boolean !(leveltime & 0x1f)`
@@ -327,7 +310,7 @@ func sector (p) {
         }
         sp == 9 => {
             set pl.secretcount += 1
-            `sectors[$s:int].special = 0;`
+            world.set_special(s, 0)
         }
         sp == 11 => {
             set pl.god = false
@@ -336,7 +319,7 @@ func sector (p) {
                 `G_ExitLevel();`
             }
         }
-        else => `I_Error("P_PlayerInSpecialSector: unknown special %i", sectors[$s:int].special);`
+        else => `I_Error("P_PlayerInSpecialSector: unknown special %i", $sp:int);`
     }
 }
 
@@ -348,24 +331,24 @@ func spawn_specials () {
         `levelTimer = false;`
     }
     loop i in `:number.integer numsectors` {
-        val sp = `:number.integer sectors[$i:int].special`
+        val sp = S[i].special
         ifs {
-            sp == 1  => `P_SpawnLightFlash(&sectors[$i:int]);`
-            sp == 2  => `P_SpawnStrobeFlash(&sectors[$i:int], FASTDARK, 0);`
-            sp == 3  => `P_SpawnStrobeFlash(&sectors[$i:int], SLOWDARK, 0);`
+            sp == 1  => { emit @:global :light.flash [sector = i] }
+            sp == 2  => flash(i, FASTDARK, false)
+            sp == 3  => flash(i, SLOWDARK, false)
             sp == 4  => {
-                `P_SpawnStrobeFlash(&sectors[$i:int], FASTDARK, 0);`
-                `sectors[$i:int].special = 4;`
+                flash(i, FASTDARK, false)
+                world.set_special(i, 4)         ;; it hurts too
             }
-            sp == 8  => `P_SpawnGlowingLight(&sectors[$i:int]);`
+            sp == 8  => { emit @:global :light.glow [sector = i] }
             sp == 9  => `totalsecret++;`
-            sp == 10 => `P_SpawnDoorCloseIn30(&sectors[$i:int]);`
-            sp == 12 => `P_SpawnStrobeFlash(&sectors[$i:int], SLOWDARK, 1);`
-            sp == 13 => `P_SpawnStrobeFlash(&sectors[$i:int], FASTDARK, 1);`
-            sp == 14 => `P_SpawnDoorRaiseIn5Mins(&sectors[$i:int], $i:int);`
+            sp == 10 => { emit @:global :door.ev.close30 [sector = i] }
+            sp == 12 => flash(i, SLOWDARK, true)
+            sp == 13 => flash(i, FASTDARK, true)
+            sp == 14 => { emit @:global :door.ev.raise5 [sector = i] }
             sp == 17 => {
                 if `:boolean gameversion > exe_doom_1_2` {
-                    `P_SpawnFireFlicker(&sectors[$i:int]);`
+                    emit @:global :light.fire [sector = i]
                 }
             }
             else => nil
@@ -382,8 +365,6 @@ func spawn_specials () {
             `linespeciallist[numlinespecials++] = &lines[$i:int];`
         }
     }
-    `for (int i = 0; i < MAXCEILINGS; i++) activeceilings[i] = NULL;`
-    `for (int i = 0; i < MAXPLATS; i++) activeplats[i] = NULL;`
     `for (int i = 0; i < MAXBUTTONS; i++) memset(&buttonlist[i], 0, sizeof(button_t));`
 }
 
@@ -395,22 +376,25 @@ func donut (t, l) {
     var s1 = sectors.tagged(t, -1)
     loop {
         until s1 < 0
-        if `:boolean sectors[$s1:int].specialdata == NULL` {
+        if !S[s1].mover {
             set r = 1
-            val s2 = sectors.across_index(s1, 0)
-            if s2 < 0 {
+            val ring = sectors.across(s1, 0)
+            if !ring {
                 `fprintf(stderr, "EV_DoDonut: linedef had no second sidedef! Unexpected behavior may occur in Vanilla Doom. \n");`
                 break
             }
-            loop i in `:number.integer sectors[$s2:int].linecount` {
-                val s3 = `:number.integer ln_back($s2:int, $i:int)`
-                if s3 != s1 {
-                    if s3 < 0 {
+            val s2 = ring.i
+            loop i in sectors.count(s2) {
+                val out = L[sectors.line(s2, i)].back
+                if out != S[s1] {
+                    if !out {
                         `fprintf(stderr, "EV_DoDonut: WARNING: emulating buffer overrun due to NULL back sector. Unexpected behavior may occur in Vanilla Doom.\n");`
+                        `ln_donut_overrun($l:int, $s1:int);`
                     }
-                    `ln_donut_s3($s3:int, $l:int, $s1:int);`
-                    `ln_donut_floor($s2:int, donutRaise, 1, ln_donut_pic, ln_donut_height);`
-                    `ln_donut_floor($s1:int, lowerFloor, -1, 0, ln_donut_height);`
+                    val height = if out => out.floor => `:number.integer ln_donut_height`
+                    val flat = if out => out.flat => `:number.integer ln_donut_pic`
+                    emit @:global :floor.ev.donut [sector = s2, kind = :donutRaise, direction = 1, texture = flat, height = height]
+                    emit @:global :floor.ev.donut [sector = s1, kind = :lowerFloor, direction = -1, texture = 0, height = height]
                     break
                 }
             }

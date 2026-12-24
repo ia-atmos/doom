@@ -18,6 +18,7 @@ val fx = import "../../fx.atm"
 import "../thinkers.atm"
 val pls = import "../players.atm"
 val objs = import "../objs.atm"
+val world = import "../world.atm"
 val rnd = import "../random.atm"
 val map = import "../map.atm"
 val collide = import "../collide.atm"
@@ -57,25 +58,10 @@ void A_Scream (mobj_t* actor)  { doom_fn(EN_SCREAM, 1, th_find(actor)); }
 void A_XScream (mobj_t* actor) { doom_fn(EN_XSCREAM, 1, th_find(actor)); }
 void A_Fall (mobj_t* actor)    { doom_fn(EN_FALL, 1, th_find(actor)); }
 
-// The thing that a noise wakes the monsters for (soundtarget).
-static mobj_t* en_noise_of;
-
-// The slot of the thing whose noise the sector of `mo` heard, or -1.
-static int en_heard (mobj_t* mo) {
-    mobj_t* who = mo->subsector->sector->soundtarget;
-    return who ? th_find(who) : -1;
-}
-
-// The other sector of the line `l` (of two sides) from the sector `sec`.
-static int en_other (int l, int sec) {
-    line_t* ln = &lines[l];
-    if (sides[ln->sidenum[0]].sector == &sectors[sec]) {
-        return sides[ln->sidenum[1]].sector - sectors;
-    }
-    return sides[ln->sidenum[0]].sector - sectors;
-}
 ```
 
+val S = world.S
+val L = world.L
 val T = objs.T
 val FRACBITS   = 16
 val FRACUNIT   = fx.unit
@@ -111,22 +97,25 @@ val target = objs.target
 
 ;; NOISE
 
+;; The thing that the noise is of (its record).
+var noise_of = nil
+
 ;; P_RecursiveSound: the noise floods the sector `sec` and the sectors
 ;; through its open lines of two sides; a line that blocks sound lets it
 ;; through once.
 func recursive_sound (sec, soundblocks) {
-    val flooded = `:boolean sectors[$sec:int].validcount == validcount`
-        && `:boolean sectors[$sec:int].soundtraversed <= $soundblocks:int + 1`
-    if !flooded {
-        `sectors[$sec:int].validcount = validcount;`
-        `sectors[$sec:int].soundtraversed = $soundblocks:int + 1;`
-        `sectors[$sec:int].soundtarget = en_noise_of;`
+    val me = S[sec]
+    val now = `:number.integer validcount`
+    if (me.seen != now) || (me.traversed > (soundblocks + 1)) {
+        set me.seen = now
+        set me.traversed = soundblocks + 1
+        set me.heard = noise_of
         loop i in `:number.integer sectors[$sec:int].linecount` {
             val l = `:number.integer sectors[$sec:int].lines[$i:int] - lines`
             if `:boolean lines[$l:int].flags & ML_TWOSIDED` {
                 map.line_opening(l)
                 if `:boolean openrange > 0` {           ;; not a closed door
-                    val other = `:number.integer en_other($l:int, $sec:int)`
+                    val other = (if L[l].front == me => L[l].back => L[l].front).i
                     if `:boolean lines[$l:int].flags & ML_SOUNDBLOCK` {
                         if soundblocks == 0 {
                             recursive_sound(other, 1)
@@ -142,7 +131,7 @@ func recursive_sound (sec, soundblocks) {
 
 ;; P_NoiseAlert: the noise of `emitter` wakes the monsters for `who`.
 func noise_alert (who, emitter) {
-    `en_noise_of = MO($who:int);`
+    set noise_of = T[who]
     `validcount++;`
     recursive_sound(T[emitter].sector, 0)
 }
@@ -401,9 +390,9 @@ func loud (s) {
 func sees (s) {
     val me = T[s]
     set me.threshold = 0                ;; any shot wakes it
-    val who = `:number.integer en_heard(MO($s:int))`
-    val seen = if (who >= 0) && has(flags(who), MF_SHOOTABLE) {
-        set me.target = T[who]
+    val who = S[me.sector].heard
+    val seen = if who && who.slot && has(who.flags, MF_SHOOTABLE) {
+        set me.target = who
         !has(flags(s), MF_AMBUSH) || sight.check_sight(s, target(s)) || look_for_players(s, false)
     } else {
         look_for_players(s, false)

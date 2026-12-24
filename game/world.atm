@@ -1,0 +1,111 @@
+;; THE SECTORS AND THE LINES
+;;
+;; What changes of the map in a level: a record per sector (`S`) and per
+;; line (`L`), by their index. The geometry stays in C, made once when
+;; the level loads (p_setup.c), with what of a sector or of a line never
+;; changes (the tag, the flags, the ceiling flat).
+;;
+;; The renderer reads the heights, the light and the flat of a sector, and
+;; the map the special of a line, from the structs of C. They change in
+;; few places, each by a function here that writes both (raise, set_light,
+;; set_flat, set_special, line_special): the program never reads them
+;; back.
+
+```:prelude.c
+#include "p_local.h"
+#include "r_state.h"
+
+int doom_fn (AVal f, int n, ...);
+
+// The test platform (tst/i_video.c, weak there): a script gives a special
+// to a line, or to a sector (the line is -1).
+static AVal WD_SPECIAL = A_NIL_INIT;
+void TST_Special (int line, int sector, int special) {
+    doom_fn(WD_SPECIAL, 3, line, sector, special);
+}
+```
+
+;; The sectors: `heard`, the thing (its record) whose noise came there
+;; last, `traversed` and `seen`, of the flood of a noise (ai.atm);
+;; `mover`, the record of the door, the lift, the ceiling or the floor that
+;; moves it, or nil.
+val S = []
+
+;; The lines: the special, and the sectors (their records) of the front
+;; and of the back (nil: one side).
+val L = []
+
+;; The level that the loaders of C have just made; the last one goes.
+func empty (t) {
+    loop {
+        until #t == 0
+        set t[#t - 1] = nil
+    }
+}
+func load () {
+    empty(L)
+    empty(S)
+    val n = `:number.integer numsectors`
+    loop i in n {
+        set S[i] = [
+            i = i,
+            floor     = `:number.integer sectors[$i:int].floorheight`,
+            ceiling   = `:number.integer sectors[$i:int].ceilingheight`,
+            flat      = `:number.integer sectors[$i:int].floorpic`,
+            light     = `:number.integer sectors[$i:int].lightlevel`,
+            special   = `:number.integer sectors[$i:int].special`,
+            traversed = 0, seen = 0, heard = nil, mover = nil,
+        ]
+    }
+    loop i in `:number.integer numlines` {
+        val f = `:number.integer lines[$i:int].frontsector ? (int) (lines[$i:int].frontsector - sectors) : -1`
+        val b = `:number.integer lines[$i:int].backsector ? (int) (lines[$i:int].backsector - sectors) : -1`
+        set L[i] = [
+            special = `:number.integer lines[$i:int].special`,
+            front   = if f < 0 => nil => S[f],
+            back    = if b < 0 => nil => S[b],
+        ]
+    }
+}
+
+;; The sector at (x, y).
+func at (x, y) {
+    S[`:number.integer R_PointInSubsector($x:int, $y:int)->sector - sectors`]
+}
+
+;; The :floor or the :ceiling of the sector `s` at the height `h`.
+func raise (s, plane, h) {
+    set S[s][plane] = h
+    if plane == :floor {
+        `sectors[$s:int].floorheight = $h:int;`
+    } else {
+        `sectors[$s:int].ceilingheight = $h:int;`
+    }
+}
+
+func set_light (s, v) {
+    set S[s].light = v
+    `sectors[$s:int].lightlevel = $v:int;`
+}
+func set_flat (s, pic) {
+    set S[s].flat = pic
+    `sectors[$s:int].floorpic = $pic:int;`
+}
+func set_special (s, v) {
+    set S[s].special = v
+    `sectors[$s:int].special = $v:int;`
+}
+func line_special (l, v) {
+    set L[l].special = v
+    `lines[$l:int].special = $v:int;`
+}
+
+func script (l, s, v) {
+    if l < 0 => set_special(s, v) => line_special(l, v)
+}
+`WD_SPECIAL = $script; a_inc(WD_SPECIAL);`
+
+[
+    S = S, L = L, load = load, at = at, raise = raise, set_light = set_light,
+    set_flat = set_flat, set_special = set_special, line_special = line_special,
+]

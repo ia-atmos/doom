@@ -23,6 +23,7 @@ import iter, data, io
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
+val world = import "world.atm"
 
 ```:prelude.c
 #include "g_game.h"
@@ -152,11 +153,6 @@ static AVal sv_world (void) {
     for (int i = 0; i < numsectors; i++) {
         sector_t* x = &sectors[i];
         AVal t = sv_new(NULL);
-        sv_int(t, "floorheight", x->floorheight); sv_int(t, "ceilingheight", x->ceilingheight);
-        sv_int(t, "floorpic", x->floorpic); sv_int(t, "ceilingpic", x->ceilingpic);
-        sv_int(t, "lightlevel", x->lightlevel); sv_int(t, "special", x->special);
-        sv_int(t, "tag", x->tag); sv_int(t, "soundtraversed", x->soundtraversed);
-        sv_int(t, "soundtarget", sv_ref(x->soundtarget));
         AVal things = sv_new(NULL);
         int n = 0;
         for (mobj_t* mo = x->thinglist; mo != NULL; mo = mo->snext) sv_ati(things, n++, sv_ref(mo));
@@ -179,8 +175,7 @@ static AVal sv_world (void) {
     AVal lns = sv_new(NULL);
     for (int i = 0; i < numlines; i++) {
         AVal t = sv_new(NULL);
-        sv_int(t, "special", lines[i].special); sv_int(t, "flags", lines[i].flags);
-        sv_int(t, "tag", lines[i].tag);
+        sv_int(t, "flags", lines[i].flags);
         sv_at(lns, i, t);
     }
     sv_put(s, "lines", lns);
@@ -320,11 +315,8 @@ static void sv_clear (int n) {
     P_InitThinkers();
     for (int i = 0; i < numsectors; i++) {
         sectors[i].thinglist = NULL;
-        sectors[i].specialdata = NULL;
     }
     memset(blocklinks, 0, bmapwidth * bmapheight * sizeof(*blocklinks));
-    for (int i = 0; i < MAXPLATS; i++) activeplats[i] = NULL;
-    for (int i = 0; i < MAXCEILINGS; i++) activeceilings[i] = NULL;
     memset(buttonlist, 0, MAXBUTTONS * sizeof(button_t));
     SV_N = n;
     SV_TH = realloc(SV_TH, (n + 1) * sizeof(*SV_TH));
@@ -359,19 +351,6 @@ static void sv_apply (AVal s) {
         itemrespawnque[i].options = sv_g(q, "options");
         itemrespawntime[i] = sv_g(q, "time");
     }
-    AVal secs = sv_f(s, "sectors");
-    for (int i = 0; i < numsectors; i++) {
-        AVal x = sv_x(secs, i);
-        sector_t* sec = &sectors[i];
-        sec->floorheight = sv_g(x, "floorheight");
-        sec->ceilingheight = sv_g(x, "ceilingheight");
-        sec->floorpic = sv_g(x, "floorpic");
-        sec->ceilingpic = sv_g(x, "ceilingpic");
-        sec->lightlevel = sv_g(x, "lightlevel");
-        sec->special = sv_g(x, "special");
-        sec->tag = sv_g(x, "tag");
-        sec->soundtraversed = sv_g(x, "soundtraversed");
-    }
     AVal sds = sv_f(s, "sides");
     for (int i = 0; i < numsides; i++) {
         AVal x = sv_x(sds, i);
@@ -384,9 +363,7 @@ static void sv_apply (AVal s) {
     AVal lns = sv_f(s, "lines");
     for (int i = 0; i < numlines; i++) {
         AVal x = sv_x(lns, i);
-        lines[i].special = sv_g(x, "special");
         lines[i].flags = sv_g(x, "flags");
-        lines[i].tag = sv_g(x, "tag");
     }
     AVal scr = sv_f(s, "scrollers");
     numlinespecials = sv_n(scr);
@@ -411,7 +388,6 @@ static void sv_links (AVal s) {
     AVal secs = sv_f(s, "sectors");
     for (int i = 0; i < numsectors; i++) {
         AVal x = sv_x(secs, i);
-        sectors[i].soundtarget = sv_thing(sv_g(x, "soundtarget"));
         AVal l = sv_f(x, "things");
         mobj_t* prev = NULL;
         for (int k = 0, n = sv_n(l); k < n; k++) {
@@ -531,6 +507,20 @@ func save () {
             set s.thinkers[i] = r
         }
     }
+    ;; the sectors and the lines: what changes of them (world.atm)
+    loop i, r in world.S {
+        val t = s.sectors[i]
+        set t.floor = r.floor
+        set t.ceiling = r.ceiling
+        set t.flat = r.flat
+        set t.light = r.light
+        set t.special = r.special
+        set t.traversed = r.traversed
+        set t.heard = index(r.heard && r.heard.slot)
+    }
+    loop i, r in world.L {
+        set s.lines[i].special = r.special
+    }
     set s.buttons = `:atmos sv_buttons()`
     set s.players = []
     loop p, r in pls.PL {
@@ -568,6 +558,18 @@ func load (s) {
     val n = #s.thinkers
     `sv_clear($n:int);`
     `sv_apply($s);`
+    loop i, t in s.sectors {
+        world.raise(i, :floor, t.floor)
+        world.raise(i, :ceiling, t.ceiling)
+        world.set_flat(i, t.flat)
+        world.set_light(i, t.light)
+        world.set_special(i, t.special)
+        set world.S[i].traversed = t.traversed
+        set world.S[i].mover = nil              ;; the specials come below
+    }
+    loop i, t in s.lines {
+        world.line_special(i, t.special)
+    }
     loop i in n {
         val t = s.thinkers[i]
         if tag(t) == :Mobj {
@@ -587,6 +589,9 @@ func load (s) {
             set by(i).target = by(t.target)
             set by(i).tracer = by(t.tracer)
         }
+    }
+    loop i, t in s.sectors {
+        set world.S[i].heard = by(t.heard)
     }
     loop p, r in s.players {
         load_player(p, r, by)

@@ -6,9 +6,9 @@
 ;; is of a line, the point at which two divlines cross, the distance
 ;; that the logic of the game estimates.
 ;;
-;; The lines and the sectors are structs of C still (until the slice of
-;; the level): a line is its index in `lines`, and the module reads its
-;; fields by natives. The functions that C still calls (p_map.c,
+;; A line is its index: its geometry is a struct of C, which the module
+;; reads by natives; what changes, and its two sectors, a record
+;; (world.atm). The functions that C still calls (p_map.c,
 ;; p_enemy.c, p_sight.c, ...) keep their names in C, and call these by
 ;; doom_fn (game/thinkers.atm).
 ;;
@@ -20,6 +20,7 @@ import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
 val objs = import "objs.atm"
+val world = import "world.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -177,6 +178,7 @@ static void mp_overrun (int n, int frac, int isaline, int ref) {
 }
 ```
 
+val L = world.L
 val T = objs.T
 val FRACBITS = 16
 val FRACUNIT = fx.unit
@@ -305,10 +307,12 @@ func line_opening (l) {
     if `:boolean LN($l:int)->sidenum[1] == -1` {
         `openrange = 0;`                ;; one side
     } else {
-        val fc = `:number.integer LN($l:int)->frontsector->ceilingheight`
-        val bc = `:number.integer LN($l:int)->backsector->ceilingheight`
-        val ff = `:number.integer LN($l:int)->frontsector->floorheight`
-        val bf = `:number.integer LN($l:int)->backsector->floorheight`
+        val front = L[l].front
+        val back = L[l].back
+        val fc = front.ceiling
+        val bc = back.ceiling
+        val ff = front.floor
+        val bf = back.floor
         val top = if fc < bc => fc => bc
         val bottom = if ff > bf => ff => bf
         val low = if ff > bf => bf => ff
@@ -453,7 +457,7 @@ func add_line_intercepts (l) {
                 x1, y1, `:number.integer lines[$l:int].dx`, `:number.integer lines[$l:int].dy`)
             ifs {
                 frac < 0 => true        ;; behind the source
-                earlyout && (frac < FRACUNIT) && `:boolean lines[$l:int].backsector == NULL` => false
+                earlyout && (frac < FRACUNIT) && !L[l].back => false
                 else => {
                     add_intercept(frac, l, nil)
                     true
@@ -478,7 +482,7 @@ func compat_add_line_intercepts (l) {
             == point_on_divline_side(tr_x + tr_dx, tr_y + tr_dy, x1, y1, ldx, ldy) => true
         else => {
             val frac = intercept_vector(tr_x, tr_y, tr_dx, tr_dy, x1, y1, ldx, ldy)
-            if `:boolean lines[$l:int].backsector == NULL` {
+            if !L[l].back {
                 false
             } else {
                 add_intercept(frac, l, nil)

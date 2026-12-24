@@ -20,6 +20,7 @@ import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
 val objs = import "objs.atm"
+val world = import "world.atm"
 val rnd = import "random.atm"
 val map = import "map.atm"
 val tb = import "table.atm"
@@ -96,15 +97,12 @@ boolean P_ChangeSector (sector_t* sector, boolean crunch) {
 // The mobj of a slot, or NULL for -1.
 #define MOZ(s) ((s) < 0 ? NULL : MO(s))
 
-// The start of a check at (x, y): the floor of the sector there in
-// tmfloorz, and its ceiling.
-static int cl_start (int x, int y) {
-    sector_t* sec = R_PointInSubsector(x, y)->sector;
-    tmfloorz = sec->floorheight;
+// The start of a check: the floor of the sector there, in tmfloorz.
+static void cl_start (int floor) {
+    tmfloorz = floor;
     ceilingline = NULL;
     validcount++;
     numspechit = 0;
-    return sec->ceilingheight;
 }
 
 // The base of the addresses of doom2.exe that an overrun of spechit
@@ -120,6 +118,8 @@ static int cl_spechit_base (void) {
 }
 ```
 
+val S = world.S
+val L = world.L
 val T = objs.T
 val FRACBITS      = 16
 val FRACUNIT      = fx.unit
@@ -168,8 +168,11 @@ func check_start (s, x, y) {
     set tm_bottom = y - r
     set tm_right = x + r
     set tm_left = x - r
-    set tm_ceiling = `:number.integer cl_start($x:int, $y:int)`
-    set tm_dropoff = tm_floor()
+    val sec = world.at(x, y)
+    val floor = sec.floor
+    `cl_start($floor:int);`
+    set tm_ceiling = sec.ceiling
+    set tm_dropoff = floor
 }
 
 ;; f(s) for the things of the blocks that the box touches, extended by
@@ -292,7 +295,7 @@ func check_line (l) {
         `:boolean $tm_top:int <= lines[$l:int].bbox[BOXBOTTOM]` => true
         `:boolean $tm_bottom:int >= lines[$l:int].bbox[BOXTOP]` => true
         map.box_on_line_side(tm_top, tm_bottom, tm_left, tm_right, l) != -1 => true
-        `:boolean lines[$l:int].backsector == NULL` => false        ;; one side
+        !L[l].back => false             ;; one side
         !has(tm_flags, MF_MISSILE) && `:boolean lines[$l:int].flags & ML_BLOCKING` => false
         !has(tm_flags, MF_MISSILE) && (T[tm].player == nil) && `:boolean lines[$l:int].flags & ML_BLOCKMONSTERS` => false
         else => {
@@ -305,7 +308,7 @@ func check_line (l) {
             if `:boolean lowfloor < $tm_dropoff:int` {
                 set tm_dropoff = `:number.integer lowfloor`
             }
-            if `:boolean lines[$l:int].special` {
+            if L[l].special != 0 {
                 `spechit[numspechit++] = &lines[$l:int];`
                 if `:boolean numspechit > MAXSPECIALCROSS_ORIGINAL` {
                     spechit_overrun(l)
@@ -426,7 +429,7 @@ func try_move (s, x, y) {
                 val l = `:number.integer spechit[numspechit] - lines`
                 val side = map.point_on_line_side(T[s].x, T[s].y, l)
                 val oldside = map.point_on_line_side(ox, oy, l)
-                if (side != oldside) && `:boolean lines[$l:int].special` {
+                if (side != oldside) && (L[l].special != 0) {
                     `P_CrossSpecialLine($l:int, $oldside:int, MO($s:int));`
                 }
             }
@@ -640,11 +643,13 @@ func aim_traverse (it) {
                     false
                 } else {
                     val dist = fx.mul(attack_range(), it.frac)
-                    if `:boolean lines[$l:int].backsector == NULL || lines[$l:int].frontsector->floorheight != lines[$l:int].backsector->floorheight` {
+                    val front = L[l].front
+                    val back = L[l].back
+                    if !back || (front.floor != back.floor) {
                         val slope = fx.div(`:number.integer openbottom` - shoot_z, dist)
                         if slope > bottom_slope { set bottom_slope = slope }
                     }
-                    if `:boolean lines[$l:int].backsector == NULL || lines[$l:int].frontsector->ceilingheight != lines[$l:int].backsector->ceilingheight` {
+                    if !back || (front.ceiling != back.ceiling) {
                         val slope = fx.div(`:number.integer opentop` - shoot_z, dist)
                         if slope < top_slope { set top_slope = slope }
                     }
@@ -702,20 +707,21 @@ func shot_point (frac, before) {
 func shoot_traverse (it) {
     if it.line {
         val l = it.line
-        if `:boolean lines[$l:int].special` {
+        if L[l].special != 0 {
             `P_ShootSpecialLine(MO($shoot_mo:int), &lines[$l:int]);`
         }
+        val front = L[l].front
+        val back = L[l].back
         val hits = ifs {
             `:boolean !(lines[$l:int].flags & ML_TWOSIDED)` => true
             else => {
                 map.line_opening(l)
                 val dist = fx.mul(attack_range(), it.frac)
                 ;; e6y: a missed back side, NULL, hits by both heights
-                val noback = `:boolean lines[$l:int].backsector == NULL`
                 ifs {
-                    (noback || `:boolean lines[$l:int].frontsector->floorheight != lines[$l:int].backsector->floorheight`)
+                    (!back || (front.floor != back.floor))
                         && (fx.div(`:number.integer openbottom` - shoot_z, dist) > aim_slope) => true
-                    (noback || `:boolean lines[$l:int].frontsector->ceilingheight != lines[$l:int].backsector->ceilingheight`)
+                    (!back || (front.ceiling != back.ceiling))
                         && (fx.div(`:number.integer opentop` - shoot_z, dist) < aim_slope) => true
                     else => false
                 }
@@ -729,7 +735,7 @@ func shoot_traverse (it) {
             val y = p[1]
             val z = p[2]
             ifs {
-                `:boolean lines[$l:int].frontsector->ceilingpic == skyflatnum` && `:boolean $z:int > lines[$l:int].frontsector->ceilingheight` => false
+                `:boolean lines[$l:int].frontsector->ceilingpic == skyflatnum` && (z > front.ceiling) => false
                 `:boolean lines[$l:int].frontsector->ceilingpic == skyflatnum && lines[$l:int].backsector && lines[$l:int].backsector->ceilingpic == skyflatnum` => false
                 else => {
                     `P_SpawnPuff($x:int, $y:int, $z:int);`
@@ -790,7 +796,7 @@ func use_lines (s) {
     val y2 = y1 + (d * `:number.integer finesine[$a:int]`)
     map.path_traverse(x1, y1, x2, y2, `:number.integer PT_ADDLINES`, \(it) {
         val l = it.line
-        if `:boolean !lines[$l:int].special` {
+        if L[l].special == 0 {
             map.line_opening(l)
             if `:boolean openrange <= 0` {
                 `S_StartSound(MO($s:int), sfx_noway);`

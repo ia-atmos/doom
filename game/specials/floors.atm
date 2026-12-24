@@ -7,22 +7,19 @@
 ;;              floordestheight, speed]
 ;;
 ;; A floor never turns back: its task has one label, `moving`, which
-;; data.at gives while it moves (and ::done:: once it ended). The donut
-;; (lines.atm) makes structs of C with the thinker T_MoveFloor: each
-;; becomes a record at its first tic.
+;; data.at gives while it moves (and ::done:: once it ended). The two
+;; floors of a donut come from lines.atm (:floor.ev.donut).
 ;;
 ;; The functions of C get the tag of their line, and not the line: the
 ;; end of a boss (A_BossDeath) calls them with a line of its own.
 ;;
-;; A door line used on the sector of a floor (EV_VerticalDoor) reads and
-;; writes its struct as a door: on a build of 64 bits, the direction of a
-;; door is the texture of a floor (16 bits) and the 16 bits after it. The
-;; module keeps those 16 bits too (`high`, true when they are all ones,
-;; as a door leaves them), and does the same (floor_door, from doors.atm).
+;; The `mover` of its sector is the floor (world.atm), which a door line
+;; used there changes: its texture, and `high` (doors.atm).
 
 import iter, bit, vector, math, data
 import "../thinkers.atm"
 val sectors = import "sectors.atm"
+val world = import "../world.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -32,85 +29,6 @@ val sectors = import "sectors.atm"
 #include "s_sound.h"
 #include "sounds.h"
 #include "z_zone.h"
-
-// A struct of a floor with no record yet (the donut, in lines.atm).
-static void floor_adopt (floormove_t* f) {
-    int slot = th_add(f);
-    AVal e = doom_evt("floor.ev.load");
-    doom_evt_int(e, "slot", slot);
-    doom_evt_int(e, "sector", f->sector - sectors);
-    doom_evt_int(e, "kind", f->type);
-    doom_evt_int(e, "crush", f->crush);
-    doom_evt_int(e, "direction", f->direction);
-    doom_evt_int(e, "newspecial", f->newspecial);
-    doom_evt_int(e, "texture", f->texture);
-    doom_evt_int(e, "high", ((unsigned short*) &f->texture)[1] == 0xFFFF);
-    doom_evt_int(e, "floordestheight", f->floordestheight);
-    doom_evt_int(e, "speed", f->speed);
-    doom_emit_v(e);
-}
-
-void T_MoveFloor (floormove_t* f) {
-    if (th_find(f) < 0) {
-        floor_adopt(f);
-    }
-    th_tic(f);
-}
-
-// A new floor in the sector s: its struct, as the specialdata of the
-// sector; its slot.
-static int floor_new (int s) {
-    floormove_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0);
-    P_AddThinker(&f->thinker);
-    sectors[s].specialdata = f;
-    f->thinker.function.acp1 = (actionf_p1) T_MoveFloor;
-    f->sector = &sectors[s];
-    return th_add(f);
-}
-
-// What C left in the fields that it does not set (Z_Malloc).
-static int floor_newspecial (int slot) {
-    return ((floormove_t*) th_ptr(slot))->newspecial;
-}
-
-static int floor_texture (int slot) {
-    return ((floormove_t*) th_ptr(slot))->texture;
-}
-
-static int floor_high (int slot) {
-    floormove_t* f = th_ptr(slot);
-    return ((unsigned short*) &f->texture)[1] == 0xFFFF;
-}
-
-static void floor_end (int slot) {
-    floormove_t* f = th_ptr(slot);
-    f->sector->specialdata = NULL;
-    P_RemoveThinker(&f->thinker);
-    th_del(slot);
-}
-
-// The next step of a stair from s (EV_BuildStairs): the line i of s, if
-// it is two-sided, with s in front, gives the sector behind, else -1.
-static int floor_step (int s, int i) {
-    line_t* l = sectors[s].lines[i];
-    if (!(l->flags & ML_TWOSIDED)) return -1;
-    if (l->frontsector - sectors != s) return -1;
-    return l->backsector - sectors;
-}
-
-int  floor_is (void* th) {
-    return ((thinker_t*) th)->function.acp1 == (actionf_p1) T_MoveFloor;
-}
-
-void floor_door (void* th, int player) {
-    if (th_find(th) < 0) {
-        floor_adopt(th);
-    }
-    AVal e = doom_evt("floor.ev.door");
-    doom_evt_int(e, "slot", th_find(th));
-    doom_evt_int(e, "player", player);
-    doom_emit_v(e);
-}
 
 int EV_DoFloor (line_t* line, floor_e type) {
     AVal e = doom_evt("floor.ev.do");
@@ -133,13 +51,6 @@ val KINDS = &[:lowerFloor, :lowerFloorToLowest, :turboLower, :raiseFloor,
               :raiseFloorToNearest, :raiseToTexture, :lowerAndChange,
               :raiseFloor24, :raiseFloor24AndChange, :raiseFloorCrush,
               :raiseFloorTurbo, :donutRaise, :raiseFloor512]
-func index (t, v) {
-    loop i, x in t {
-        if x == v {
-            return(i)
-        }
-    }
-}
 
 val FRACUNIT = `:number.integer FRACUNIT`
 val SPEED = `:number.integer FLOORSPEED`
@@ -148,22 +59,27 @@ val SFX = &[
     move = `:number.integer sfx_stnmov`,
 ]
 
-func floor (s)       { `:number.integer sectors[$s:int].floorheight` }
-func ceiling (s)     { `:number.integer sectors[$s:int].ceilingheight` }
-func floorpic (s)    { `:number.integer sectors[$s:int].floorpic` }
-func sspecial (s)    { `:number.integer sectors[$s:int].special` }
-func lines (s)       { `:number.integer sectors[$s:int].linecount` }
+val S = world.S
+func floor (s)       { S[s].floor }
 func sound (s, sfx)  { `S_StartSound(&sectors[$s:int].soundorg, $sfx:int);` }
-func busy (s)        { `:boolean sectors[$s:int].specialdata != NULL` }
+
+;; The next step of a stair from `s` (EV_BuildStairs): the sector (its
+;; record) behind the line `i` of `s`, if it has two sides and `s` in
+;; front; else nil.
+func behind (s, i) {
+    val l = sectors.line(s, i)
+    if `:boolean lines[$l:int].flags & ML_TWOSIDED` && (world.L[l].front == S[s]) => world.L[l].back => nil
+}
 
 ;; The smallest height of the lower textures of the two sides of the
 ;; lines around `s` (raiseToTexture).
 func lowest_texture (s) {
     var low = `:number.integer INT_MAX`
-    loop i in lines(s) {
-        if `:boolean sectors[$s:int].lines[$i:int]->flags & ML_TWOSIDED` {
+    loop i in sectors.count(s) {
+        val l = sectors.line(s, i)
+        if `:boolean lines[$l:int].flags & ML_TWOSIDED` {
             loop side in 2 {
-                val tex = `:number.integer sides[sectors[$s:int].lines[$i:int]->sidenum[$side:int]].bottomtexture`
+                val tex = `:number.integer sides[lines[$l:int].sidenum[$side:int]].bottomtexture`
                 if tex >= 0 {
                     set low = math.min(low, `:number.integer textureheight[$tex:int]`)
                 }
@@ -190,29 +106,33 @@ task Floor (r) {
         until res == :pastdest
     }
     val s = r.sector
-    `sectors[$s:int].specialdata = NULL;`
+    set S[s].mover = nil
     val up = (r.direction == 1) && (r.kind == :donutRaise)
     val down = (r.direction == -1) && (r.kind == :lowerAndChange)
     if up || down {
-        val ns = r.newspecial
-        val tex = r.texture
-        `sectors[$s:int].special = $ns:int; sectors[$s:int].floorpic = $tex:int;`
+        world.set_special(s, r.newspecial)
+        world.set_flat(s, r.texture)
     }
-    `floor_end($slot:int);`
+    `th_end($slot:int);`
     if `:boolean gameversion > exe_doom_1_2` {
         sound(s, SFX.stop)
     }
 }
 
+;; A floor in the sector `s`, of the kind `k`, to go by `dir` at `speed`.
+func make (s, k, dir, speed) {
+    val r = :Floor [
+        slot = `:number.integer th_new()`,
+        sector = s, kind = k, crush = 0, direction = dir, speed = speed,
+        newspecial = 0, texture = 0, high = false,
+    ]
+    set S[s].mover = r
+    r
+}
+
 ;; A new floor of EV_DoFloor in the sector `s`, of the line `l` (or -1).
 func new (s, k, l) {
-    val slot = `:number.integer floor_new($s:int)`
-    val r = :Floor [
-        slot = slot, sector = s, kind = k, crush = 0, speed = SPEED,
-        newspecial = `:number.integer floor_newspecial($slot:int)`,
-        texture = `:number.integer floor_texture($slot:int)`,
-        high = `:boolean floor_high($slot:int)`,
-    ]
+    val r = make(s, k, 0, SPEED)
     ifs {
         k == :lowerFloor => {
             set r.direction = -1
@@ -235,7 +155,7 @@ func new (s, k, l) {
                 set r.crush = 1
             }
             set r.direction = 1
-            set r.floordestheight = math.min(sectors.lowest_ceiling(s), ceiling(s))
+            set r.floordestheight = math.min(sectors.lowest_ceiling(s), S[s].ceiling)
             if k == :raiseFloorCrush {
                 set r.floordestheight = r.floordestheight - (8 * FRACUNIT)
             }
@@ -253,8 +173,9 @@ func new (s, k, l) {
             set r.direction = 1
             set r.floordestheight = floor(s) + (24 * FRACUNIT)
             if k == :raiseFloor24AndChange {
-                `sectors[$s:int].floorpic = lines[$l:int].frontsector->floorpic;`
-                `sectors[$s:int].special = lines[$l:int].frontsector->special;`
+                val front = world.L[l].front
+                world.set_flat(s, front.flat)
+                world.set_special(s, front.special)
             }
         }
         k == :raiseFloor512 => {
@@ -268,13 +189,13 @@ func new (s, k, l) {
         k == :lowerAndChange => {
             set r.direction = -1
             set r.floordestheight = sectors.lowest_floor(s)
-            set r.texture = floorpic(s)
+            set r.texture = S[s].flat
             val old = `:boolean gameversion < exe_doom_1_5`
-            loop i in lines(s) {
-                val o = sectors.across_index(s, i)
-                if (o >= 0) && (old || (floor(o) == r.floordestheight)) {
-                    set r.texture = floorpic(o)
-                    set r.newspecial = sspecial(o)
+            loop i in sectors.count(s) {
+                val o = sectors.across(s, i)
+                if o && (old || (o.floor == r.floordestheight)) {
+                    set r.texture = o.flat
+                    set r.newspecial = o.special
                     break
                 }
             }
@@ -301,7 +222,7 @@ spawn {
                             var s = sectors.tagged(e.tag, -1)
                             loop {
                                 until s < 0
-                                if !busy(s) {
+                                if !S[s].mover {
                                     `doom_ret = 1;`
                                     vector.insert(news, new(s, k, e.line))
                                 }
@@ -319,30 +240,25 @@ spawn {
                             var s = sectors.tagged(e.tag, -1)
                             loop {
                                 until s < 0
-                                if !busy(s) {
+                                if !S[s].mover {
                                     `doom_ret = 1;`
                                     val step = func (sec, h) {
-                                        val slot = `:number.integer floor_new($sec:int)`
-                                        :Floor [
-                                            slot = slot, sector = sec, kind = :lowerFloor,
-                                            crush = 10, direction = 1, speed = speed,
-                                            floordestheight = h,
-                                            newspecial = `:number.integer floor_newspecial($slot:int)`,
-                                            texture = `:number.integer floor_texture($slot:int)`,
-                                            high = `:boolean floor_high($slot:int)`,
-                                        ]
+                                        val r = make(sec, :lowerFloor, 1, speed)
+                                        set r.crush = 10
+                                        set r.floordestheight = h
+                                        r
                                     }
                                     var height = floor(s) + size
                                     vector.insert(news, step(s, height))
-                                    val flat = floorpic(s)
+                                    val flat = S[s].flat
                                     loop {
                                         var next = -1
-                                        loop i in lines(s) {
-                                            val t = `:number.integer floor_step($s:int, $i:int)`
-                                            if (t >= 0) && (floorpic(t) == flat) {
+                                        loop i in sectors.count(s) {
+                                            val t = behind(s, i)
+                                            if t && (t.flat == flat) {
                                                 set height = height + size
-                                                if !busy(t) {
-                                                    set next = t
+                                                if !t.mover {
+                                                    set next = t.i
                                                     break
                                                 }
                                             }
@@ -356,42 +272,20 @@ spawn {
                             }
                         }
 
-                        ;; a door line on its sector: the struct read as a
-                        ;; door, whose direction is the texture and the 16
-                        ;; bits after it
-                        :floor.ev.door => {
-                            val r = recs[e.slot]
-                            ifs {
-                                (r.texture == -1) && r.high => {
-                                    set r.texture = 1
-                                    set r.high = false
-                                }
-                                e.player < 0 => nil
-                                else => {
-                                    `fprintf(stderr, "EV_VerticalDoor: Tried to close something that wasn't a door.\n");`
-                                    set r.texture = -1
-                                    set r.high = true
-                                }
-                            }
-                        }
-
                         ;; a floor of a save (save.atm)
                         :floor.ev.restore => {
                             val r = data.copy(e.rec)
-                            val s = r.sector
-                            set r.slot = `:number.integer floor_new($s:int)`
+                            set r.slot = `:number.integer th_new()`
+                            set S[r.sector].mover = r
                             vector.insert(news, r)
                         }
 
-                        ;; a struct of C (the donut, in lines.atm)
-                        :floor.ev.load => {
-                            vector.insert(news, :Floor [
-                                slot = e.slot, sector = e.sector, kind = KINDS[e.kind],
-                                crush = e.crush, direction = e.direction,
-                                newspecial = e.newspecial, texture = e.texture,
-                                high = e.high != 0,
-                                floordestheight = e.floordestheight, speed = e.speed,
-                            ])
+                        ;; a floor of a donut (lines.atm)
+                        :floor.ev.donut => {
+                            val r = make(e.sector, e.kind, e.direction, SPEED // 2)
+                            set r.texture = e.texture
+                            set r.floordestheight = e.height
+                            vector.insert(news, r)
                         }
                     }
                     loop r in iter.v(news) {

@@ -13,6 +13,7 @@ import bit
 import to
 import "thinkers.atm"
 val objs = import "objs.atm"
+val world = import "world.atm"
 val rnd = import "random.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
@@ -108,6 +109,7 @@ static void tg_off (void) { TG_ON = 0; }
 
 ;; THE ROWS AND THE END OF A THING
 
+val S = world.S
 val T = objs.T
 
 ;; P_SetMobjState: the thing `s` to the row `st`: for a monster that the
@@ -188,10 +190,11 @@ func nightmare_respawn (s) {
         val me = T[s]
         val ox = me.x
         val oy = me.y
-        val sec = me.sector
         val kind = me.kind
-        `S_StartSound(P_SpawnMobj($ox:int, $oy:int, sectors[$sec:int].floorheight, MT_TFOG), sfx_telept);`
-        `S_StartSound(P_SpawnMobj($x:int, $y:int, R_PointInSubsector($x:int, $y:int)->sector->floorheight, MT_TFOG), sfx_telept);`
+        val oz = S[me.sector].floor
+        val nz = world.at(x, y).floor
+        `S_StartSound(P_SpawnMobj($ox:int, $oy:int, $oz:int, MT_TFOG), sfx_telept);`
+        `S_StartSound(P_SpawnMobj($x:int, $y:int, $nz:int, MT_TFOG), sfx_telept);`
         val z = if ceiling(tb.kind(s)) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
         val again = `:number.integer th_find(P_SpawnMobj($x:int, $y:int, $z:int, $kind:int))`
         val angle = spot.angle
@@ -219,17 +222,17 @@ func queued (i) {
 ;; after 30 seconds, with a fog.
 func respawn_specials () {
     if `:boolean deathmatch == 2 && iquehead != iquetail && leveltime - itemrespawntime[iquetail] >= 30*TICRATE` {
-        `{ mapthing_t* mt = &itemrespawnque[iquetail]; fixed_t x = mt->x << FRACBITS, y = mt->y << FRACBITS;`
-        `  S_StartSound(P_SpawnMobj(x, y, R_PointInSubsector(x, y)->sector->floorheight, MT_IFOG), sfx_itmbk); }`
+        val spot = queued(`:number.integer iquetail`)
+        val x = spot.x * FRACUNIT
+        val y = spot.y * FRACUNIT
+        val floor = world.at(x, y).floor
+        `S_StartSound(P_SpawnMobj($x:int, $y:int, $floor:int, MT_IFOG), sfx_itmbk);`
         val t = `:number.integer itemrespawnque[iquetail].type`
         val i = tb.DOOMED[t]
         if i == nil {
             `I_Error("P_RespawnSpecials: Failed to find mobj type with doomednum %d when respawning thing. This would cause a buffer overrun in vanilla Doom", $t:int);`
         }
         val z = if ceiling(tb.KINDS[i]) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
-        val spot = queued(`:number.integer iquetail`)
-        val x = spot.x * FRACUNIT
-        val y = spot.y * FRACUNIT
         val s = `:number.integer th_find(P_SpawnMobj($x:int, $y:int, $z:int, $i:int))`
         set T[s].angle = eighth(spot.angle)
         set T[s].spawnpoint = spot

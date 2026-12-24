@@ -6,111 +6,24 @@
 ;;      :Ceiling [slot, sector, kind, bottomheight, topheight, speed,
 ;;                crush, tag]
 ;;
-;; A crusher in stasis (stopped by a line) is one whose thinker of C has
-;; no function: its task gets no tic and stays at its label, which says
-;; where it went (C kept it in olddirection).
-;;
-;; The array activeceilings of C stays: p_spec.c empties it when a level starts, and
-;; the lines that stop and start crushers look in it. As in C, a
-;; ceiling beyond its 30 places is not in it, and no line stops it.
-;;
-;; A door line used on the sector of a ceiling (EV_VerticalDoor) reads
-;; and writes its struct as a door: on a build of 64 bits, the direction
-;; of a door is the speed of a ceiling. The module does the same to the
-;; record (ceil_door, from doors.atm).
+;; A crusher in stasis (stopped by a line) is one whose thinker is
+;; stopped: its task gets no tic and stays at its label, which says where
+;; it went (C kept it in olddirection). The lines that stop and start
+;; crushers know 30 at a time (the array activeceilings of C): one beyond
+;; them is not `listed`, and no line stops it. The `mover` of its sector is
+;; the ceiling (world.atm), which a door line used there changes
+;; (doors.atm).
 
 import iter, bit, vector, data
 import "../thinkers.atm"
 val sectors = import "sectors.atm"
+val world = import "../world.atm"
 
 ```:prelude.c
 #include "r_state.h"
 #include "s_sound.h"
 #include "sounds.h"
 #include "z_zone.h"
-
-ceiling_t* activeceilings[MAXCEILINGS];
-
-void T_MoveCeiling (ceiling_t* c) {
-    th_tic(c);
-}
-
-static void ceil_array_add (ceiling_t* c) {
-    for (int i = 0; i < MAXCEILINGS; i++) {
-        if (activeceilings[i] == NULL) {
-            activeceilings[i] = c;
-            return;
-        }
-    }
-}
-
-void P_RemoveActiveCeiling (ceiling_t* c) {
-    for (int i = 0; i < MAXCEILINGS; i++) {
-        if (activeceilings[i] == c) {
-            activeceilings[i]->sector->specialdata = NULL;
-            P_RemoveThinker(&activeceilings[i]->thinker);
-            activeceilings[i] = NULL;
-            break;
-        }
-    }
-}
-
-// A new ceiling in the sector s: its struct, as the specialdata of the
-// sector; its slot. Into the array at the end (ceil_array).
-static int ceil_new (int s) {
-    ceiling_t* c = Z_Malloc(sizeof(*c), PU_LEVSPEC, 0);
-    P_AddThinker(&c->thinker);
-    sectors[s].specialdata = c;
-    c->thinker.function.acp1 = (actionf_p1) T_MoveCeiling;
-    c->sector = &sectors[s];
-    return th_add(c);
-}
-
-static void ceil_array (int slot) {
-    ceil_array_add(th_ptr(slot));
-}
-
-static void ceil_end (int slot) {
-    P_RemoveActiveCeiling(th_ptr(slot));
-    th_del(slot);
-}
-
-// In activeceilings, as the lines that stop and start crushers see it.
-static int ceil_listed (int slot) {
-    for (int i = 0; i < MAXCEILINGS; i++) {
-        if (activeceilings[i] == th_ptr(slot)) return 1;
-    }
-    return 0;
-}
-
-static int ceil_stopped (int slot) {
-    ceiling_t* c = th_ptr(slot);
-    return c->thinker.function.acv == (actionf_v) NULL;
-}
-
-static void ceil_stop (int slot, int stop) {
-    ceiling_t* c = th_ptr(slot);
-    c->thinker.function.acp1 = stop ? NULL : (actionf_p1) T_MoveCeiling;
-}
-
-// A struct that is a ceiling of the program, or not.
-int ceil_is (void* th) {
-    thinker_t* t = th;
-    if (t->function.acp1 == (actionf_p1) T_MoveCeiling) return 1;
-    if (t->function.acv != (actionf_v) NULL) return 0;
-    for (int i = 0; i < MAXCEILINGS; i++) {
-        if (activeceilings[i] == th) return 1;
-    }
-    return 0;
-}
-
-// A door line used on its sector (EV_VerticalDoor).
-void ceil_door (void* th, int player) {
-    AVal e = doom_evt("ceil.ev.door");
-    doom_evt_int(e, "slot", th_find(th));
-    doom_evt_int(e, "player", player);
-    doom_emit_v(e);
-}
 
 int EV_DoCeiling (line_t* line, ceiling_e type) {
     AVal e = doom_evt("ceil.ev.do");
@@ -135,13 +48,6 @@ void P_ActivateInStasisCeiling (line_t* line) {
 ;; The types of ceilings, in the order of ceiling_e.
 val KINDS = &[:lowerToFloor, :raiseToHighest, :lowerAndCrush, :crushAndRaise,
               :fastCrushAndRaise, :silentCrushAndRaise]
-func index (t, v) {
-    loop i, x in t {
-        if x == v {
-            return(i)
-        }
-    }
-}
 
 val FRACUNIT = `:number.integer FRACUNIT`
 val SPEED = `:number.integer CEILSPEED`
@@ -150,10 +56,10 @@ val SFX = &[
     move = `:number.integer sfx_stnmov`,
 ]
 
-func floor (s)       { `:number.integer sectors[$s:int].floorheight` }
-func ceiling (s)     { `:number.integer sectors[$s:int].ceilingheight` }
+val S = world.S
+func floor (s)       { S[s].floor }
+func ceiling (s)     { S[s].ceiling }
 func sound (s, sfx)  { `S_StartSound(&sectors[$s:int].soundorg, $sfx:int);` }
-func busy (s)        { `:boolean sectors[$s:int].specialdata != NULL` }
 
 ;; The ceiling goes to the height `dest`: :ok, :crushed or :pastdest.
 func plane (r, dest, crush, dir) {
@@ -168,6 +74,24 @@ func grind (r) {
 }
 
 ;; A ceiling. Its tics come from its thinker, while it is not in stasis.
+var active = 0
+func new (r) {
+    set r.listed = active < `:number.integer MAXCEILINGS`
+    if r.listed {
+        set active += 1
+    }
+    set r.slot = `:number.integer th_new()`
+    set S[r.sector].mover = r
+}
+;; (P_RemoveActiveCeiling: one that is not listed never goes.)
+func finish (r) {
+    if r.listed {
+        val slot = r.slot
+        set active -= 1
+        set S[r.sector].mover = nil
+        `th_end($slot:int);`
+    }
+}
 task Ceiling (r) {
     val me = pub
     val slot = r.slot
@@ -184,7 +108,7 @@ task Ceiling (r) {
             val k = r.kind
             ifs {
                 k == :raiseToHighest => {
-                    `ceil_end($slot:int);`
+                    finish(r)
                     goto ::ended::
                 }
                 (k == :silentCrushAndRaise) || (k == :fastCrushAndRaise) || (k == :crushAndRaise) => {
@@ -216,7 +140,7 @@ task Ceiling (r) {
                     goto ::up::
                 }
                 (k == :lowerAndCrush) || (k == :lowerToFloor) => {
-                    `ceil_end($slot:int);`
+                    finish(r)
                     goto ::ended::
                 }
                 else => nil
@@ -242,10 +166,10 @@ func stop (recs, ceils, t, halt) {
     val h = if halt => 1 => 0
     loop slot, r in iter.kv(recs) {
         val p = data.at(ceils[slot])
-        if (p != nil) && (p != ::done::) && (r.tag == t) && `:boolean ceil_listed($slot:int)`
-            && (`:boolean ceil_stopped($slot:int)` != halt)
+        if (p != nil) && (p != ::done::) && (r.tag == t) && r.listed
+            && (`:boolean th_stopped($slot:int)` != halt)
         {
-            `ceil_stop($slot:int, $h:int);`
+            `th_stop($slot:int, $h:int);`
             set n = n + 1
         }
     }
@@ -258,6 +182,7 @@ spawn {
         pin ts = tasks()
         val recs  = []                  ;; slot -> record
         val ceils = []                  ;; slot -> task
+        set active = 0
         watching :thinkers.reset {
             par {
                 loop {
@@ -273,14 +198,14 @@ spawn {
                             var s = sectors.tagged(`:number.integer lines[$l:int].tag`, -1)
                             loop {
                                 until s < 0
-                                if !busy(s) {
+                                if !S[s].mover {
                                     `doom_ret = 1;`
-                                    val slot = `:number.integer ceil_new($s:int)`
                                     val r = :Ceiling [
-                                        slot = slot, sector = s, kind = k, crush = false,
+                                        sector = s, kind = k, crush = false,
                                         bottomheight = 0, topheight = 0,
                                         tag = `:number.integer sectors[$s:int].tag`,
                                     ]
+                                    new(r)
                                     ifs {
                                         k == :fastCrushAndRaise => {
                                             set r.crush = true
@@ -307,7 +232,6 @@ spawn {
                                             set r.speed = SPEED
                                         }
                                     }
-                                    `ceil_array($slot:int);`
                                     vector.insert(news, r)
                                 }
                                 set s = sectors.tagged(`:number.integer lines[$l:int].tag`, s)
@@ -320,29 +244,13 @@ spawn {
                         }
                         :ceil.ev.start => stop(recs, ceils, e.tag, false)
 
-                        ;; a door line on its sector: the struct read as a
-                        ;; door, whose direction is the speed of the ceiling
-                        :ceil.ev.door => {
-                            val r = recs[e.slot]
-                            ifs {
-                                r.speed == -1 => set r.speed = 1
-                                e.player < 0 => nil
-                                else => {
-                                    `fprintf(stderr, "EV_VerticalDoor: Tried to close something that wasn't a door.\n");`
-                                    set r.speed = -1
-                                }
-                            }
-                        }
-
                         ;; a ceiling of a save (save.atm), at its label
                         :ceil.ev.restore => {
                             val r = data.copy(e.rec)
-                            val s = r.sector
-                            val slot = `:number.integer ceil_new($s:int)`
-                            set r.slot = slot
-                            `ceil_array($slot:int);`
+                            new(r)
                             if r.stopped {
-                                `ceil_stop($slot:int, 1);`
+                                val slot = r.slot
+                                `th_stop($slot:int, 1);`
                             }
                             set r.stopped = nil
                             vector.insert(news, r)

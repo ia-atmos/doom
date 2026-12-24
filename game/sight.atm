@@ -7,7 +7,7 @@
 ;; the slopes to the top and the bottom of the other; it sees while some
 ;; slope is left. Doom 1.2 traced the line through the blocks instead.
 ;;
-;; The map is structs of C still: a node, a subsector, a seg and a line
+;; The geometry is structs of C: a node, a subsector, a seg and a line
 ;; are their indexes. p_sight.c leaves the build; C calls P_CheckSight
 ;; by doom_fn (game/thinkers.atm).
 
@@ -15,6 +15,7 @@ import bit
 val fx = import "../fx.atm"
 import "thinkers.atm"
 val objs = import "objs.atm"
+val world = import "world.atm"
 val map = import "map.atm"
 
 ```:prelude.c
@@ -35,6 +36,7 @@ static int sg_mul (int a, int b) {
 }
 ```
 
+val L = world.L
 val T = objs.T
 val FRACBITS = 16
 
@@ -120,13 +122,15 @@ func cross_subsector (num) {
             if crossed {
                 ifs {
                     ;; a line of "impassible glass", with no back
-                    `:boolean lines[$l:int].backsector == NULL` => { set ok = false }
+                    !L[l].back => { set ok = false }
                     `:boolean !(lines[$l:int].flags & ML_TWOSIDED)` => { set ok = false }
                     else => {
-                        val ff = `:number.integer segs[$g:int].frontsector->floorheight`
-                        val bf = `:number.integer segs[$g:int].backsector->floorheight`
-                        val fc = `:number.integer segs[$g:int].frontsector->ceilingheight`
-                        val bc = `:number.integer segs[$g:int].backsector->ceilingheight`
+                        val front = L[l].front
+                        val back = L[l].back
+                        val ff = front.floor
+                        val bf = back.floor
+                        val fc = front.ceiling
+                        val bc = back.ceiling
                         if (ff != bf) || (fc != bc) {
                             val opentop = if fc < bc => fc => bc
                             val openbottom = if ff > bf => ff => bf
@@ -185,8 +189,7 @@ func sight_traverse (it) {
         false
     } else {
         narrow(opentop, openbottom, it.frac,
-            `:boolean lines[$l:int].frontsector->floorheight != lines[$l:int].backsector->floorheight`,
-            `:boolean lines[$l:int].frontsector->ceilingheight != lines[$l:int].backsector->ceilingheight`)
+            L[l].front.floor != L[l].back.floor, L[l].front.ceiling != L[l].back.ceiling)
     }
 }
 

@@ -14,6 +14,7 @@ val fx = import "../fx.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
+val world = import "world.atm"
 val map = import "map.atm"
 val weapons = import "weapons.atm"
 val tb = import "table.atm"
@@ -42,6 +43,7 @@ void P_PlayerThink (player_t* player) {
 #define MO(p) (players[p].mo)
 ```
 
+val S = world.S
 val T = objs.T
 val PL = pls.PL
 val WP = pls.WP
@@ -248,8 +250,7 @@ func think (p) {
         walk(p)
     }
     height(p, onground)
-    val sec = me.sector
-    if `:boolean sectors[$sec:int].special` {
+    if S[me.sector].special != 0 {
         `P_PlayerInSpecialSector(&players[$p:int]);`
     }
     if pressed(pl, BT_SPECIAL) {

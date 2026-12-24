@@ -518,6 +518,8 @@ extern void TST_Players (void) __attribute__((weak));
 extern void TST_Player (int typed, int value) __attribute__((weak));
 // The same of the things (game/objs.atm).
 extern void TST_Things (void) __attribute__((weak));
+// A special that a script gives to a line, or to a sector (game/world.atm).
+extern void TST_Special (int line, int sector, int special) __attribute__((weak));
 
 static void TST_Type (int c)
 {
@@ -780,7 +782,9 @@ static void TST_Call (tst_cmd_t* cmd)
     }
     if (!strcmp(cmd->file, "here"))
     {
-        players[consoleplayer].mo->subsector->sector->special = cmd->n;
+        sector_t* sec = players[consoleplayer].mo->subsector->sector;
+        if (TST_Special != NULL) TST_Special(-1, sec - sectors, cmd->n);
+        else sec->special = cmd->n;
         return;
     }
     if (!strcmp(cmd->file, "spawn"))
@@ -807,7 +811,8 @@ static void TST_Call (tst_cmd_t* cmd)
     else if (!strcmp(cmd->file, "tele"))     EV_Teleport(l, cmd->n, players[consoleplayer].mo);
     else if (!strcmp(cmd->file, "use"))
     {
-        l->special = cmd->n;
+        if (TST_Special != NULL) TST_Special(cmd->line, -1, cmd->n);
+        else l->special = cmd->n;
         P_UseSpecialLine(players[consoleplayer].mo, l, 0);
     }
     else I_Error("call: unknown %s", cmd->file);

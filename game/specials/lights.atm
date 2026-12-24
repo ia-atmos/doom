@@ -11,9 +11,10 @@
 ;;
 ;; (a glow dims and brightens, at a label; `at` is the label of a save)
 ;;
-;; `sector` is the index of the sector, `slot` the one of its thinker of
-;; C (thinkers.atm), whose stub gives the light its tic. The light of a
-;; sector is still a field of C (sector_t), which the renderer reads.
+;; `sector` is the index of the sector, `slot` the one of its thinker
+;; (thinkers.atm), which gives the light its tic. A level starts with some
+;; (:light.fire, :light.flash, :light.strobe, :light.glow, from lines.atm),
+;; and a line makes others.
 ;;
 ;; The save is game/save.atm's: each record goes into it at
 ;; :save.collect, and comes back at :light.restore.
@@ -22,90 +23,12 @@ import bit, iter, data
 import "../thinkers.atm"
 val rnd = import "../random.atm"
 val sectors = import "sectors.atm"
+val world = import "../world.atm"
 
 ```:prelude.c
 #include "m_random.h"
 #include "z_zone.h"
 #include "r_state.h"
-
-// The functions of C that leave with p_lights.c: each light is made as
-// before (a struct of C in the list of thinkers, for its place and for
-// the save), and its record and task by the program, at the event.
-
-static void light_new (const char* tag, thinker_t* th, actionf_p1 f,
-                       sector_t* sec, int dark, int sync) {
-    th->function.acp1 = f;
-    P_AddThinker(th);
-    AVal e = doom_evt(tag);
-    doom_evt_int(e, "slot", th_add(th));
-    doom_evt_int(e, "sector", sec - sectors);
-    doom_evt_int(e, "dark", dark);
-    doom_evt_int(e, "sync", sync);
-    doom_emit_v(e);
-}
-
-void T_FireFlicker (fireflicker_t* f);
-
-// A light of a save (save.atm): its struct, in the list; its slot.
-static int light_restore (int kind, int s) {
-    thinker_t* th;
-    switch (kind) {
-      case 0: { fireflicker_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0); f->sector = &sectors[s];
-                th = &f->thinker; th->function.acp1 = (actionf_p1) T_FireFlicker; break; }
-      case 1: { lightflash_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0); f->sector = &sectors[s];
-                th = &f->thinker; th->function.acp1 = (actionf_p1) T_LightFlash; break; }
-      case 2: { strobe_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0); f->sector = &sectors[s];
-                th = &f->thinker; th->function.acp1 = (actionf_p1) T_StrobeFlash; break; }
-      default: { glow_t* g = Z_Malloc(sizeof(*g), PU_LEVSPEC, 0); g->sector = &sectors[s];
-                th = &g->thinker; th->function.acp1 = (actionf_p1) T_Glow; break; }
-    }
-    P_AddThinker(th);
-    return th_add(th);
-}
-
-void T_FireFlicker (fireflicker_t* f) {
-    th_tic(f);
-}
-
-void T_LightFlash (lightflash_t* f) {
-    th_tic(f);
-}
-
-void T_StrobeFlash (strobe_t* f) {
-    th_tic(f);
-}
-
-void T_Glow (glow_t* g) {
-    th_tic(g);
-}
-
-void P_SpawnFireFlicker (sector_t* sec) {
-    sec->special = 0;
-    fireflicker_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0);
-    f->sector = sec;
-    light_new("light.fire", &f->thinker, (actionf_p1) T_FireFlicker, sec, 0, 0);
-}
-
-void P_SpawnLightFlash (sector_t* sec) {
-    sec->special = 0;
-    lightflash_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0);
-    f->sector = sec;
-    light_new("light.flash", &f->thinker, (actionf_p1) T_LightFlash, sec, 0, 0);
-}
-
-void P_SpawnStrobeFlash (sector_t* sec, int dark, int sync) {
-    strobe_t* f = Z_Malloc(sizeof(*f), PU_LEVSPEC, 0);
-    f->sector = sec;
-    light_new("light.strobe", &f->thinker, (actionf_p1) T_StrobeFlash, sec, dark, sync);
-    sec->special = 0;
-}
-
-void P_SpawnGlowingLight (sector_t* sec) {
-    glow_t* g = Z_Malloc(sizeof(*g), PU_LEVSPEC, 0);
-    g->sector = sec;
-    light_new("light.glow", &g->thinker, (actionf_p1) T_Glow, sec, 0, 0);
-    sec->special = 0;
-}
 
 void EV_TurnTagLightsOff (line_t* line) {
     AVal e = doom_evt("light.off");
@@ -121,11 +44,10 @@ void EV_LightTurnOn (line_t* line, int bright) {
 }
 ```
 
-;; The sectors, by index (fields of C).
-func light (s)        { `:number.integer sectors[$s:int].lightlevel` }
-func set_light (s, v) { `sectors[$s:int].lightlevel = $v:int;` }
+;; The sectors, by index.
+func light (s)        { world.S[s].light }
+val set_light = world.set_light
 func stag (s)         { `:number.integer sectors[$s:int].tag` }
-func lines (s)        { `:number.integer sectors[$s:int].linecount` }
 func nsectors ()      { `:number.integer numsectors` }
 
 func random () { rnd.play() }
@@ -217,35 +139,35 @@ task Glow (r) {
 func record (e) {
     if tag(e) == :light.restore {           ;; a light of a save
         val r = data.copy(e.rec)
-        val k = match tag(r) { :Fire => 0 ; :Flash => 1 ; :Strobe => 2 ; else => 3 }
-        val sec = r.sector
-        set r.slot = `:number.integer light_restore($k:int, $sec:int)`
+        set r.slot = `:number.integer th_new()`
         return(r)
     }
     val s = e.sector
+    val slot = `:number.integer th_new()`
+    world.set_special(s, 0)
     match tag(e) {
         :light.fire => :Fire [
-            slot=e.slot, sector=s, count=4,
+            slot=slot, sector=s, count=4,
             maxlight=light(s), minlight=sectors.lowest_light(s) + 16,
         ]
         :light.flash => {
-            val r = :Flash [ slot=e.slot, sector=s, maxtime=64, mintime=7,
+            val r = :Flash [ slot=slot, sector=s, maxtime=64, mintime=7,
                              maxlight=light(s), minlight=sectors.lowest_light(s) ]
             set r.count = bit.and(random(), r.maxtime) + 1
             r
         }
         :light.strobe => {
-            val r = :Strobe [ slot=e.slot, sector=s, darktime=e.dark,
+            val r = :Strobe [ slot=slot, sector=s, darktime=e.dark,
                               brighttime=`:number.integer STROBEBRIGHT`,
                               maxlight=light(s), minlight=sectors.lowest_light(s) ]
             if r.minlight == r.maxlight {
                 set r.minlight = 0
             }
-            set r.count = if e.sync != 0 => 1 => (bit.and(random(), 7) + 1)
+            set r.count = if e.sync => 1 => (bit.and(random(), 7) + 1)
             r
         }
         :light.glow => {
-            :Glow [ slot=e.slot, sector=s,
+            :Glow [ slot=slot, sector=s,
                     maxlight=light(s), minlight=sectors.lowest_light(s) ]
         }
     }
@@ -257,10 +179,10 @@ func lights_off (t) {
     loop s in nsectors() {
         if stag(s) == t {
             var v = light(s)
-            loop i in lines(s) {
-                val o = sectors.across_index(s, i)
-                if (o != -1) && (light(o) < v) {
-                    set v = light(o)
+            loop i in sectors.count(s) {
+                val o = sectors.across(s, i)
+                if o && (o.light < v) {
+                    set v = o.light
                 }
             }
             set_light(s, v)
@@ -276,10 +198,10 @@ func lights_on (t, bright) {
     loop s in nsectors() {
         if stag(s) == t {
             if b == 0 {
-                loop i in lines(s) {
-                    val o = sectors.across_index(s, i)
-                    if (o != -1) && (light(o) > b) {
-                        set b = light(o)
+                loop i in sectors.count(s) {
+                    val o = sectors.across(s, i)
+                    if o && (o.light > b) {
+                        set b = o.light
                     }
                 }
             }

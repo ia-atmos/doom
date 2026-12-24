@@ -18,6 +18,7 @@ val fx = import "../fx.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
+val world = import "world.atm"
 val rnd = import "random.atm"
 val map = import "map.atm"
 val tb = import "table.atm"
@@ -42,6 +43,7 @@ void P_DamageMobj (mobj_t* target, mobj_t* inflictor, mobj_t* source, int damage
 }
 ```
 
+val S = world.S
 val T = objs.T
 val PL = pls.PL
 val FRACUNIT = `:number.integer FRACUNIT`
@@ -142,8 +144,7 @@ func player_damage (t, src, n) {
     val p = pnum(t)
     val pl = PL[p]
     var d = n
-    val sec = T[t].sector
-    if `:boolean sectors[$sec:int].special == 11` && (d >= T[t].health) {
+    if (S[T[t].sector].special == 11) && (d >= T[t].health) {
         set d = T[t].health - 1
     }
     if (d < 1000) && (pl.god || (pl.powers.invulnerability != 0)) {

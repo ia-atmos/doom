@@ -16,6 +16,7 @@ val fx = import "../fx.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
+val world = import "world.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
 val tb = import "table.atm"
@@ -27,6 +28,7 @@ val tb = import "table.atm"
 #define MO(s) ((mobj_t*) th_ptr(s))
 ```
 
+val S = world.S
 val T = objs.T
 val FRACUNIT  = fx.unit
 val MAXMOVE   = 30 * FRACUNIT
@@ -43,7 +45,6 @@ val MF_INFLOAT   = `:number.integer MF_INFLOAT`
 val MF_NOCLIP    = `:number.integer MF_NOCLIP`
 val MF_NOGRAVITY = `:number.integer MF_NOGRAVITY`
 
-func floor_of (sec) { `:number.integer sectors[$sec:int].floorheight` }
 func has (fl, f) { bit.and(fl, f) != 0 }
 func flags (s) { T[s].flags }
 func clamp (v, m) { ifs { v > m => m ; v < -m => -m ; else => v } }
@@ -107,7 +108,7 @@ func xy_movement (s) {
         has(flags(s), MF_MISSILE + MF_SKULLFLY) => {}                   ;; never for these
         me.z > me.floorz => {}             ;; in the air
         has(flags(s), MF_CORPSE) && sliding(me)
-            && (me.floorz != floor_of(me.sector)) => {}
+            && (me.floorz != S[me.sector].floor) => {}
         stopping(me, player) => {
             ;; the player stops running
             if player {

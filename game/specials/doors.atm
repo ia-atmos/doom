@@ -7,14 +7,14 @@
 ;;      :Door [slot, sector, kind, topheight, speed, topwait, topcountdown]
 ;;
 ;; `kind` is the type of the door (vldoor_e, as a tag, below); `sector`
-;; the index of its sector; `slot` the one of its thinker of C
-;; (thinkers.atm), whose stub gives the door its tic, and which other
-;; specials see as the `specialdata` of the sector. A door that is used
-;; gets `:use.player` or `:use.monster` from the program, to its task.
+;; the index of its sector, whose `mover` is the door (world.atm); `slot`
+;; the one of its thinker (thinkers.atm), which gives the door its tic. A
+;; door that is used gets `:use.player` or `:use.monster` from the program, to its task.
 ;;
 ;; The functions of C that the rest of the engine calls (EV_DoDoor,
-;; EV_DoLockedDoor, EV_VerticalDoor, and the two doors that a level
-;; starts with) emit an event to this module, which does what they did.
+;; EV_DoLockedDoor, EV_VerticalDoor) emit an event to this module, which
+;; does what they did; the two doors that a level starts with come from
+;; lines.atm.
 ;;
 ;; The save is game/save.atm's: each record goes into it at
 ;; :save.collect with the label of its task, and comes back at
@@ -24,6 +24,7 @@ import iter, data, vector
 import "../thinkers.atm"
 val pls = import "../players.atm"
 val sectors = import "sectors.atm"
+val world = import "../world.atm"
 
 ```:prelude.c
 #include "deh_main.h"
@@ -32,87 +33,6 @@ val sectors = import "sectors.atm"
 #include "s_sound.h"
 #include "sounds.h"
 #include "z_zone.h"
-
-// A new door in the sector s: its struct, in the list of thinkers and
-// as the specialdata of the sector; its slot.
-void T_VerticalDoor (vldoor_t* door);
-
-static int door_new (int s) {
-    vldoor_t* d = Z_Malloc(sizeof(*d), PU_LEVSPEC, 0);
-    P_AddThinker(&d->thinker);
-    sectors[s].specialdata = d;
-    d->thinker.function.acp1 = (actionf_p1) T_VerticalDoor;
-    d->sector = &sectors[s];
-    return th_add(d);
-}
-
-void T_VerticalDoor (vldoor_t* d) {
-    th_tic(d);
-}
-
-static void door_end (int slot) {
-    vldoor_t* d = th_ptr(slot);
-    d->sector->specialdata = NULL;
-    P_RemoveThinker(&d->thinker);
-    th_del(slot);
-}
-
-// The specialdata of a sector: -1 if none, else 1 if it is a door of
-// the program (whose slot is door_slot), else 0 (a lift, a floor, ...).
-static int door_special (int s) {
-    thinker_t* th = sectors[s].specialdata;
-    if (th == NULL) return -1;
-    return (th->function.acp1 == (actionf_p1) T_VerticalDoor) ? 1 : 0;
-}
-
-static int door_slot (int s) {
-    vldoor_t* d = sectors[s].specialdata;
-    return th_find(d);
-}
-
-// A door used while its sector moves by another special: what C did,
-// which reads and writes that struct as a door (a lift stops instead).
-int  plat_is (void* th);
-void plat_door (void* th, int player);
-int  ceil_is (void* th);
-void ceil_door (void* th, int player);
-int  floor_is (void* th);
-void floor_door (void* th, int player);
-
-static void door_foreign (int s, int player) {
-    vldoor_t* door = sectors[s].specialdata;
-    if (plat_is(door)) {            // a lift of the program (plats.atm)
-        plat_door(door, player);
-        return;
-    }
-    if (ceil_is(door)) {            // a ceiling of the program (ceilings.atm)
-        ceil_door(door, player);
-        return;
-    }
-    if (floor_is(door)) {           // a floor of the program (floors.atm)
-        floor_door(door, player);
-        return;
-    }
-    if (door->direction == -1) {
-        door->direction = 1;
-    } else if (player >= 0) {
-        if (door->thinker.function.acp1 == (actionf_p1) T_PlatRaise) {
-            ((plat_t*) door)->wait = -1;
-        } else {
-            fprintf(stderr, "EV_VerticalDoor: Tried to close "
-                            "something that wasn't a door.\n");
-            door->direction = -1;
-        }
-    }
-}
-
-// The sector behind a line, or an error as in C.
-static int door_behind (int l) {
-    if (lines[l].sidenum[1] == -1) {
-        I_Error("EV_VerticalDoor: DR special type on 1-sided linedef");
-    }
-    return sides[lines[l].sidenum[1]].sector - sectors;
-}
 
 static int door_player (mobj_t* thing) {
     return (thing->player == NULL) ? -1 : (thing->player - players);
@@ -141,42 +61,30 @@ void EV_VerticalDoor (line_t* line, mobj_t* thing) {
     doom_evt_int(e, "player", door_player(thing));
     doom_emit_v(e);
 }
-
-void P_SpawnDoorCloseIn30 (sector_t* sec) {
-    AVal e = doom_evt("door.ev.close30");
-    doom_evt_int(e, "sector", sec - sectors);
-    doom_emit_v(e);
-}
-
-void P_SpawnDoorRaiseIn5Mins (sector_t* sec, int secnum) {
-    AVal e = doom_evt("door.ev.raise5");
-    doom_evt_int(e, "sector", sec - sectors);
-    doom_emit_v(e);
-}
 ```
 
 ;; The types of doors, in the order of vldoor_e.
 val KINDS = &[:normal, :close30ThenOpen, :close, :open, :raiseIn5Mins,
               :blazeRaise, :blazeOpen, :blazeClose]
-func kind_c (k) {
-    loop i, v in KINDS {
-        if v == k {
-            return(i)
-        }
-    }
-}
 
 val SPEED = `:number.integer VDOORSPEED`
 val WAIT  = `:number.integer VDOORWAIT`
 val TICRATE = 35
 
-;; The sectors and the lines, by index (fields of C).
-func ceiling (s)     { `:number.integer sectors[$s:int].ceilingheight` }
+;; The sectors and the lines, by index.
+val S = world.S
+val L = world.L
+func ceiling (s)     { S[s].ceiling }
 func sound (s, sfx)  { `S_StartSound(&sectors[$s:int].soundorg, $sfx:int);` }
-func special (l)     { `:number.integer lines[$l:int].special` }
-func unspecial (l)   { `lines[$l:int].special = 0;` }
-func behind (l)      { `:number.integer door_behind($l:int)` }
-func busy (s)        { `:number.integer door_special($s:int)` }
+
+;; The sector behind the line `l` (its index).
+func behind (l) {
+    val o = L[l].back
+    if !o {
+        `I_Error("EV_VerticalDoor: DR special type on 1-sided linedef");`
+    }
+    o.i
+}
 
 ;; The door goes to the height `dest`: :ok, :crushed or :pastdest.
 func plane (d, dest, dir) {
@@ -191,6 +99,12 @@ val SFX = &[
 ]
 
 ;; A door. Its tics come from its thinker; a use comes as an event.
+;; The door is over: its sector is free, its thinker goes.
+func finish (d) {
+    val slot = d.slot
+    set S[d.sector].mover = nil
+    `th_end($slot:int);`
+}
 task Door (d) {
     val me = pub
     val slot = d.slot
@@ -209,7 +123,7 @@ task Door (d) {
                         goto ::waiting::
                     }
                     (d.kind == :close30ThenOpen) || (d.kind == :blazeOpen) || (d.kind == :open) => {
-                        `door_end($slot:int);`
+                        finish(d)
                         goto ::ended::
                     }
                     else => nil
@@ -254,17 +168,17 @@ task Door (d) {
         loop {
             await :tic
             val sec = d.sector
-            val floor = `:number.integer sectors[$sec:int].floorheight`
+            val floor = S[sec].floor
             val k = d.kind
             match plane(d, floor, -1) {
                 :pastdest => ifs {
                     (k == :blazeRaise) || (k == :blazeClose) => {
-                        `door_end($slot:int);`
+                        finish(d)
                         sound(sec, SFX.bdcls)
                         goto ::ended::
                     }
                     (k == :normal) || (k == :close) => {
-                        `door_end($slot:int);`
+                        finish(d)
                         goto ::ended::
                     }
                     k == :close30ThenOpen => {
@@ -307,16 +221,6 @@ task Door (d) {
     nil
 }
 
-;; The direction of C of a door, from the label of its task, and back.
-val DIRS = &[opening=1, waiting=0, closing=(-1), delay=2]
-func label (dir) {
-    loop k, v in DIRS {
-        if v == dir {
-            return(k)
-        }
-    }
-}
-
 ;; If the player `p` has the key of the color `c` (0 blue, 1 yellow, 2
 ;; red), card or skull; if not, the message `msg` and a sound.
 func key (p, c, msg) {
@@ -329,11 +233,46 @@ func key (p, c, msg) {
 
 ;; A new door in the sector `s`, from the start of `state`.
 func door (s, kind, state, top, speed) {
-    :Door [
-        slot = `:number.integer door_new($s:int)`,
+    val r = :Door [
+        slot = `:number.integer th_new()`,
         sector = s, kind = kind, state = state,
         topheight = top, speed = speed, topwait = WAIT, topcountdown = 0,
     ]
+    set S[s].mover = r
+    r
+}
+
+;; A door line used by the player `p` (-1: a monster) while another
+;; special, `m`, moves its sector: the original read and wrote the struct
+;; of that one as a door, whose direction (-1: it goes down) fell, on a
+;; build of 64 bits, on the count of a lift, on the speed of a ceiling, on
+;; the texture of a floor and the 16 bits after it (`high`: all ones).
+func foreign (m, p) {
+    val slot = m.slot
+    val down = match tag(m) {
+        :Plat    => m.count == -1
+        :Ceiling => m.speed == -1
+        :Floor   => (m.texture == -1) && m.high
+    }
+    if !down && (p < 0) {
+        return(nil)                     ;; a monster never closes a door
+    }
+    if (tag(m) == :Plat) && !down && !`:boolean th_stopped($slot:int)` {
+        set m.wait = -1                 ;; the original knew the lifts
+        return(nil)
+    }
+    if !down {
+        `fprintf(stderr, "EV_VerticalDoor: Tried to close something that wasn't a door.\n");`
+    }
+    val dir = if down => 1 => -1
+    match tag(m) {
+        :Plat    => { set m.count = dir }
+        :Ceiling => { set m.speed = dir }
+        :Floor   => {
+            set m.texture = dir
+            set m.high = !down
+        }
+    }
 }
 
 ;; The doors of a level, in one pool, until the list of C is emptied.
@@ -352,7 +291,7 @@ spawn {
                         \{ (it == :door.ev.locked) || (it == :door.ev.do) } => {
                             val l = e.line
                             val p = e.player
-                            val sp = if l >= 0 => special(l) => 0
+                            val sp = if l >= 0 => L[l].special => 0
                             val ok = (tag(e) == :door.ev.do) || ((p >= 0) && ifs {
                                 (sp == 99) || (sp == 133) => key(p, 0, `:bytes PD_BLUEO`)
                                 (sp == 134) || (sp == 135) => key(p, 2, `:bytes PD_REDO`)
@@ -364,7 +303,7 @@ spawn {
                                 var s = sectors.tagged(e.tag, -1)
                                 loop {
                                     until s < 0
-                                    if busy(s) == -1 {
+                                    if !S[s].mover {
                                         `doom_ret = 1;`
                                         val low = sectors.lowest_ceiling(s) - (4 * `:number.integer FRACUNIT`)
                                         val r = ifs {
@@ -391,7 +330,7 @@ spawn {
                         ;; EV_VerticalDoor: a door that a thing uses
                         :door.ev.vertical => {
                             val l = e.line
-                            val sp = special(l)
+                            val sp = L[l].special
                             val p = e.player
                             val ok = ifs {
                                 (sp == 26) || (sp == 32) => (p >= 0) && key(p, 0, `:bytes PD_BLUEK`)
@@ -401,15 +340,15 @@ spawn {
                             }
                             if ok {
                                 val s = behind(l)
-                                val b = busy(s)
+                                val m = S[s].mover
                                 val raise = (sp == 1) || (sp == 26) || (sp == 27) || (sp == 28) || (sp == 117)
                                 ifs {
-                                    (b == 1) && raise => {
-                                        val slot = `:number.integer door_slot($s:int)`
+                                    m && raise && (tag(m) == :Door) => {
+                                        val slot = m.slot
                                         val who = if p >= 0 => "use.player" => "use.monster"
                                         `th_emit($slot:int, $who:text);`
                                     }
-                                    (b == 0) && raise => `door_foreign($s:int, $p:int);`
+                                    m && raise => foreign(m, p)
                                     else => {
                                         sound(s, if (sp == 117) || (sp == 118) => SFX.bdopn => SFX.opn)
                                         val k = ifs {
@@ -420,7 +359,7 @@ spawn {
                                             else => nil
                                         }
                                         if (sp == 31) || (sp == 32) || (sp == 33) || (sp == 34) || (sp == 118) {
-                                            unspecial(l)
+                                            world.line_special(l, 0)
                                         }
                                         val speed = if (sp == 117) || (sp == 118) => SPEED * 4 => SPEED
                                         val r = door(s, k, ::opening::, sectors.lowest_ceiling(s) - (4 * `:number.integer FRACUNIT`), speed)
@@ -434,7 +373,7 @@ spawn {
                         :door.ev.close30 => {
                             val s = e.sector
                             val r = door(s, :normal, ::waiting::, 0, SPEED)
-                            `sectors[$s:int].special = 0;`
+                            world.set_special(s, 0)
                             set r.topwait = 0
                             set r.topcountdown = 30 * TICRATE
                             vector.insert(news, r)
@@ -442,7 +381,7 @@ spawn {
                         :door.ev.raise5 => {
                             val s = e.sector
                             val r = door(s, :raiseIn5Mins, ::delay::, sectors.lowest_ceiling(s) - (4 * `:number.integer FRACUNIT`), SPEED)
-                            `sectors[$s:int].special = 0;`
+                            world.set_special(s, 0)
                             set r.topcountdown = 5 * 60 * TICRATE
                             vector.insert(news, r)
                         }
@@ -450,8 +389,8 @@ spawn {
                         ;; a door of a save (save.atm), at its label
                         :door.ev.restore => {
                             val r = data.copy(e.rec)
-                            val s = r.sector
-                            set r.slot = `:number.integer door_new($s:int)`
+                            set r.slot = `:number.integer th_new()`
+                            set S[r.sector].mover = r
                             vector.insert(news, r)
                         }
                     }

@@ -18,6 +18,7 @@ val fx = import "../fx.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
+val world = import "world.atm"
 val rnd = import "random.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
@@ -77,6 +78,7 @@ void P_SpawnPlayerMissile (mobj_t* source, mobjtype_t type) {
 }
 ```
 
+val S = world.S
 val T = objs.T
 val PL = pls.PL
 val FRACBITS = 16
@@ -130,9 +132,8 @@ func spawn_mobj (x, y, z, kind) {
     set me.frame = r.frame
     ;; in its block and its sector, between their heights
     map.set_position(me, `:atmos a_ptr(NEW)`)
-    val sec = me.sector
-    set me.floorz = `:number.integer sectors[$sec:int].floorheight`
-    set me.ceilingz = `:number.integer sectors[$sec:int].ceilingheight`
+    set me.floorz = S[me.sector].floor
+    set me.ceilingz = S[me.sector].ceiling
     set me.z = ifs {
         z == ONFLOORZ   => me.floorz
         z == ONCEILINGZ => me.ceilingz - me.height
