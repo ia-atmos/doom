@@ -11,13 +11,6 @@ import "thinkers.atm"
 ```:prelude.c
 int rndindex = 0;
 int prndindex = 0;
-
-static AVal RN_PLAY = A_NIL_INIT, RN_SUB = A_NIL_INIT, RN_REST = A_NIL_INIT;
-
-// for the C that still asks for one
-int P_Random (void)    { return doom_fn(RN_PLAY, 0); }
-int P_SubRandom (void) { return doom_fn(RN_SUB, 0); }
-int M_Random (void)    { return doom_fn(RN_REST, 0); }
 ```
 
 val TABLE = &[
@@ -62,8 +55,5 @@ func clear () {
     `rndindex = prndindex = 0;`
 }
 
-`RN_PLAY = $play; a_inc(RN_PLAY);`
-`RN_SUB  = $sub;  a_inc(RN_SUB);`
-`RN_REST = $rest; a_inc(RN_REST);`
 
 [ play = play, sub = sub, rest = rest, clear = clear ]

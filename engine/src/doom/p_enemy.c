@@ -95,7 +95,6 @@ void A_Fall (mobj_t *actor);
 
 mobj_t*		soundtarget;
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void
 P_RecursiveSound
 ( sector_t*	sec,
@@ -141,7 +140,6 @@ P_RecursiveSound
 	    P_RecursiveSound (other, soundblocks);
     }
 }
-#endif
 
 
 
@@ -150,7 +148,6 @@ P_RecursiveSound
 // If a monster yells at a player,
 // it will alert other monsters to the player.
 //
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void
 P_NoiseAlert
 ( mobj_t*	target,
@@ -160,7 +157,6 @@ P_NoiseAlert
     validcount++;
     P_RecursiveSound (emmiter->subsector->sector, 0);
 }
-#endif
 
 
 
@@ -168,7 +164,6 @@ P_NoiseAlert
 //
 // P_CheckMeleeRange
 //
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 boolean P_CheckMeleeRange (mobj_t*	actor)
 {
     mobj_t*	pl;
@@ -195,12 +190,10 @@ boolean P_CheckMeleeRange (mobj_t*	actor)
 							
     return true;		
 }
-#endif
 
 //
 // P_CheckMissileRange
 //
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 boolean P_CheckMissileRange (mobj_t* actor)
 {
     fixed_t	dist;
@@ -261,7 +254,6 @@ boolean P_CheckMissileRange (mobj_t* actor)
 		
     return true;
 }
-#endif
 
 
 //
@@ -272,7 +264,6 @@ boolean P_CheckMissileRange (mobj_t* actor)
 fixed_t	xspeed[8] = {FRACUNIT,47000,0,-47000,-FRACUNIT,-47000,0,47000};
 fixed_t yspeed[8] = {0,47000,FRACUNIT,47000,0,-47000,-FRACUNIT,-47000};
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 boolean P_Move (mobj_t*	actor)
 {
     fixed_t	tryx;
@@ -337,7 +328,6 @@ boolean P_Move (mobj_t*	actor)
 	actor->z = actor->floorz;
     return true; 
 }
-#endif
 
 
 //
@@ -351,7 +341,6 @@ boolean P_Move (mobj_t*	actor)
 // If a door is in the way,
 // an OpenDoor call is made to start it opening.
 //
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 boolean P_TryWalk (mobj_t* actor)
 {	
     if (!P_Move (actor))
@@ -362,12 +351,10 @@ boolean P_TryWalk (mobj_t* actor)
     actor->movecount = P_Random()&15;
     return true;
 }
-#endif
 
 
 
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void P_NewChaseDir (mobj_t*	actor)
 {
     fixed_t	deltax;
@@ -495,7 +482,6 @@ void P_NewChaseDir (mobj_t*	actor)
 
     actor->movedir = DI_NODIR;	// can not move
 }
-#endif
 
 
 
@@ -504,7 +490,6 @@ void P_NewChaseDir (mobj_t*	actor)
 // If allaround is false, only look 180 degrees in front.
 // Returns true if a player is targeted.
 //
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 boolean
 P_LookForPlayers
 ( mobj_t*	actor,
@@ -563,7 +548,6 @@ P_LookForPlayers
 
     return false;
 }
-#endif
 
 
 //
@@ -609,7 +593,6 @@ void A_KeenDie (mobj_t* mo)
 // A_Look
 // Stay in state until a player is sighted.
 //
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_Look (mobj_t* actor)
 {
     mobj_t*	targ;
@@ -671,7 +654,6 @@ void A_Look (mobj_t* actor)
 
     P_SetMobjState (actor, actor->info->seestate);
 }
-#endif
 
 
 //
@@ -679,7 +661,6 @@ void A_Look (mobj_t* actor)
 // Actor has a melee attack,
 // so it tries to close as fast as possible
 //
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_Chase (mobj_t*	actor)
 {
     int		delta;
@@ -785,13 +766,11 @@ void A_Chase (mobj_t*	actor)
 	S_StartSound (actor, actor->info->activesound);
     }
 }
-#endif
 
 
 //
 // A_FaceTarget
 //
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_FaceTarget (mobj_t* actor)
 {	
     if (!actor->target)
@@ -807,13 +786,11 @@ void A_FaceTarget (mobj_t* actor)
     if (actor->target->flags & MF_SHADOW)
 	actor->angle += P_SubRandom() << 21;
 }
-#endif
 
 
 //
 // A_PosAttack
 //
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_PosAttack (mobj_t* actor)
 {
     int		angle;
@@ -832,9 +809,7 @@ void A_PosAttack (mobj_t* actor)
     damage = ((P_Random()%5)+1)*3;
     P_LineAttack (actor, angle, MISSILERANGE, slope, damage);
 }
-#endif
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_SPosAttack (mobj_t* actor)
 {
     int		i;
@@ -858,7 +833,6 @@ void A_SPosAttack (mobj_t* actor)
 	P_LineAttack (actor, angle, MISSILERANGE, slope, damage);
     }
 }
-#endif
 
 void A_CPosAttack (mobj_t* actor)
 {
@@ -928,7 +902,6 @@ void A_BspiAttack (mobj_t *actor)
 //
 // A_TroopAttack
 //
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_TroopAttack (mobj_t* actor)
 {
     int		damage;
@@ -949,10 +922,8 @@ void A_TroopAttack (mobj_t* actor)
     // launch a missile
     P_SpawnMissile (actor, actor->target, MT_TROOPSHOT);
 }
-#endif
 
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_SargAttack (mobj_t* actor)
 {
     int		damage;
@@ -975,9 +946,7 @@ void A_SargAttack (mobj_t* actor)
     else
         P_DamageMobj (actor->target, actor, actor, damage);
 }
-#endif
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_HeadAttack (mobj_t* actor)
 {
     int		damage;
@@ -996,7 +965,6 @@ void A_HeadAttack (mobj_t* actor)
     // launch a missile
     P_SpawnMissile (actor, actor->target, MT_HEADSHOT);
 }
-#endif
 
 void A_CyberAttack (mobj_t* actor)
 {	
@@ -1008,7 +976,6 @@ void A_CyberAttack (mobj_t* actor)
 }
 
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_BruisAttack (mobj_t* actor)
 {
     int		damage;
@@ -1027,7 +994,6 @@ void A_BruisAttack (mobj_t* actor)
     // launch a missile
     P_SpawnMissile (actor, actor->target, MT_BRUISERSHOT);
 }
-#endif
 
 
 //
@@ -1577,7 +1543,6 @@ void A_PainDie (mobj_t* actor)
 
 
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_Scream (mobj_t* actor)
 {
     int		sound;
@@ -1613,27 +1578,21 @@ void A_Scream (mobj_t* actor)
     else
 	S_StartSound (actor, sound);
 }
-#endif
 
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_XScream (mobj_t* actor)
 {
     S_StartSound (actor, sfx_slop);	
 }
-#endif
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_Pain (mobj_t* actor)
 {
     if (actor->info->painsound)
 	S_StartSound (actor, actor->info->painsound);	
 }
-#endif
 
 
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/ai.atm, attacks.atm)
 void A_Fall (mobj_t *actor)
 {
     // actor is on ground, it can be walked over
@@ -1642,10 +1601,8 @@ void A_Fall (mobj_t *actor)
     // So change this if corpse objects
     // are meant to be obstacles.
 }
-#endif
 
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/deaths.atm)
 //
 // A_Explode
 //
@@ -1810,7 +1767,6 @@ void A_BossDeath (mobj_t* mo)
 	
     G_ExitLevel ();
 }
-#endif
 
 
 void A_Hoof (mobj_t* mo)
@@ -2051,7 +2007,6 @@ void A_SpawnFly (mobj_t* mo)
 
 
 
-#ifndef P_ENEMY_ATM   // the program's (game/monsters/deaths.atm)
 void A_PlayerScream (mobj_t* mo)
 {
     // Default death sound.
@@ -2067,4 +2022,3 @@ void A_PlayerScream (mobj_t* mo)
     
     S_StartSound (mo, sound);
 }
-#endif

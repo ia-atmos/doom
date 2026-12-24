@@ -20,6 +20,7 @@ val rnd = import "random.atm"
 val tb = import "table.atm"
 
 ```:prelude.c
+#include <stdlib.h>
 #include "i_sound.h"
 #include "i_system.h"
 #include "deh_str.h"
@@ -42,7 +43,7 @@ int snd_channels = 8;
 
 static AVal SN_INIT = A_NIL_INIT, SN_START = A_NIL_INIT, SN_STOP = A_NIL_INIT, SN_SOUND = A_NIL_INIT;
 static AVal SN_PAUSE = A_NIL_INIT, SN_RESUME = A_NIL_INIT, SN_UPDATE = A_NIL_INIT;
-static AVal SN_SFXVOL = A_NIL_INIT, SN_MUSIC = A_NIL_INIT, SN_STOPMUSIC = A_NIL_INIT;
+static AVal SN_SFXVOL = A_NIL_INIT, SN_MUSIC = A_NIL_INIT;
 
 // A call with a source (a pointer, or nil) and two integers.
 static void sn_call (AVal f, void* p, int a, int b) {
@@ -77,7 +78,6 @@ void S_Init (int sfxv, int musicv) {
     I_AtExit(sn_shutdown, true);
 }
 
-void S_Shutdown (void)                  { sn_shutdown(); }
 void S_Start (void)                     { doom_fn(SN_START, 0); }
 void S_StopSound (mobj_t* origin)       { sn_call(SN_STOP, origin, 0, 0); }
 void S_StartSound (void* origin, int s) { sn_call(SN_SOUND, origin, s, 0); }
@@ -87,8 +87,6 @@ void S_UpdateSounds (mobj_t* listener)  { sn_call(SN_UPDATE, listener, 0, 0); }
 void S_SetSfxVolume (int v)             { doom_fn(SN_SFXVOL, 1, v); }
 void S_StartMusic (int m)               { doom_fn(SN_MUSIC, 2, m, 0); }
 void S_ChangeMusic (int m, int looping) { doom_fn(SN_MUSIC, 2, m, looping); }
-void S_StopMusic (void)                 { doom_fn(SN_STOPMUSIC, 0); }
-boolean S_MusicPlaying (void)           { return I_MusicIsPlaying(); }
 
 void S_SetMusicVolume (int v) {
     if (v < 0 || v > 127) I_Error("Attempt to set music volume at %d", v);
@@ -407,4 +405,3 @@ func stop_music () {
 `SN_UPDATE    = $update;          a_inc(SN_UPDATE);`
 `SN_SFXVOL    = $set_sfx_volume;  a_inc(SN_SFXVOL);`
 `SN_MUSIC     = $change_music;    a_inc(SN_MUSIC);`
-`SN_STOPMUSIC = $stop_music;      a_inc(SN_STOPMUSIC);`

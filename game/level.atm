@@ -10,34 +10,25 @@
 ;; The geometry of the map stays in the structs of C, which the renderer
 ;; reads and the natives of the logic too (the author, 2026-12-21): its
 ;; loaders are p_setup.c's, included with P_SetupLevel and P_LoadThings
-;; renamed (and P_Init, which game/table.atm defines). g_game.c calls
-;; P_SetupLevel, which calls `setup` by doom_fn.
+;; left out by a guard (P_SETUP_ATM), and P_Init renamed (game/table.atm
+;; defines it). And the tic of the level.
 
-import "thinkers.atm"
+val thinkers = import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
 val world = import "world.atm"
+val things = import "things.atm"
+val player = import "player.atm"
+val lines = import "specials/lines.atm"
+val switches = import "specials/switches.atm"
 
 ```:prelude.c
-#define P_SetupLevel P_SetupLevel_C
-#define P_LoadThings P_LoadThings_C
-#define P_Init       P_Init_C
+#define P_SETUP_ATM
+#define P_Init P_Init_C
 #include "p_setup.c"
-int iquehead, iquetail;     // of its P_SetupLevel, which does not run
-#undef P_SetupLevel
-#undef P_LoadThings
 #undef P_Init
 
 #include "r_data.h"
-
-static AVal LV_SETUP = A_NIL_INIT;
-
-// The program may not have started yet (a -warp loads the level in
-// D_DoomMain).
-void P_SetupLevel (int episode, int map, int playermask, skill_t skill) {
-    doom_start();
-    doom_fn(LV_SETUP, 2, episode, map);
-}
 
 // The lump of the map, by its name in the WAD (E1M1, or MAP01 in Doom 2).
 static int lv_lump (int episode, int map) {
@@ -65,7 +56,7 @@ val MAXPLAYERS = `:number.integer MAXPLAYERS`
 val DOOM2 = [.[68]=true, .[64]=true, .[88]=true, .[89]=true, .[69]=true, .[67]=true, .[71]=true, .[65]=true, .[66]=true, .[84]=true]
 
 ;; The things of the lump `lump`: a vector of [x, y, angle, kind, options].
-func things (lump) {
+func read_things (lump) {
     `LV_MT = W_CacheLumpNum($lump:int, PU_STATIC);`
     val n = `:number.integer W_LumpLength($lump:int) / sizeof(mapthing_t)`
     val v = []
@@ -87,7 +78,7 @@ func things (lump) {
 ;; must have its start, but in deathmatch.
 func spawn_things (lump) {
     val doom2 = `:boolean gamemode == commercial`
-    loop _, t in things(lump) {
+    loop _, t in read_things(lump) {
         if !doom2 && (DOOM2[t.kind] != nil) {
             break
         }
@@ -157,7 +148,7 @@ func setup (episode, map) {
         }
     }
 
-    `P_SpawnSpecials();`
+    lines.spawn_specials()
     if `:boolean precache` {
         objs.view()
         `R_PrecacheLevel();`
@@ -165,4 +156,25 @@ func setup (episode, map) {
     `doom_emit("g.level");`                 ;; a game the engine started (flow.atm)
 }
 
-`LV_SETUP = $setup; a_inc(LV_SETUP);`
+;; P_Ticker: a tic of the level, unless paused (or in a menu, alone,
+;; after the first tic): the players, the thinkers, the specials, the
+;; items that come back; the time of the level (for the par times).
+func ticker () {
+    if `:boolean paused` {
+        return(nil)
+    }
+    if `:boolean !netgame && menuactive && !demoplayback` && (pls.me().viewz != 1) {
+        return(nil)
+    }
+    loop i in `:number.integer MAXPLAYERS` {
+        if `:boolean playeringame[$i:int]` {
+            player.think(i)
+        }
+    }
+    thinkers.run()
+    switches.update()
+    things.respawn_specials()
+    `leveltime++;`
+}
+
+[ setup = setup, ticker = ticker ]

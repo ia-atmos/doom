@@ -26,12 +26,15 @@ val collide = import "collide.atm"
 val tb = import "table.atm"
 val rows = import "rows.atm"
 val birth = import "spawn.atm"
+val levels = import "level.atm"
 
 ```:prelude.c
 // these six are left out of g_game.c (G_GAME_ATM), for the ones below:
 // g_game.c calls them too (G_Ticker, G_DoCompleted, ...)
 #define G_GAME_ATM
 #include "g_game.c"
+
+void P_SpawnPlayer (mapthing_t* mt);         // spawn.atm
 
 #define MT(mt) ((mapthing_t*) (mt))
 
@@ -854,7 +857,7 @@ func load_level () {
         }
         set PL[i].frags = [0, 0, 0, 0]
     }
-    `P_SetupLevel(gameepisode, gamemap, 0, gameskill);`
+    levels.setup(`:number.integer gameepisode`, gamemap())
     `displayplayer = consoleplayer;`        ;; the view of the player
     `gameaction = ga_nothing;`
     `Z_CheckHeap();`
@@ -1128,7 +1131,8 @@ func ticker () {
     `oldgamestate = gamestate;`
     match `:number.integer gamestate` {
         `:number.integer GS_LEVEL` => {
-            `P_Ticker(); ST_Ticker(); AM_Ticker(); HU_Ticker();`
+            levels.ticker()
+            `ST_Ticker(); AM_Ticker(); HU_Ticker();`
         }
         `:number.integer GS_INTERMISSION` => `WI_Ticker();`
         `:number.integer GS_FINALE`       => `F_Ticker();`

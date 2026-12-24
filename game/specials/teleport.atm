@@ -20,12 +20,6 @@ val sectors = import "sectors.atm"
 #include "sounds.h"
 #include "tables.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
-
-static AVal TP_GO = A_NIL_INIT;
-
-int EV_Teleport (line_t* line, int side, mobj_t* thing) {
-    return doom_fn(TP_GO, 3, (int) (line - lines), side, th_find(thing));
-}
 ```
 
 val T = objs.T
@@ -96,6 +90,5 @@ func go (l, side, s) {
     true
 }
 
-`TP_GO = $go; a_inc(TP_GO);`
 
 [ go = go ]

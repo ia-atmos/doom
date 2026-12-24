@@ -41,6 +41,8 @@ val tb = import "table.atm"
 static mobj_t* NEW;
 static mapthing_t* MT;
 
+void G_PlayerReborn (int p);      // game.atm
+
 static AVal SP_MOBJ = A_NIL_INIT, SP_MAPTHING = A_NIL_INIT, SP_PLAYER = A_NIL_INIT;
 
 void P_SpawnPlayer (mapthing_t* mt) {

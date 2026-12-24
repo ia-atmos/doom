@@ -520,6 +520,16 @@ extern void TST_Player (int typed, int value) __attribute__((weak));
 extern void TST_Things (void) __attribute__((weak));
 // A special that a script gives to a line, or to a sector (game/world.atm).
 extern void TST_Special (int line, int sector, int special) __attribute__((weak));
+// A special of the program that a line starts, by its name in the script.
+extern void TST_Start (const char* f, int line, int n) __attribute__((weak));
+#pragma weak EV_BuildStairs
+#pragma weak EV_CeilingCrushStop
+#pragma weak EV_DoCeiling
+#pragma weak EV_DoDoor
+#pragma weak EV_DoFloor
+#pragma weak EV_DoPlat
+#pragma weak EV_StopPlat
+#pragma weak EV_Teleport
 
 static void TST_Type (int c)
 {
@@ -775,6 +785,7 @@ static void TST_Call (tst_cmd_t* cmd)
         int n = 0;
         thinker_t* th;
         mobj_t* pmo = players[consoleplayer].mo;
+        if (TST_Things != NULL) TST_Things();
         for (th = P_FirstThinker(); th != NULL && n < 1024; th = P_NextThinker(th))
         {
             mobj_t* mo = (mobj_t*) th;
@@ -817,7 +828,8 @@ static void TST_Call (tst_cmd_t* cmd)
     }
     l = &lines[cmd->line];
 
-    if (!strcmp(cmd->file, "ceiling"))       EV_DoCeiling(l, cmd->n);
+    if (TST_Start != NULL && strcmp(cmd->file, "use")) TST_Start(cmd->file, cmd->line, cmd->n);
+    else if (!strcmp(cmd->file, "ceiling"))  EV_DoCeiling(l, cmd->n);
     else if (!strcmp(cmd->file, "ceilstop")) EV_CeilingCrushStop(l);
     else if (!strcmp(cmd->file, "plat"))     EV_DoPlat(l, cmd->n, 0);
     else if (!strcmp(cmd->file, "platstop")) EV_StopPlat(l);

@@ -133,6 +133,7 @@ import "flow.atm"
 ;; The logic of the game, rewritten (plan 261216-doom-logic).
 import "game/thinkers.atm"
 import "game/specials/sectors.atm"
+import "game/specials/movers.atm"
 import "game/specials/teleport.atm"
 import "game/specials/lights.atm"
 import "game/specials/doors.atm"

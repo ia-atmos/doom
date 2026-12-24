@@ -7,6 +7,8 @@ val thinkers = import "../thinkers.atm"
 val pls = import "../players.atm"
 val objs = import "../objs.atm"
 val collide = import "../collide.atm"
+val doors = import "../specials/doors.atm"
+val floors = import "../specials/floors.atm"
 val tb = import "../table.atm"
 
 ```:prelude.c
@@ -18,18 +20,6 @@ val tb = import "../table.atm"
 #include "sounds.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-// The end of a boss acts on a tag, with a line that is not of the map.
-static void dt_floor (int tag, int kind) {
-    line_t junk;
-    junk.tag = tag;
-    EV_DoFloor(&junk, kind);
-}
-
-static void dt_door (int tag, int kind) {
-    line_t junk;
-    junk.tag = tag;
-    EV_DoDoor(&junk, kind);
-}
 ```
 
 val T = objs.T
@@ -92,13 +82,13 @@ func boss_death (s) {
     ifs {
         `:boolean gamemode == commercial` => {
             if k == FATSO {
-                `dt_floor(666, lowerFloorToLowest);`
+                floors.tagged(666, :lowerFloorToLowest, nil)
             } else {
-                `dt_floor(667, raiseToTexture);`
+                floors.tagged(667, :raiseToTexture, nil)
             }
         }
-        (episode == 1) || ((episode == 4) && (level == 8)) => `dt_floor(666, lowerFloorToLowest);`
-        (episode == 4) && (level == 6) => `dt_door(666, vld_blazeOpen);`
+        (episode == 1) || ((episode == 4) && (level == 8)) => floors.tagged(666, :lowerFloorToLowest, nil)
+        (episode == 4) && (level == 6) => doors.tagged(666, :blazeOpen)
         else => `G_ExitLevel();`
     }
 }

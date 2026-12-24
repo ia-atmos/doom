@@ -608,7 +608,7 @@ func read_saves () {
 
 func do_save (slot) {
     val name = M.saves[slot]
-    `G_SaveGame((int) a_dbl($slot), $name:text);`
+    `G_SaveGame((int) a_dbl($slot), (char*) $name:text);`
     close()
     if M.quick == -2 {          ;; the quick save picks its slot
         set M.quick = slot

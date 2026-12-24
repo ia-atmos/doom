@@ -22,22 +22,15 @@
 ;;      th_ptr(slot)    the thinker of a slot
 ;;      th_tic(th)      the tic of a thinker: to its task
 ;;      th_del_tic(s)   th_del, then a tic that wakes its task to end
-;;      th_emit(slot,e) another event to the task of a slot
 ;;      th_emit_v(s,e)  an event with fields (doom_evt) to it
 ;;      doom_fn(f,n,..) a function of the program, called with n
 ;;                      integers: its result as an integer (a boolean
 ;;                      as 0 or 1, nil as 0)
-;;      doom_call(e)    an event that a function of C makes in the place
-;;                      of its body, and the number that the program puts
-;;                      in doom_ret, which it returns
 ;;
 ;; The events to the program:
 ;;
 ;;      :thinkers.reset     the thinkers are emptied (a level starts, or a
 ;;                          game is loaded): every thing in Atmos ends
-;;
-;; p_tick.c leaves the build of the program, and is included below, its
-;; functions renamed: only `leveltime` and `thinkercap` (unused) stay.
 
 val pls = import "players.atm"
 val objs = import "objs.atm"
@@ -57,35 +50,20 @@ void  th_task (int slot, AVal task);
 void  th_del (int slot);
 void  th_tic (void* th);
 void  th_del_tic (int slot);
-void  th_emit (int slot, const char* tag);
 void  th_emit_v (int slot, AVal evt);
-int   doom_call (AVal evt);
 int   doom_fn (AVal f, int n, ...);
 void  doom_emit_to_v (AVal to, AVal evt);
-int   doom_call_to (AVal to, AVal evt);
-int   line_index (line_t* l);
-extern int doom_ret;
 void  doom_emit_v (AVal evt);
 AVal  doom_evt (const char* tag);
 void  doom_evt_int (AVal evt, const char* key, long v);
 ```
 
 ```:prelude.c
-#define P_InitThinkers    P_InitThinkers_C
-#define P_AddThinker      P_AddThinker_C
-#define P_RemoveThinker   P_RemoveThinker_C
-#define P_RunThinkers     P_RunThinkers_C
-#define P_Ticker          P_Ticker_C
-#define P_FirstThinker    P_FirstThinker_C
-#define P_NextThinker     P_NextThinker_C
-#include "p_tick.c"
-#undef P_InitThinkers
-#undef P_AddThinker
-#undef P_RemoveThinker
-#undef P_RunThinkers
-#undef P_Ticker
-#undef P_FirstThinker
-#undef P_NextThinker
+#include <stdlib.h>
+#include "doomstat.h"
+#include "z_zone.h"
+
+int leveltime;                  // of p_tick.c, which leaves the build
 
 // The things (things.atm): a thinker of a thing that is added or
 // removed gets or loses its task.
@@ -101,7 +79,7 @@ void P_AddThinker (thinker_t* th) {
 
 void P_RemoveThinker (thinker_t* th) {
     int mobj = (th->function.acp1 == (actionf_p1) P_MobjThinker);
-    P_RemoveThinker_C(th);
+    th->function.acv = (actionf_v) (-1);
     if (mobj) thing_end(th);
 }
 
@@ -247,11 +225,6 @@ void th_tic (void* th) {
     if (DOOM_ST == A_OK) DOOM_ST = atm_emit_to(TH_S[s].task, tic);
 }
 
-// An event to the task of a slot only.
-void th_emit (int s, const char* tag) {
-    doom_emit_to(TH_S[s].task, tag);
-}
-
 // An event with fields (doom_evt) to the task of a slot, which it
 // releases.
 void th_emit_v (int s, AVal e) {
@@ -278,24 +251,7 @@ void doom_emit_v (AVal evt) {
     a_dec(evt);
 }
 
-// A call from C into the program, for a function of C that returns a
-// number: the event, then what the program put in doom_ret (0 if
-// nothing).
-int doom_ret = 0;
-
-int doom_call (AVal evt) {
-    doom_ret = 0;
-    doom_emit_v(evt);
-    return doom_ret;
-}
-
-// The index of a line of the map, or -1 for a line that is not one (the
-// end of a boss makes one on the stack, with a tag, A_BossDeath).
-int line_index (line_t* l) {
-    return (l >= lines && l < lines + numlines) ? (l - lines) : -1;
-}
-
-// The same, to one task only (and what it holds): for the events that
+// The same as doom_emit_v, to one task only (and what it holds): for the events that
 // come often, to a module whose task holds no pool, so that the rest of
 // the program is not traversed.
 void doom_emit_to_v (AVal to, AVal evt) {
@@ -329,15 +285,9 @@ int doom_fn (AVal f, int n, ...) {
     return v;
 }
 
-int doom_call_to (AVal to, AVal evt) {
-    doom_ret = 0;
-    doom_emit_to_v(to, evt);
-    return doom_ret;
-}
-
 // THE ORDER of the thinkers is the program's (`order`, below): a vector
 // of their pointers, which C reaches by these.
-static AVal TH_TICK = A_NIL_INIT, TH_ADD = A_NIL_INIT, TH_AT = A_NIL_INIT, TH_RUN = A_NIL_INIT, TH_RESET = A_NIL_INIT;
+static AVal TH_ADD = A_NIL_INIT, TH_AT = A_NIL_INIT, TH_RESET = A_NIL_INIT;
 
 static void th_order_add (thinker_t* th) {
     doom_start();
@@ -404,14 +354,6 @@ static void th_run (thinker_t* th) {
     } else {
         th_tic(th);
     }
-}
-
-void P_RunThinkers (void) {
-    doom_fn(TH_RUN, 0);
-}
-
-void P_Ticker (void) {
-    doom_fn(TH_TICK, 0);
 }
 
 // The thinkers are emptied: the slots go, and every thing in Atmos ends.
@@ -505,31 +447,8 @@ func empty () {
     `P_InitThinkers();`
 }
 
-;; P_Ticker: a tic of the level, unless paused (or in a menu, alone,
-;; after the first tic): the players, the thinkers, the specials, the
-;; items that come back; the time of the level (for the par times).
-func ticker () {
-    if `:boolean paused` {
-        return(nil)
-    }
-    if `:boolean !netgame && menuactive && !demoplayback` && (pls.me().viewz != 1) {
-        return(nil)
-    }
-    loop i in `:number.integer MAXPLAYERS` {
-        if `:boolean playeringame[$i:int]` {
-            `P_PlayerThink(&players[$i:int]);`
-        }
-    }
-    run()
-    `P_UpdateSpecials();`
-    `P_RespawnSpecials();`
-    `leveltime++;`
-}
-
-`TH_TICK  = $ticker; a_inc(TH_TICK);`
 `TH_ADD   = $add;   a_inc(TH_ADD);`
 `TH_AT    = $at;    a_inc(TH_AT);`
-`TH_RUN   = $run;   a_inc(TH_RUN);`
 `TH_RESET = $reset; a_inc(TH_RESET);`
 
-[ find_thing = find_thing, slots = slots, empty = empty ]
+[ run = run, find_thing = find_thing, slots = slots, empty = empty ]

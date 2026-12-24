@@ -123,3 +123,7 @@ no decision needed), **done**, **closed** (settled with no change),
 | 122 | A monster that is being raised ignored a hit (test `fd-vile`) | done 2026-12-23 |
 | 123 | The state in Atmos (`doc/state-proposal.md`) | proposal 2026-12-23; slice 1, the players (+1% of instructions), and the slices 2 and 3, the things (+14%, +10%), done 2026-12-23; slice 4, the sectors and the lines (+2%), done 2026-12-24; slice 5, the save (no cost in play), done 2026-12-24: all done |
 | 124 | `data.load` gives the least integer (-2147483648) as a float; worked around in `game/save.atm` (the angle of a thing) | reported to `atmos` 2026-12-23; fixed there (lang main f7e059b2): the workaround goes when the pin moves (read MIGRATE 9m) |
+| 125 | Final review of the code (the author, 2026-12-24): the modules call each other and not by names of C; what is left of the conversion goes | in progress |
+| 126 | Doors that a line tells to close (specials 3, 16, 42, 50, 75, 76, 107, 110, 113, 116) opened first: `goto d.at` with the label in `state` (since `dbae76e`) | fixed 2026-12-24; `tst/fuzz.py`, tests `specials1` to `specials4` |
+| 127 | A switch did not change, nor sound, on a wall with two textures: an `int*` on a field of 16 bits, in the C of `switches.atm`, where the warnings were off | fixed 2026-12-24; the program compiles with the warnings on, and three of them are errors |
+| 128 | A save lost which special moves a sector, when two of them had it (a donut around a moving sector) | fixed 2026-12-24: `mover` in the sectors of the save (version 2) |

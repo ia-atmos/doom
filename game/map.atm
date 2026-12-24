@@ -8,9 +8,7 @@
 ;;
 ;; A line is its index: its geometry is a struct of C, which the module
 ;; reads by natives; what changes, and its two sectors, a record
-;; (world.atm). The functions that C still calls (p_map.c,
-;; p_enemy.c, p_sight.c, ...) keep their names in C, and call these by
-;; doom_fn (game/thinkers.atm).
+;; (world.atm).
 ;;
 ;; p_maputl.c is included below, with what this module has left out by a
 ;; guard (P_MAPUTL_ATM): what stays is the emulation of the overrun of the
@@ -29,91 +27,7 @@ val world = import "world.atm"
 #define P_MAPUTL_ATM
 #include "p_maputl.c"
 
-// The functions of the module, for the names of C below.
-static AVal MP_DIST = A_NIL_INIT, MP_LSIDE = A_NIL_INIT, MP_BOX = A_NIL_INIT, MP_DSIDE = A_NIL_INIT, MP_ICEPT = A_NIL_INIT, MP_OPEN = A_NIL_INIT;
-
 #define LN(l)  (&lines[l])
-
-fixed_t P_AproxDistance (fixed_t dx, fixed_t dy) {
-    return doom_fn(MP_DIST, 2, dx, dy);
-}
-
-int P_PointOnLineSide (fixed_t x, fixed_t y, line_t* line) {
-    return doom_fn(MP_LSIDE, 3, x, y, (int) (line - lines));
-}
-
-int P_BoxOnLineSide (fixed_t* box, line_t* ld) {
-    return doom_fn(MP_BOX, 5, box[BOXTOP], box[BOXBOTTOM],
-                   box[BOXLEFT], box[BOXRIGHT], (int) (ld - lines));
-}
-
-int P_PointOnDivlineSide (fixed_t x, fixed_t y, divline_t* dl) {
-    return doom_fn(MP_DSIDE, 6, x, y, dl->x, dl->y, dl->dx, dl->dy);
-}
-
-fixed_t P_InterceptVector (divline_t* v2, divline_t* v1) {
-    return doom_fn(MP_ICEPT, 8, v2->x, v2->y, v2->dx, v2->dy,
-                   v1->x, v1->y, v1->dx, v1->dy);
-}
-
-void P_LineOpening (line_t* ld) {
-    doom_fn(MP_OPEN, 1, (int) (ld - lines));
-}
-
-// The iterators of blocks and the traversal are the program's. C that
-// calls them gives a function of C, which the program calls back from
-// the top of a stack (an entry per call in progress, as a function of C
-// may call an iterator again).
-static AVal MP_BLINES = A_NIL_INIT, MP_BTHINGS = A_NIL_INIT, MP_PATH = A_NIL_INIT;
-static boolean (*MP_FLINE[16]) (line_t*);
-static boolean (*MP_FTHING[16]) (mobj_t*);
-static traverser_t MP_FTRAV[16];
-static int MP_NLINE = 0, MP_NTHING = 0, MP_NTRAV = 0;
-
-boolean P_BlockLinesIterator (int x, int y, boolean (*f) (line_t*)) {
-    MP_FLINE[MP_NLINE++] = f;
-    int r = doom_fn(MP_BLINES, 2, x, y);
-    MP_NLINE--;
-    return r;
-}
-
-boolean P_BlockThingsIterator (int x, int y, boolean (*f) (mobj_t*)) {
-    MP_FTHING[MP_NTHING++] = f;
-    int r = doom_fn(MP_BTHINGS, 2, x, y);
-    MP_NTHING--;
-    return r;
-}
-
-boolean P_PathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2,
-                        int flags, traverser_t f) {
-    MP_FTRAV[MP_NTRAV++] = f;
-    int r = doom_fn(MP_PATH, 5, x1, y1, x2, y2, flags);
-    MP_NTRAV--;
-    return r;
-}
-
-static int mp_fline (int l) {
-    return MP_FLINE[MP_NLINE-1](&lines[l]);
-}
-
-static int mp_fthing (int s) {
-    return MP_FTHING[MP_NTHING-1](th_ptr(s));
-}
-
-// An intercept of the program, to a traverser of C: a line (its index)
-// or a thing (its slot).
-static intercept_t MP_IN;
-static int mp_ftrav (int frac, int isaline, int ref) {
-    MP_IN.frac = frac;
-    MP_IN.isaline = isaline;
-    if (isaline) {
-        MP_IN.d.line = &lines[ref];
-    } else {
-        MP_IN.d.thing = th_ptr(ref);
-        if (MP_IN.d.thing == NULL) I_Error("P_PathTraverse: a thing went");
-    }
-    return MP_FTRAV[MP_NTRAV-1](&MP_IN);
-}
 
 // The things of a block, which the program walks with a cursor here: a
 // thing that the function removes still has its next.
@@ -436,8 +350,8 @@ func sector_link (s)   { `mp_sector_link(TG(th_ptr($s:int)));` }
 func block_link (s, b) { `mp_block_link(TG(th_ptr($s:int)), $b:int);` }
 
 ;; THE TRAVERSALS: the lines and the things that a trace crosses, in the
-;; order of the trace. The trace is also in `trace` of C, which the
-;; traversers of p_map.c read.
+;; order of the trace. The trace is also in `trace` of C, which
+;; collide.atm reads.
 
 var tr_x  = 0
 var tr_y  = 0
@@ -644,42 +558,11 @@ func path_traverse (x1, y1, x2, y2, flags, f) {
     ok && traverse_intercepts(f, FRACUNIT)
 }
 
-;; For the callers of C (P_BlockLinesIterator, ...), whose function of C
-;; is on a stack of C.
-func c_block_lines (x, y) {
-    block_lines(x, y, \(l) { `:boolean mp_fline($l:int)` })
-}
-func c_block_things (x, y) {
-    block_things(x, y, \(s) { `:boolean mp_fthing($s:int)` })
-}
-func c_path_traverse (x1, y1, x2, y2, flags) {
-    path_traverse(x1, y1, x2, y2, flags, \(it) {
-        val frac = it.frac
-        if it.line {
-            val l = it.line
-            `:boolean mp_ftrav($frac:int, 1, $l:int)`
-        } else {
-            val t = it.thing
-            `:boolean mp_ftrav($frac:int, 0, $t:int)`
-        }
-    })
-}
-
-`MP_BLINES  = $c_block_lines;   a_inc(MP_BLINES);`
-`MP_BTHINGS = $c_block_things;  a_inc(MP_BTHINGS);`
-`MP_PATH    = $c_path_traverse; a_inc(MP_PATH);`
-`MP_DIST  = $aprox_distance;        a_inc(MP_DIST);`
-`MP_LSIDE = $point_on_line_side;    a_inc(MP_LSIDE);`
-`MP_BOX   = $box_on_line_side;      a_inc(MP_BOX);`
-`MP_DSIDE = $point_on_divline_side; a_inc(MP_DSIDE);`
-`MP_ICEPT = $intercept_vector;      a_inc(MP_ICEPT);`
-`MP_OPEN  = $line_opening;          a_inc(MP_OPEN);`
 
 [
     aprox_distance        = aprox_distance,
     point_on_line_side    = point_on_line_side,
     box_on_line_side      = box_on_line_side,
-    point_on_divline_side = point_on_divline_side,
     intercept_vector      = intercept_vector,
     line_opening          = line_opening,
     block_lines           = block_lines,
@@ -687,7 +570,6 @@ func c_path_traverse (x1, y1, x2, y2, flags) {
     path_traverse         = path_traverse,
     apart                 = apart,
     toward                = toward,
-    angle_to              = angle_to,
     sector_things         = sector_things,
     empty                 = empty,
     sector_link           = sector_link,

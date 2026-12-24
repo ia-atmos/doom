@@ -8,13 +8,11 @@
 ;;
 ;; `thinkers` is in the order of the tics, and so of P_Random: a thing
 ;; (`:Mobj [...]`, its record of objs.atm) or a special, the record of its
-;; module with the place of its task (`at`, from data.at). A reference to
+;; module with the place of its task (`at`, movers.atm). A reference to
 ;; a thing (a target, a tracer, an attacker, who made a noise in a sector,
 ;; the order of the things of a sector or of a block of the map) is its
 ;; index in `thinkers`, or -1.
 ;;
-;; The specials give their records, and the switches their buttons, at
-;; `:save.collect`; each comes back at the event of its module (RESTORE).
 ;; What the level gives again when it loads is not here: the geometry, the
 ;; tags, the walls that scroll.
 ;;
@@ -27,6 +25,8 @@ val pls = import "players.atm"
 val objs = import "objs.atm"
 val world = import "world.atm"
 val map = import "map.atm"
+val movers = import "specials/movers.atm"
+val switches = import "specials/switches.atm"
 
 ```:prelude.c
 #include "deh_main.h"
@@ -70,7 +70,7 @@ void TST_Dump (const char* file) {
 ```
 
 ;; The shape of the table: a file of another one is not read.
-val VERSION = 1
+val VERSION = 2
 
 val T = objs.T
 val S = world.S
@@ -99,10 +99,6 @@ func save () {
     val ref = \(slot) { if slot == nil => -1 => index[slot] }
     val who = \(r) { ref(r && r.slot) }
 
-    val specials = []                   ;; slot -> record
-    val buttons = []
-    emit @:global :save.collect [out=specials, buttons=buttons]
-
     val s = :Save [
         version = VERSION,
         game = [
@@ -118,7 +114,7 @@ func save () {
             bodies = [], items = objs.ITEMS,
         ],
         sectors = [], sides = [], lines = [], blocks = [], thinkers = [], players = [],
-        buttons = buttons,
+        buttons = switches.save(),
     ]
     loop _, r in objs.BODIES {
         set s.level.bodies[+] = who(r)
@@ -130,7 +126,7 @@ func save () {
         })
         set s.sectors[i] = [
             floor = r.floor, ceiling = r.ceiling, flat = r.flat, light = r.light,
-            special = r.special, traversed = r.traversed, heard = who(r.heard),
+            special = r.special, traversed = r.traversed, heard = who(r.heard), mover = who(r.mover),
             things = things,
         ]
     }
@@ -167,14 +163,7 @@ func save () {
             set t.tracer = ref(objs.tracer(slot))
             set s.thinkers[i] = t
         } else {
-            val r = specials[slot]
-            if !r {
-                `I_Error("save: a thinker with no record");`
-            }
-            if `:boolean th_stopped($slot:int)` {
-                set r.stopped = true
-            }
-            set s.thinkers[i] = r
+            set s.thinkers[i] = movers.save(slot)
         }
     }
     loop p, r in pls.PL {
@@ -187,13 +176,6 @@ func save () {
 }
 
 ;; READ
-
-;; The module of each kind of special, by the tag of its record.
-val RESTORE = &[
-    Fire = :light.restore, Flash = :light.restore, Strobe = :light.restore,
-    Glow = :light.restore, Door = :door.ev.restore, Plat = :plat.ev.restore,
-    Ceiling = :ceil.ev.restore, Floor = :floor.ev.restore,
-]
 
 ;; A thing of the table `t`: its slot. Its references come after, when
 ;; all the things are there.
@@ -208,8 +190,7 @@ func thing (t) {
 }
 
 ;; The level as the table `s` says: its thinkers go, then each section,
-;; the thinkers in their order (the specials by their modules, at their
-;; labels), then the references and the links.
+;; the thinkers in their order (the specials at their labels), then the references and the links.
 func load (s) {
     thinkers.empty()
     map.empty()
@@ -236,7 +217,6 @@ func load (s) {
         world.set_light(i, t.light)
         world.set_special(i, t.special)
         set S[i].traversed = t.traversed
-        set S[i].mover = nil            ;; the specials come below
     }
     loop i, t in s.sides {
         val x = t.x
@@ -254,13 +234,12 @@ func load (s) {
     }
 
     val slots = []                      ;; the index of a thing -> its slot
+    val specials = []                   ;; of a special -> its record
     loop i, t in s.thinkers {
         if tag(t) == :Mobj {
             set slots[i] = thing(t)
         } else {
-            val e = [rec=t]
-            tag(e, RESTORE[tag(t)])
-            emit @:global (e)
+            set specials[i] = movers.load(t)
         }
     }
     val by = \(i) { if i < 0 => nil => T[slots[i]] }
@@ -272,6 +251,7 @@ func load (s) {
     ;; the lists of the map: a thing enters at the head, so from the last
     loop i, t in s.sectors {
         set S[i].heard = by(t.heard)
+        set S[i].mover = specials[t.mover]  ;; a donut may have moved it from another
         loop k in #t.things {
             map.sector_link(slots[t.things[#t.things - 1 - k]])
         }
@@ -302,7 +282,7 @@ func load (s) {
         set r.message = pls.PL[p].message
         set pls.PL[p] = r
     }
-    emit @:global :switch.ev.restore [buttons=s.buttons]
+    switches.load(s.buttons)
     emit @:global :wp.restore           ;; the weapons go on where their rows say
 }
 

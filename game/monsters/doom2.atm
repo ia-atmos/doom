@@ -24,6 +24,7 @@ val rows = import "../rows.atm"
 val birth = import "../spawn.atm"
 val missiles = import "../missiles.atm"
 val harm = import "../damage.atm"
+val doors = import "../specials/doors.atm"
 val ai = import "ai.atm"
 
 ```:prelude.c
@@ -33,12 +34,6 @@ val ai = import "ai.atm"
 #include "s_sound.h"
 #include "sounds.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
-
-static void d2_door (int tag, int kind) {       // a line that is not of the map
-    line_t junk;
-    junk.tag = tag;
-    EV_DoDoor(&junk, kind);
-}
 ```
 
 val T = objs.T
@@ -496,7 +491,7 @@ func keen_die (s) {
         (o != s) && (T[o].kind == T[s].kind) && !dead(o)
     })
     if other == nil {
-        `d2_door(666, vld_open);`
+        doors.tagged(666, :open)
     }
 }
 

@@ -19,6 +19,7 @@ val info = import "info.atm"
 val objs = import "objs.atm"
 
 ```:prelude.c
+#include <stdlib.h>
 #include <ctype.h>
 #include <string.h>
 #include "deh_defs.h"

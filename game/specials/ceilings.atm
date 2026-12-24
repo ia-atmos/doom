@@ -10,13 +10,13 @@
 ;; stopped: its task gets no tic and stays at its label, which says where
 ;; it went (C kept it in olddirection). The lines that stop and start
 ;; crushers know 30 at a time (the array activeceilings of C): one beyond
-;; them is not `listed`, and no line stops it. The `mover` of its sector is
-;; the ceiling (world.atm), which a door line used there changes
-;; (doors.atm).
+;; them is not `listed`: no line stops it, and it never ends. A door line
+;; used in its sector changes it (doors.atm).
 
-import iter, bit, vector, data
+import bit
 import "../thinkers.atm"
 val sectors = import "sectors.atm"
+val movers = import "movers.atm"
 val world = import "../world.atm"
 
 ```:prelude.c
@@ -24,28 +24,9 @@ val world = import "../world.atm"
 #include "s_sound.h"
 #include "sounds.h"
 #include "z_zone.h"
-
-int EV_DoCeiling (line_t* line, ceiling_e type) {
-    AVal e = doom_evt("ceil.ev.do");
-    doom_evt_int(e, "line", line - lines);
-    doom_evt_int(e, "kind", type);
-    return doom_call(e);
-}
-
-int EV_CeilingCrushStop (line_t* line) {
-    AVal e = doom_evt("ceil.ev.stop");
-    doom_evt_int(e, "tag", line->tag);
-    return doom_call(e);
-}
-
-void P_ActivateInStasisCeiling (line_t* line) {
-    AVal e = doom_evt("ceil.ev.start");
-    doom_evt_int(e, "tag", line->tag);
-    doom_emit_v(e);
-}
 ```
 
-;; The types of ceilings, in the order of ceiling_e.
+;; The types of ceilings, in the order of C (ceiling_e).
 val KINDS = &[:lowerToFloor, :raiseToHighest, :lowerAndCrush, :crushAndRaise,
               :fastCrushAndRaise, :silentCrushAndRaise]
 
@@ -74,29 +55,8 @@ func grind (r) {
 }
 
 ;; A ceiling. Its tics come from its thinker, while it is not in stasis.
-var active = 0
-func new (r) {
-    set r.listed = active < `:number.integer MAXCEILINGS`
-    if r.listed {
-        set active += 1
-    }
-    set r.slot = `:number.integer th_new()`
-    set S[r.sector].mover = r
-}
-;; (P_RemoveActiveCeiling: one that is not listed never goes.)
-func finish (r) {
-    if r.listed {
-        val slot = r.slot
-        set active -= 1
-        set S[r.sector].mover = nil
-        `th_end($slot:int);`
-    }
-}
+;; One that is not listed goes on at its last height, as in C.
 task Ceiling (r) {
-    val me = pub
-    val slot = r.slot
-    `th_task($slot:int, $me);`
-
     goto r.at
 
     ::up::
@@ -107,8 +67,8 @@ task Ceiling (r) {
         if res == :pastdest {
             val k = r.kind
             ifs {
-                k == :raiseToHighest => {
-                    finish(r)
+                (k == :raiseToHighest) && r.listed => {
+                    movers.finish(r)
                     goto ::ended::
                 }
                 (k == :silentCrushAndRaise) || (k == :fastCrushAndRaise) || (k == :crushAndRaise) => {
@@ -139,8 +99,8 @@ task Ceiling (r) {
                     }
                     goto ::up::
                 }
-                (k == :lowerAndCrush) || (k == :lowerToFloor) => {
-                    finish(r)
+                ((k == :lowerAndCrush) || (k == :lowerToFloor)) && r.listed => {
+                    movers.finish(r)
                     goto ::ended::
                 }
                 else => nil
@@ -159,123 +119,57 @@ task Ceiling (r) {
 }
 
 ;; EV_CeilingCrushStop, P_ActivateInStasisCeiling: the crushers of a tag
-;; in activeceilings stop (`halt`), or go on from where they stopped. The
-;; number of those that stop.
-func stop (recs, ceils, t, halt) {
-    var n = 0
-    val h = if halt => 1 => 0
-    loop slot, r in iter.kv(recs) {
-        val p = data.at(ceils[slot])
-        if (p != nil) && (p != ::done::) && (r.tag == t) && r.listed
-            && (`:boolean th_stopped($slot:int)` != halt)
-        {
-            `th_stop($slot:int, $h:int);`
-            set n = n + 1
-        }
+;; that are listed stop (`halt`), or go on from where they stopped.
+func stop (t, halt) {
+    val those = movers.all(:Ceiling, \(r) { (r.tag == t) && r.listed && (movers.stopped(r) != halt) })
+    loop _, r in those {
+        movers.stop(r, halt)
     }
-    n
 }
 
-;; The ceilings of a level, in one pool, until the list of C is emptied.
-spawn {
-    loop {
-        pin ts = tasks()
-        val recs  = []                  ;; slot -> record
-        val ceils = []                  ;; slot -> task
-        set active = 0
-        watching :thinkers.reset {
-            par {
-                loop {
-                    val e = await :ceil.ev
-                    val news = []
-                    match tag(e) {
-                        :ceil.ev.do => {
-                            val k = KINDS[e.kind]
-                            val l = e.line
-                            if (k == :fastCrushAndRaise) || (k == :silentCrushAndRaise) || (k == :crushAndRaise) {
-                                stop(recs, ceils, `:number.integer lines[$l:int].tag`, false)
-                            }
-                            var s = sectors.tagged(`:number.integer lines[$l:int].tag`, -1)
-                            loop {
-                                until s < 0
-                                if !S[s].mover {
-                                    `doom_ret = 1;`
-                                    val r = :Ceiling [
-                                        sector = s, kind = k, crush = false,
-                                        bottomheight = 0, topheight = 0,
-                                        tag = `:number.integer sectors[$s:int].tag`,
-                                    ]
-                                    new(r)
-                                    ifs {
-                                        k == :fastCrushAndRaise => {
-                                            set r.crush = true
-                                            set r.topheight = ceiling(s)
-                                            set r.bottomheight = floor(s) + (8 * FRACUNIT)
-                                            set r.at = ::down::
-                                            set r.speed = SPEED * 2
-                                        }
-                                        k == :raiseToHighest => {
-                                            set r.topheight = sectors.highest_ceiling(s)
-                                            set r.at = ::up::
-                                            set r.speed = SPEED
-                                        }
-                                        else => {
-                                            if (k == :silentCrushAndRaise) || (k == :crushAndRaise) {
-                                                set r.crush = true
-                                                set r.topheight = ceiling(s)
-                                            }
-                                            set r.bottomheight = floor(s)
-                                            if k != :lowerToFloor {
-                                                set r.bottomheight = r.bottomheight + (8 * FRACUNIT)
-                                            }
-                                            set r.at = ::down::
-                                            set r.speed = SPEED
-                                        }
-                                    }
-                                    vector.insert(news, r)
-                                }
-                                set s = sectors.tagged(`:number.integer lines[$l:int].tag`, s)
-                            }
-                        }
-                        :ceil.ev.stop => {
-                            if stop(recs, ceils, e.tag, true) > 0 {
-                                `doom_ret = 1;`
-                            }
-                        }
-                        :ceil.ev.start => stop(recs, ceils, e.tag, false)
-
-                        ;; a ceiling of a save (save.atm), at its label
-                        :ceil.ev.restore => {
-                            val r = data.copy(e.rec)
-                            new(r)
-                            if r.stopped {
-                                val slot = r.slot
-                                `th_stop($slot:int, 1);`
-                            }
-                            set r.stopped = nil
-                            vector.insert(news, r)
-                        }
-                    }
-                    loop r in iter.v(news) {
-                        set recs[r.slot] = r
-                        set ceils[r.slot] = spawn @ts Ceiling(r)
-                    }
+;; EV_DoCeiling: a ceiling of the kind `k` in each free sector of the tag of
+;; the line `l`; true if one started.
+func tagged (l, k) {
+    val t = sectors.tag_of(l)
+    val crusher = (k == :silentCrushAndRaise) || (k == :crushAndRaise)
+    if crusher || (k == :fastCrushAndRaise) {
+        stop(t, false)
+    }
+    var some = false
+    loop _, s in sectors.free(t) {
+        set some = true
+        val r = :Ceiling [
+            sector = s, kind = k, tag = t, crush = false, speed = SPEED,
+            bottomheight = 0, topheight = 0, at = ::down::,
+            listed = #movers.all(:Ceiling, \(c) { c.listed }) < `:number.integer MAXCEILINGS`,
+        ]
+        ifs {
+            k == :fastCrushAndRaise => {
+                set r.crush = true
+                set r.topheight = ceiling(s)
+                set r.bottomheight = floor(s) + (8 * FRACUNIT)
+                set r.speed = SPEED * 2
+            }
+            k == :raiseToHighest => {
+                set r.topheight = sectors.highest_ceiling(s)
+                set r.at = ::up::
+            }
+            k == :lowerToFloor => {
+                set r.bottomheight = floor(s)
+            }
+            else => {
+                if crusher {
+                    set r.crush = true
+                    set r.topheight = ceiling(s)
                 }
-            } with {
-                loop {
-                    val e = await :save.collect
-                    loop slot, r in iter.kv(recs) {
-                        val p = data.at(ceils[slot])
-                        if (p != nil) && (p != ::done::) {
-                            val c = data.copy(r)
-                            set c.at = p
-                            set e.out[slot] = c
-                        }
-                    }
-                }
+                set r.bottomheight = floor(s) + (8 * FRACUNIT)
             }
         }
+        movers.new(r)
     }
+    some
 }
 
-[]
+set movers.KINDS[:Ceiling] = Ceiling
+
+[ KINDS = KINDS, tagged = tagged, stop = stop ]

@@ -24,6 +24,7 @@ val collide = import "../collide.atm"
 val sight = import "../sight.atm"
 val tb = import "../table.atm"
 val rows = import "../rows.atm"
+val switches = import "../specials/switches.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -225,7 +226,7 @@ func step (s) {
                         var good = false
                         loop {
                             until `:boolean numspechit-- == 0`
-                            if `:boolean P_UseSpecialLine(MO($s:int), spechit[numspechit], 0)` {
+                            if switches.use(`:number.integer spechit[numspechit] - lines`, s, 0) {
                                 set good = true
                             }
                         }

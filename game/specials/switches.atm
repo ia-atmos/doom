@@ -17,13 +17,19 @@
 ;; array as a thing (whether the sound is heard, and so M_Random, depends
 ;; on it).
 ;;
-;; p_switch.c leaves the build. P_UpdateSpecials of p_spec.c is this
-;; module's (lines.atm includes p_spec.c).
+;; p_switch.c leaves the build.
 
-import iter, vector, data
+import iter, data
 import "../thinkers.atm"
-val anims = import "anims.atm"
+val objs = import "../objs.atm"
 val world = import "../world.atm"
+val anims = import "anims.atm"
+val sectors = import "sectors.atm"
+val lights = import "lights.atm"
+val doors = import "doors.atm"
+val plats = import "plats.atm"
+val ceilings = import "ceilings.atm"
+val floors = import "floors.atm"
 
 ```:prelude.c
 #include "deh_main.h"
@@ -41,44 +47,10 @@ button_t buttonlist[MAXBUTTONS];
 static AVal SW_INIT = A_NIL_INIT;
 void P_InitSwitchList (void) { doom_fn(SW_INIT, 0); }
 
-// The task of this module, to which the events of C go (doom_emit_to_v).
-static AVal SW_TASK = A_NIL_INIT;
-static int SW_ON = 0;           // while the task lives (it is kept with no reference)
-
-// The thing that uses a line, during P_UseSpecialLine: a pointer, which
-// a number of the program cannot hold (integers of 32 bits).
-static mobj_t* sw_thing;
-
-void P_ChangeSwitchTexture (line_t* line, int again) {
-    AVal e = doom_evt("switch.ev.change");
-    doom_evt_int(e, "line", line - lines);
-    doom_evt_int(e, "again", again);
-    if (SW_ON) doom_emit_to_v(SW_TASK, e); else a_dec(e);
-}
-
-void P_StartButton (line_t* line, bwhere_e w, int texture, int time) {
-    AVal e = doom_evt("switch.ev.button");
-    doom_evt_int(e, "line", line - lines);
-    doom_evt_int(e, "where", w);
-    doom_evt_int(e, "texture", texture);
-    doom_evt_int(e, "time", time);
-    if (SW_ON) doom_emit_to_v(SW_TASK, e); else a_dec(e);
-}
-
+// For the test platform.
+static AVal SW_USE = A_NIL_INIT;
 boolean P_UseSpecialLine (mobj_t* thing, line_t* line, int side) {
-    mobj_t* old = sw_thing;
-    sw_thing = thing;
-    AVal e = doom_evt("switch.ev.use");
-    doom_evt_int(e, "line", line - lines);
-    doom_evt_int(e, "player", thing->player != NULL);
-    doom_evt_int(e, "side", side);
-    int r = SW_ON ? doom_call_to(SW_TASK, e) : (a_dec(e), 0);
-    sw_thing = old;
-    return r;
-}
-
-void P_UpdateSpecials (void) {
-    if (SW_ON) doom_emit_to(SW_TASK, "specials.tic");
+    return doom_fn(SW_USE, 3, (int) (line - lines), th_find(thing), side);
 }
 
 // A place of buttonlist, as the program has it.
@@ -95,7 +67,7 @@ static void sw_button (int i, int line, int where, int tex, int timer) {
 }
 
 // The texture of the front side of a line: 0 top, 1 middle, 2 bottom.
-static int* sw_texture (int l, int where) {
+static short* sw_texture (int l, int where) {
     side_t* s = &sides[lines[l].sidenum[0]];
     return (where == 0) ? &s->toptexture :
            (where == 1) ? &s->midtexture : &s->bottomtexture;
@@ -146,6 +118,7 @@ func init () {
 }
 `SW_INIT = $init; a_inc(SW_INIT);`
 
+val tag_of = sectors.tag_of
 func special (l)    { world.L[l].special }
 func texture (l, w) { `:number.integer *sw_texture($l:int, $w:int)` }
 func set_texture (l, w, t) { `*sw_texture($l:int, $w:int) = $t:int;` }
@@ -205,66 +178,68 @@ func change (l, again) {
     }
 }
 
-;; What a line does when it is used: special -> [again, action]. The
-;; action is the function of C that the line calls, and says whether the
-;; switch changes.
-func ev (f) { f != 0 }
+;; The donut, of lines.atm, which imports this module.
+pin DONUT = [start = nil]
+
+;; What a line does when the player `p` (nil: a monster) uses it: special ->
+;; [again, action]. The action says if it started something: the switch
+;; changes.
 val USE = [
-    .[7]   = [false, \(l) { ev(`:number.integer EV_BuildStairs(&lines[$l:int], build8)`) }],
-    .[9]   = [false, \(l) { ev(`:number.integer EV_DoDonut(&lines[$l:int])`) }],
-    .[14]  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 32)`) }],
-    .[15]  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 24)`) }],
-    .[18]  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorToNearest)`) }],
-    .[20]  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseToNearestAndChange, 0)`) }],
-    .[21]  = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], downWaitUpStay, 0)`) }],
-    .[23]  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloorToLowest)`) }],
-    .[29]  = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_normal)`) }],
-    .[41]  = [false, \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], lowerToFloor)`) }],
-    .[71]  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], turboLower)`) }],
-    .[49]  = [false, \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], crushAndRaise)`) }],
-    .[50]  = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_close)`) }],
-    .[55]  = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorCrush)`) }],
-    .[101] = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor)`) }],
-    .[102] = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloor)`) }],
-    .[103] = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_open)`) }],
-    .[111] = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeRaise)`) }],
-    .[112] = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeOpen)`) }],
-    .[113] = [false, \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeClose)`) }],
-    .[122] = [false, \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], blazeDWUS, 0)`) }],
-    .[127] = [false, \(l) { ev(`:number.integer EV_BuildStairs(&lines[$l:int], turbo16)`) }],
-    .[131] = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorTurbo)`) }],
-    .[133] = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    .[135] = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    .[137] = [false, \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    .[140] = [false, \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor512)`) }],
-    .[42]  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_close)`) }],
-    .[43]  = [true,  \(l) { ev(`:number.integer EV_DoCeiling(&lines[$l:int], lowerToFloor)`) }],
-    .[45]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloor)`) }],
-    .[60]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], lowerFloorToLowest)`) }],
-    .[61]  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_open)`) }],
-    .[62]  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], downWaitUpStay, 1)`) }],
-    .[63]  = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_normal)`) }],
-    .[64]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloor)`) }],
-    .[66]  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 24)`) }],
-    .[67]  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseAndChange, 32)`) }],
-    .[65]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorCrush)`) }],
-    .[68]  = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], raiseToNearestAndChange, 0)`) }],
-    .[69]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorToNearest)`) }],
-    .[70]  = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], turboLower)`) }],
-    .[114] = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeRaise)`) }],
-    .[115] = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeOpen)`) }],
-    .[116] = [true,  \(l) { ev(`:number.integer EV_DoDoor(&lines[$l:int], vld_blazeClose)`) }],
-    .[123] = [true,  \(l) { ev(`:number.integer EV_DoPlat(&lines[$l:int], blazeDWUS, 0)`) }],
-    .[132] = [true,  \(l) { ev(`:number.integer EV_DoFloor(&lines[$l:int], raiseFloorTurbo)`) }],
-    .[99]  = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    .[134] = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    .[136] = [true,  \(l) { ev(`:number.integer EV_DoLockedDoor(&lines[$l:int], vld_blazeOpen, sw_thing)`) }],
-    .[138] = [true,  \(l) {
-        `EV_LightTurnOn(&lines[$l:int], 255);`
+    .[7]   = [false, \(l, p) { floors.stairs(tag_of(l), false) }],
+    .[9]   = [false, \(l, p) { DONUT.start(l) }],
+    .[14]  = [false, \(l, p) { plats.tagged(l, :raiseAndChange, 32) }],
+    .[15]  = [false, \(l, p) { plats.tagged(l, :raiseAndChange, 24) }],
+    .[18]  = [false, \(l, p) { floors.tagged(tag_of(l), :raiseFloorToNearest, l) }],
+    .[20]  = [false, \(l, p) { plats.tagged(l, :raiseToNearestAndChange, 0) }],
+    .[21]  = [false, \(l, p) { plats.tagged(l, :downWaitUpStay, 0) }],
+    .[23]  = [false, \(l, p) { floors.tagged(tag_of(l), :lowerFloorToLowest, l) }],
+    .[29]  = [false, \(l, p) { doors.tagged(tag_of(l), :normal) }],
+    .[41]  = [false, \(l, p) { ceilings.tagged(l, :lowerToFloor) }],
+    .[71]  = [false, \(l, p) { floors.tagged(tag_of(l), :turboLower, l) }],
+    .[49]  = [false, \(l, p) { ceilings.tagged(l, :crushAndRaise) }],
+    .[50]  = [false, \(l, p) { doors.tagged(tag_of(l), :close) }],
+    .[55]  = [false, \(l, p) { floors.tagged(tag_of(l), :raiseFloorCrush, l) }],
+    .[101] = [false, \(l, p) { floors.tagged(tag_of(l), :raiseFloor, l) }],
+    .[102] = [false, \(l, p) { floors.tagged(tag_of(l), :lowerFloor, l) }],
+    .[103] = [false, \(l, p) { doors.tagged(tag_of(l), :open) }],
+    .[111] = [false, \(l, p) { doors.tagged(tag_of(l), :blazeRaise) }],
+    .[112] = [false, \(l, p) { doors.tagged(tag_of(l), :blazeOpen) }],
+    .[113] = [false, \(l, p) { doors.tagged(tag_of(l), :blazeClose) }],
+    .[122] = [false, \(l, p) { plats.tagged(l, :blazeDWUS, 0) }],
+    .[127] = [false, \(l, p) { floors.stairs(tag_of(l), true) }],
+    .[131] = [false, \(l, p) { floors.tagged(tag_of(l), :raiseFloorTurbo, l) }],
+    .[133] = [false, \(l, p) { doors.locked(l, :blazeOpen, p) }],
+    .[135] = [false, \(l, p) { doors.locked(l, :blazeOpen, p) }],
+    .[137] = [false, \(l, p) { doors.locked(l, :blazeOpen, p) }],
+    .[140] = [false, \(l, p) { floors.tagged(tag_of(l), :raiseFloor512, l) }],
+    .[42]  = [true,  \(l, p) { doors.tagged(tag_of(l), :close) }],
+    .[43]  = [true,  \(l, p) { ceilings.tagged(l, :lowerToFloor) }],
+    .[45]  = [true,  \(l, p) { floors.tagged(tag_of(l), :lowerFloor, l) }],
+    .[60]  = [true,  \(l, p) { floors.tagged(tag_of(l), :lowerFloorToLowest, l) }],
+    .[61]  = [true,  \(l, p) { doors.tagged(tag_of(l), :open) }],
+    .[62]  = [true,  \(l, p) { plats.tagged(l, :downWaitUpStay, 1) }],
+    .[63]  = [true,  \(l, p) { doors.tagged(tag_of(l), :normal) }],
+    .[64]  = [true,  \(l, p) { floors.tagged(tag_of(l), :raiseFloor, l) }],
+    .[66]  = [true,  \(l, p) { plats.tagged(l, :raiseAndChange, 24) }],
+    .[67]  = [true,  \(l, p) { plats.tagged(l, :raiseAndChange, 32) }],
+    .[65]  = [true,  \(l, p) { floors.tagged(tag_of(l), :raiseFloorCrush, l) }],
+    .[68]  = [true,  \(l, p) { plats.tagged(l, :raiseToNearestAndChange, 0) }],
+    .[69]  = [true,  \(l, p) { floors.tagged(tag_of(l), :raiseFloorToNearest, l) }],
+    .[70]  = [true,  \(l, p) { floors.tagged(tag_of(l), :turboLower, l) }],
+    .[114] = [true,  \(l, p) { doors.tagged(tag_of(l), :blazeRaise) }],
+    .[115] = [true,  \(l, p) { doors.tagged(tag_of(l), :blazeOpen) }],
+    .[116] = [true,  \(l, p) { doors.tagged(tag_of(l), :blazeClose) }],
+    .[123] = [true,  \(l, p) { plats.tagged(l, :blazeDWUS, 0) }],
+    .[132] = [true,  \(l, p) { floors.tagged(tag_of(l), :raiseFloorTurbo, l) }],
+    .[99]  = [true,  \(l, p) { doors.locked(l, :blazeOpen, p) }],
+    .[134] = [true,  \(l, p) { doors.locked(l, :blazeOpen, p) }],
+    .[136] = [true,  \(l, p) { doors.locked(l, :blazeOpen, p) }],
+    .[138] = [true,  \(l, p) {
+        lights.bright(tag_of(l), 255)
         true
     }],
-    .[139] = [true,  \(l) {
-        `EV_LightTurnOn(&lines[$l:int], 35);`
+    .[139] = [true,  \(l, p) {
+        lights.bright(tag_of(l), 35)
         true
     }],
 ]
@@ -273,14 +248,16 @@ val USE = [
 val DOORS = &[.[1]=true, .[26]=true, .[27]=true, .[28]=true, .[31]=true, .[32]=true,
               .[33]=true, .[34]=true, .[117]=true, .[118]=true]
 
-;; P_UseSpecialLine: false if the line does nothing for that thing.
-func use (l, player, side) {
+;; P_UseSpecialLine: the thing `s` uses the line `l`, from `side`; false if
+;; the line does nothing for that thing.
+func use (l, s, side) {
     val sp = special(l)
+    val p = objs.T[s].player
     ifs {
         (side != 0) && (sp != 124) => false
-        !player && (`:boolean lines[$l:int].flags & ML_SECRET` || !((sp == 1) || (sp == 32) || (sp == 33) || (sp == 34))) => false
+        (p == nil) && (`:boolean lines[$l:int].flags & ML_SECRET` || !((sp == 1) || (sp == 32) || (sp == 33) || (sp == 34))) => false
         DOORS[sp] => {
-            `EV_VerticalDoor(&lines[$l:int], sw_thing);`
+            doors.vertical(l, p)
             true
         }
         sp == 11 => {
@@ -295,7 +272,7 @@ func use (l, player, side) {
         }
         else => {
             val u = USE[sp]
-            if (u != nil) && u[1](l) {
+            if (u != nil) && u[1](l, p) {
                 change(l, u[0])
             }
             true
@@ -335,44 +312,31 @@ func update () {
     }
 }
 
-spawn {
-    val me = pub
-    `SW_TASK = $me; SW_ON = 1;`
-    defer { `SW_ON = 0;` }
-    loop {
-        val e = await <:switch.ev || :specials.tic || :thinkers.reset || :save.collect>
-        match tag(e) {
-            :specials.tic => update()
-            :thinkers.reset => {
-                ;; a level starts or a game is loaded: P_SpawnSpecials
-                ;; clears buttonlist (a button is not saved)
-                loop i in MAXBUTTONS {
-                    set BUTTONS[i] = false
-                }
-            }
-            :save.collect => {
-                loop i in MAXBUTTONS {
-                    if BUTTONS[i] {
-                        set e.buttons[i] = data.copy(BUTTONS[i])
-                    }
-                }
-            }
-            :switch.ev.restore => {                ;; the buttons of a save
-                loop i in MAXBUTTONS {
-                    val b = e.buttons[i]
-                    set BUTTONS[i] = if !b => false => data.copy(b)
-                    mirror(i)
-                }
-            }
-            :switch.ev.change => change(e.line, e.again != 0)
-            :switch.ev.button => button(e.line, e.where, e.texture, e.time)
-            :switch.ev.use => {
-                if use(e.line, e.player != 0, e.side) {
-                    `doom_ret = 1;`
-                }
-            }
-        }
+`SW_USE = $use; a_inc(SW_USE);`
+
+;; A level starts, or a game is loaded.
+func reset () {
+    loop i in MAXBUTTONS {
+        set BUTTONS[i] = false
+        mirror(i)
     }
 }
 
-[]
+;; The buttons of a save: place -> record.
+func save () {
+    val v = []
+    loop i, b in BUTTONS {
+        if b {
+            set v[i] = data.copy(b)
+        }
+    }
+    v
+}
+func load (v) {
+    loop i in MAXBUTTONS {
+        set BUTTONS[i] = if v[i] => data.copy(v[i]) => false
+        mirror(i)
+    }
+}
+
+[ use = use, change = change, update = update, DONUT = DONUT, reset = reset, save = save, load = load ]

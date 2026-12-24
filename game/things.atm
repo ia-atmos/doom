@@ -33,12 +33,6 @@ val kinds = import "monsters/kinds.atm"
 
 // p_mobj.c left the build: its functions are the program's (rows.atm,
 // motion.atm, spawn.atm, this module).
-static AVal TG_RESPAWN = A_NIL_INIT;
-
-void P_RespawnSpecials (void) {
-    doom_fn(TG_RESPAWN, 0);
-}
-
 // The task of this module, to which a new thing goes.
 static AVal TG_TASK = A_NIL_INIT;
 static int TG_ON = 0;
@@ -159,8 +153,6 @@ func respawn_specials () {
     }
 }
 
-`TG_RESPAWN = $respawn_specials; a_inc(TG_RESPAWN);`
-
 ;; A monster that the program plays (monsters/body.atm): its tic (the
 ;; moves, the time of its row, the respawn in nightmare), and its life,
 ;; from the phase of its row (its birth, or a load).
@@ -236,4 +228,4 @@ spawn {
     }
 }
 
-[]
+[ respawn_specials = respawn_specials ]

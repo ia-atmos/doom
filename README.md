@@ -89,11 +89,16 @@ recorded runs, kept for the eye.
 | `frags` | The bar of a deathmatch: its frags, below zero too |
 | `fd-demo1` to `fd-demo3`, `fd-guns`, `fd-magic`, `fd-near`, `fd-vile`, `fd-pain`, `fd-map07`, `fd-brain`, `fd-ssg` | Freedoom (`./wad.sh freedoom2`): its demos, each monster of Doom 2, the arch-vile and its dead, the ends of MAP07 and of MAP30, the super shotgun |
 | `fd-tab-guns`, `fd-tab-magic`, `fd-tab-vile`, `fd-tab-brain` | The same monsters by the table of states, by a patch of DeHackEd |
+| `specials1` to `specials4` | Four of the scripts of `tst/fuzz.py` |
 
 `tst/` has some more, each with a comment at the top of its script.
 `tst/all.sh` builds and runs every suite in parallel: the program, the
 engine all in C, the reloads (a save and a load in the middle of each
 test), and the program with AddressSanitizer.
+
+`tst/fuzz.py` plays random scripts of doors, lifts, ceilings, floors,
+stairs and switches in the program and in C, whose traces must be the
+same; `tst/fuzz.py reload` compares the program with reloads and with none.
 
 `tst/bench.sh` measures tics per second, and `tst/count.sh` counts the
 instructions exactly (it needs valgrind); see [`doc/bench.md`](doc/bench.md).

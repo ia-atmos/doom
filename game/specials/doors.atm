@@ -6,24 +6,17 @@
 ;;
 ;;      :Door [slot, sector, kind, topheight, speed, topwait, topcountdown]
 ;;
-;; `kind` is the type of the door (vldoor_e, as a tag, below); `sector`
-;; the index of its sector, whose `mover` is the door (world.atm); `slot`
-;; the one of its thinker (thinkers.atm), which gives the door its tic. A
-;; door that is used gets `:use.player` or `:use.monster` from the program, to its task.
+;; `kind` is the type of the door (a tag, KINDS); `sector` the index of its
+;; sector; `slot` the one of its thinker (movers.atm), which gives the door
+;; its tic. A door that is used gets `:use.player` or `:use.monster`.
 ;;
-;; The functions of C that the rest of the engine calls (EV_DoDoor,
-;; EV_DoLockedDoor, EV_VerticalDoor) emit an event to this module, which
-;; does what they did; the two doors that a level starts with come from
-;; lines.atm.
-;;
-;; The save is game/save.atm's: each record goes into it at
-;; :save.collect with the label of its task, and comes back at
-;; :door.ev.restore, where its task starts at that label.
+;; A line of a tag opens or closes doors (`tagged`, `locked`), a thing uses
+;; one (`vertical`), and a level starts with some (`close30`, `raise5`).
 
-import iter, data, vector
 import "../thinkers.atm"
 val pls = import "../players.atm"
 val sectors = import "sectors.atm"
+val movers = import "movers.atm"
 val world = import "../world.atm"
 
 ```:prelude.c
@@ -33,43 +26,16 @@ val world = import "../world.atm"
 #include "s_sound.h"
 #include "sounds.h"
 #include "z_zone.h"
-
-static int door_player (mobj_t* thing) {
-    return (thing->player == NULL) ? -1 : (thing->player - players);
-}
-
-int EV_DoDoor (line_t* line, vldoor_e type) {
-    AVal e = doom_evt("door.ev.do");
-    doom_evt_int(e, "line", line_index(line));
-    doom_evt_int(e, "tag", line->tag);
-    doom_evt_int(e, "kind", type);
-    return doom_call(e);
-}
-
-int EV_DoLockedDoor (line_t* line, vldoor_e type, mobj_t* thing) {
-    AVal e = doom_evt("door.ev.locked");
-    doom_evt_int(e, "line", line_index(line));
-    doom_evt_int(e, "tag", line->tag);
-    doom_evt_int(e, "kind", type);
-    doom_evt_int(e, "player", door_player(thing));
-    return doom_call(e);
-}
-
-void EV_VerticalDoor (line_t* line, mobj_t* thing) {
-    AVal e = doom_evt("door.ev.vertical");
-    doom_evt_int(e, "line", line - lines);
-    doom_evt_int(e, "player", door_player(thing));
-    doom_emit_v(e);
-}
 ```
 
-;; The types of doors, in the order of vldoor_e.
+;; The types of doors, in the order of C (vldoor_e).
 val KINDS = &[:normal, :close30ThenOpen, :close, :open, :raiseIn5Mins,
               :blazeRaise, :blazeOpen, :blazeClose]
 
 val SPEED = `:number.integer VDOORSPEED`
 val WAIT  = `:number.integer VDOORWAIT`
 val TICRATE = 35
+val FRACUNIT = `:number.integer FRACUNIT`
 
 ;; The sectors and the lines, by index.
 val S = world.S
@@ -99,17 +65,7 @@ val SFX = &[
 ]
 
 ;; A door. Its tics come from its thinker; a use comes as an event.
-;; The door is over: its sector is free, its thinker goes.
-func finish (d) {
-    val slot = d.slot
-    set S[d.sector].mover = nil
-    `th_end($slot:int);`
-}
 task Door (d) {
-    val me = pub
-    val slot = d.slot
-    `th_task($slot:int, $me);`
-
     goto d.at
 
     ::opening::                     ;; up to topheight (direction 1)
@@ -123,7 +79,7 @@ task Door (d) {
                         goto ::waiting::
                     }
                     (d.kind == :close30ThenOpen) || (d.kind == :blazeOpen) || (d.kind == :open) => {
-                        finish(d)
+                        movers.finish(d)
                         goto ::ended::
                     }
                     else => nil
@@ -173,12 +129,12 @@ task Door (d) {
             match plane(d, floor, -1) {
                 :pastdest => ifs {
                     (k == :blazeRaise) || (k == :blazeClose) => {
-                        finish(d)
+                        movers.finish(d)
                         sound(sec, SFX.bdcls)
                         goto ::ended::
                     }
                     (k == :normal) || (k == :close) => {
-                        finish(d)
+                        movers.finish(d)
                         goto ::ended::
                     }
                     k == :close30ThenOpen => {
@@ -231,33 +187,30 @@ func key (p, c, msg) {
     }
 }
 
-;; A new door in the sector `s`, from the start of `state`.
-func door (s, kind, state, top, speed) {
-    val r = :Door [
-        slot = `:number.integer th_new()`,
-        sector = s, kind = kind, state = state,
-        topheight = top, speed = speed, topwait = WAIT, topcountdown = 0,
-    ]
-    set S[s].mover = r
-    r
+;; A new door in the sector `s`, that goes to the height `top`, from the
+;; label `at`.
+func new (s, kind, at, top, speed) {
+    movers.new(:Door [
+        sector = s, kind = kind, at = at, topheight = top, speed = speed,
+        topwait = WAIT, topcountdown = 0,
+    ])
 }
 
-;; A door line used by the player `p` (-1: a monster) while another
+;; A door line used by the player `p` (nil: a monster) while another
 ;; special, `m`, moves its sector: the original read and wrote the struct
 ;; of that one as a door, whose direction (-1: it goes down) fell, on a
 ;; build of 64 bits, on the count of a lift, on the speed of a ceiling, on
 ;; the texture of a floor and the 16 bits after it (`high`: all ones).
 func foreign (m, p) {
-    val slot = m.slot
     val down = match tag(m) {
         :Plat    => m.count == -1
         :Ceiling => m.speed == -1
         :Floor   => (m.texture == -1) && m.high
     }
-    if !down && (p < 0) {
+    if !down && !p {
         return(nil)                     ;; a monster never closes a door
     }
-    if (tag(m) == :Plat) && !down && !`:boolean th_stopped($slot:int)` {
+    if (tag(m) == :Plat) && !down && !movers.stopped(m) {
         set m.wait = -1                 ;; the original knew the lifts
         return(nil)
     }
@@ -275,145 +228,109 @@ func foreign (m, p) {
     }
 }
 
-;; The doors of a level, in one pool, until the list of C is emptied.
-spawn {
-    loop {
-        pin ts = tasks()
-        val recs = []                   ;; slot -> record
-        val doors = []                  ;; slot -> task
-        watching :thinkers.reset {
-            par {
-                loop {
-                    val e = await :door.ev
-                    val news = []       ;; the records to spawn, in order
-                    match tag(e) {
-                        ;; EV_DoLockedDoor: a key, then EV_DoDoor
-                        \{ (it == :door.ev.locked) || (it == :door.ev.do) } => {
-                            val l = e.line
-                            val p = e.player
-                            val sp = if l >= 0 => L[l].special => 0
-                            val ok = (tag(e) == :door.ev.do) || ((p >= 0) && ifs {
-                                (sp == 99) || (sp == 133) => key(p, 0, `:bytes PD_BLUEO`)
-                                (sp == 134) || (sp == 135) => key(p, 2, `:bytes PD_REDO`)
-                                (sp == 136) || (sp == 137) => key(p, 1, `:bytes PD_YELLOWO`)
-                                else => true
-                            })
-                            if ok {
-                                val k = KINDS[e.kind]
-                                var s = sectors.tagged(e.tag, -1)
-                                loop {
-                                    until s < 0
-                                    if !S[s].mover {
-                                        `doom_ret = 1;`
-                                        val low = sectors.lowest_ceiling(s) - (4 * `:number.integer FRACUNIT`)
-                                        val r = ifs {
-                                            k == :blazeClose => door(s, k, ::closing::, low, SPEED * 4)
-                                            k == :close => door(s, k, ::closing::, low, SPEED)
-                                            k == :close30ThenOpen => door(s, k, ::closing::, ceiling(s), SPEED)
-                                            (k == :blazeRaise) || (k == :blazeOpen) => door(s, k, ::opening::, low, SPEED * 4)
-                                            else => door(s, k, ::opening::, low, SPEED)
-                                        }
-                                        ifs {
-                                            k == :blazeClose => sound(s, SFX.bdcls)
-                                            (k == :close) || (k == :close30ThenOpen) => sound(s, SFX.cls)
-                                            (k == :blazeRaise) || (k == :blazeOpen) => { if low != ceiling(s) { sound(s, SFX.bdopn) } }
-                                            (k == :normal) || (k == :open) => { if low != ceiling(s) { sound(s, SFX.opn) } }
-                                            else => nil
-                                        }
-                                        vector.insert(news, r)
-                                    }
-                                    set s = sectors.tagged(e.tag, s)
-                                }
-                            }
-                        }
-
-                        ;; EV_VerticalDoor: a door that a thing uses
-                        :door.ev.vertical => {
-                            val l = e.line
-                            val sp = L[l].special
-                            val p = e.player
-                            val ok = ifs {
-                                (sp == 26) || (sp == 32) => (p >= 0) && key(p, 0, `:bytes PD_BLUEK`)
-                                (sp == 27) || (sp == 34) => (p >= 0) && key(p, 1, `:bytes PD_YELLOWK`)
-                                (sp == 28) || (sp == 33) => (p >= 0) && key(p, 2, `:bytes PD_REDK`)
-                                else => true
-                            }
-                            if ok {
-                                val s = behind(l)
-                                val m = S[s].mover
-                                val raise = (sp == 1) || (sp == 26) || (sp == 27) || (sp == 28) || (sp == 117)
-                                ifs {
-                                    m && raise && (tag(m) == :Door) => {
-                                        val slot = m.slot
-                                        val who = if p >= 0 => "use.player" => "use.monster"
-                                        `th_emit($slot:int, $who:text);`
-                                    }
-                                    m && raise => foreign(m, p)
-                                    else => {
-                                        sound(s, if (sp == 117) || (sp == 118) => SFX.bdopn => SFX.opn)
-                                        val k = ifs {
-                                            (sp == 1) || (sp == 26) || (sp == 27) || (sp == 28) => :normal
-                                            (sp == 31) || (sp == 32) || (sp == 33) || (sp == 34) => :open
-                                            sp == 117 => :blazeRaise
-                                            sp == 118 => :blazeOpen
-                                            else => nil
-                                        }
-                                        if (sp == 31) || (sp == 32) || (sp == 33) || (sp == 34) || (sp == 118) {
-                                            world.line_special(l, 0)
-                                        }
-                                        val speed = if (sp == 117) || (sp == 118) => SPEED * 4 => SPEED
-                                        val r = door(s, k, ::opening::, sectors.lowest_ceiling(s) - (4 * `:number.integer FRACUNIT`), speed)
-                                        vector.insert(news, r)
-                                    }
-                                }
-                            }
-                        }
-
-                        ;; the doors that a level starts with
-                        :door.ev.close30 => {
-                            val s = e.sector
-                            val r = door(s, :normal, ::waiting::, 0, SPEED)
-                            world.set_special(s, 0)
-                            set r.topwait = 0
-                            set r.topcountdown = 30 * TICRATE
-                            vector.insert(news, r)
-                        }
-                        :door.ev.raise5 => {
-                            val s = e.sector
-                            val r = door(s, :raiseIn5Mins, ::delay::, sectors.lowest_ceiling(s) - (4 * `:number.integer FRACUNIT`), SPEED)
-                            world.set_special(s, 0)
-                            set r.topcountdown = 5 * 60 * TICRATE
-                            vector.insert(news, r)
-                        }
-
-                        ;; a door of a save (save.atm), at its label
-                        :door.ev.restore => {
-                            val r = data.copy(e.rec)
-                            set r.slot = `:number.integer th_new()`
-                            set S[r.sector].mover = r
-                            vector.insert(news, r)
-                        }
-                    }
-                    loop r in iter.v(news) {
-                        set recs[r.slot] = r
-                        set doors[r.slot] = spawn @ts Door(r)
-                    }
-                }
-            } with {
-                loop {
-                    val e = await :save.collect
-                    loop slot, r in iter.kv(recs) {
-                        val p = data.at(doors[slot])
-                        if (p != nil) && (p != ::done::) {
-                            val c = data.copy(r)
-                            set c.at = p
-                            set e.out[slot] = c
-                        }
-                    }
-                }
+;; EV_DoDoor: a door of the kind `k` in each free sector of the tag; true if
+;; one started.
+func tagged (tag_, k) {
+    var some = false
+    loop _, s in sectors.free(tag_) {
+        set some = true
+        val top = sectors.lowest_ceiling(s) - (4 * FRACUNIT)
+        val moves = top != ceiling(s)
+        match k {
+            :blazeClose => {
+                new(s, k, ::closing::, top, SPEED * 4)
+                sound(s, SFX.bdcls)
+            }
+            :close => {
+                new(s, k, ::closing::, top, SPEED)
+                sound(s, SFX.cls)
+            }
+            :close30ThenOpen => {
+                new(s, k, ::closing::, ceiling(s), SPEED)
+                sound(s, SFX.cls)
+            }
+            \{ (it == :blazeRaise) || (it == :blazeOpen) } => {
+                new(s, k, ::opening::, top, SPEED * 4)
+                if moves { sound(s, SFX.bdopn) }
+            }
+            else => {
+                new(s, k, ::opening::, top, SPEED)
+                if moves && (k != :raiseIn5Mins) { sound(s, SFX.opn) }
             }
         }
     }
+    some
 }
 
-[]
+;; EV_DoLockedDoor: the same, by a line whose special asks for a key of the
+;; player `p` (nil: a monster).
+func locked (l, k, p) {
+    val sp = L[l].special
+    val ok = p && ifs {
+        (sp == 99) || (sp == 133)  => key(p, 0, `:bytes PD_BLUEO`)
+        (sp == 134) || (sp == 135) => key(p, 2, `:bytes PD_REDO`)
+        (sp == 136) || (sp == 137) => key(p, 1, `:bytes PD_YELLOWO`)
+        else => true
+    }
+    ok && tagged(sectors.tag_of(l), k)
+}
+
+;; EV_VerticalDoor: the door behind the line `l`, used by the player `p`
+;; (nil: a monster), by the special of the line: what it opens (`k`),
+;; its key (`key`: the color), and if one that moves is told.
+val VERTICAL = [
+    .[1]   = [k = :normal, again = true],
+    .[26]  = [k = :normal, again = true, color = 0],
+    .[27]  = [k = :normal, again = true, color = 1],
+    .[28]  = [k = :normal, again = true, color = 2],
+    .[31]  = [k = :open],
+    .[32]  = [k = :open, color = 0],
+    .[33]  = [k = :open, color = 2],
+    .[34]  = [k = :open, color = 1],
+    .[117] = [k = :blazeRaise, again = true, fast = true],
+    .[118] = [k = :blazeOpen, fast = true],
+]
+val KEYS = [`:bytes PD_BLUEK`, `:bytes PD_YELLOWK`, `:bytes PD_REDK`]
+func vertical (l, p) {
+    val v = VERTICAL[L[l].special]
+    if v.color && !(p && key(p, v.color, KEYS[v.color])) {
+        return(nil)
+    }
+    val s = behind(l)
+    val m = S[s].mover
+    if m && v.again {
+        if tag(m) == :Door {
+            movers.tell(m, if p => :use.player => :use.monster)
+        } else {
+            foreign(m, p)
+        }
+        return(nil)
+    }
+    sound(s, if v.fast => SFX.bdopn => SFX.opn)
+    if !v.again {
+        world.line_special(l, 0)
+    }
+    new(s, v.k, ::opening::, sectors.lowest_ceiling(s) - (4 * FRACUNIT), if v.fast => SPEED * 4 => SPEED)
+}
+
+;; The doors that a level starts with: one that closes after 30 seconds, and
+;; one that opens after 5 minutes.
+func close30 (s) {
+    world.set_special(s, 0)
+    movers.new(:Door [
+        sector = s, kind = :normal, at = ::waiting::, topheight = 0, speed = SPEED,
+        topwait = 0, topcountdown = 30 * TICRATE,
+    ])
+}
+func raise5 (s) {
+    world.set_special(s, 0)
+    movers.new(:Door [
+        sector = s, kind = :raiseIn5Mins, at = ::delay::,
+        topheight = sectors.lowest_ceiling(s) - (4 * FRACUNIT), speed = SPEED,
+        topwait = WAIT, topcountdown = 5 * 60 * TICRATE,
+    ])
+}
+
+set movers.KINDS[:Door] = Door
+
+[ KINDS = KINDS, tagged = tagged, locked = locked, vertical = vertical, close30 = close30, raise5 = raise5 ]

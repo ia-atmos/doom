@@ -35,6 +35,23 @@ func tagged (t, s) {
     return(-1)
 }
 
+;; The sectors of the tag `t` that no special moves.
+func free (t) {
+    val v = []
+    var s = tagged(t, -1)
+    loop {
+        until s < 0
+        if !S[s].mover {
+            set v[+] = s
+        }
+        set s = tagged(t, s)
+    }
+    v
+}
+
+;; The tag of the line `l`.
+func tag_of (l) { `:number.integer lines[$l:int].tag` }
+
 ;; The lines of the sector `s`: how many, and the index of the line `i`.
 func count (s)   { `:number.integer sectors[$s:int].linecount` }
 func line (s, i) { `:number.integer sectors[$s:int].lines[$i:int] - lines` }
@@ -140,6 +157,8 @@ func move_plane (s, plane, speed, dest, crush, dir) {
 
 [
     tagged          = tagged,
+    free            = free,
+    tag_of          = tag_of,
     across          = across,
     count           = count,
     line            = line,

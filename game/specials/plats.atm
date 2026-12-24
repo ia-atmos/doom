@@ -6,19 +6,17 @@
 ;;      :Plat [slot, sector, kind, speed, low, high, wait, count, crush,
 ;;             tag, at]
 ;;
-;; (`at`: the path where the task starts: its first label, or the label
-;; of a save.)
-;;
 ;; A lift in stasis (stopped by a line) is one whose thinker is stopped:
 ;; its task gets no tic and stays at its label, which says where it went
 ;; (C kept it in oldstatus). A level has up to 30 lifts at a time (the
-;; array activeplats of C). The `mover` of its sector is the lift
-;; (world.atm), which a door line used there changes (doors.atm).
+;; array activeplats of C). A door line used in its sector changes it
+;; (doors.atm).
 
-import iter, bit, vector, math, data
+import bit, math
 import "../thinkers.atm"
 val rnd = import "../random.atm"
 val sectors = import "sectors.atm"
+val movers = import "movers.atm"
 val world = import "../world.atm"
 
 ```:prelude.c
@@ -27,29 +25,9 @@ val world = import "../world.atm"
 #include "s_sound.h"
 #include "sounds.h"
 #include "z_zone.h"
-
-int EV_DoPlat (line_t* line, plattype_e type, int amount) {
-    AVal e = doom_evt("plat.ev.do");
-    doom_evt_int(e, "line", line - lines);
-    doom_evt_int(e, "kind", type);
-    doom_evt_int(e, "amount", amount);
-    return doom_call(e);
-}
-
-void EV_StopPlat (line_t* line) {
-    AVal e = doom_evt("plat.ev.stop");
-    doom_evt_int(e, "tag", line->tag);
-    doom_emit_v(e);
-}
-
-void P_ActivateInStasis (int tag) {
-    AVal e = doom_evt("plat.ev.start");
-    doom_evt_int(e, "tag", tag);
-    doom_emit_v(e);
-}
 ```
 
-;; The types of lifts, in the order of plattype_e; where one that goes for
+;; The types of lifts, in the order of C (plattype_e); where one that goes for
 ;; ever starts, by chance.
 val KINDS  = &[:perpetualRaise, :downWaitUpStay, :raiseAndChange,
                :raiseToNearestAndChange, :blazeDWUS]
@@ -75,26 +53,7 @@ func plane (r, dest, crush, dir) {
 }
 
 ;; A lift. Its tics come from its thinker, while it is not in stasis.
-var active = 0
-func new (r) {
-    set active += 1
-    if active > `:number.integer MAXPLATS` {
-        `I_Error("P_AddActivePlat: no more plats!");`
-    }
-    set r.slot = `:number.integer th_new()`
-    set S[r.sector].mover = r
-}
-func finish (r) {
-    val slot = r.slot
-    set active -= 1
-    set S[r.sector].mover = nil
-    `th_end($slot:int);`
-}
 task Plat (r) {
-    val me = pub
-    val slot = r.slot
-    `th_task($slot:int, $me);`
-
     goto r.at
 
     ::up::
@@ -117,7 +76,7 @@ task Plat (r) {
                 val k = r.kind
                 val old = `:boolean gameversion > exe_doom_1_2`
                 if (k == :blazeDWUS) || (k == :downWaitUpStay) || (k == :raiseAndChange) || ((k == :raiseToNearestAndChange) && old) {
-                    finish(r)
+                    movers.finish(r)
                     goto ::ended::
                 }
                 goto ::waiting::
@@ -155,124 +114,71 @@ task Plat (r) {
     nil
 }
 
-;; EV_StopPlat, P_ActivateInStasis: the lifts of a tag stop (`halt`), or
-;; go on from where they stopped.
-func stop (recs, plats, t, halt) {
-    val n = if halt => 1 => 0
-    loop slot, r in iter.kv(recs) {
-        val p = data.at(plats[slot])
-        val live = (p != nil) && (p != ::done::)
-        if live && (r.tag == t) && (`:boolean th_stopped($slot:int)` != halt) {
-            `th_stop($slot:int, $n:int);`
-        }
+;; EV_StopPlat, P_ActivateInStasis: the lifts of a tag stop (`halt`), or go
+;; on from where they stopped.
+func stop (t, halt) {
+    val those = movers.all(:Plat, \(r) { (r.tag == t) && (movers.stopped(r) != halt) })
+    loop _, r in those {
+        movers.stop(r, halt)
     }
 }
 
-;; The lifts of a level, in one pool, until the list of C is emptied.
-spawn {
-    loop {
-        pin ts = tasks()
-        val recs = []                   ;; slot -> record
-        val plats = []                  ;; slot -> task
-        set active = 0
-
-        watching :thinkers.reset {
-            par {
-                loop {
-                    val e = await :plat.ev
-                    val news = []       ;; the records to spawn, in order
-                    match tag(e) {
-                        :plat.ev.do => {
-                            val k = KINDS[e.kind]
-                            val l = e.line
-                            if k == :perpetualRaise {
-                                stop(recs, plats, `:number.integer lines[$l:int].tag`, false)
-                            }
-                            var s = sectors.tagged(`:number.integer lines[$l:int].tag`, -1)
-                            loop {
-                                until s < 0
-                                if !S[s].mover {
-                                    `doom_ret = 1;`
-                                    val r = :Plat [
-                                        sector = s, kind = k,
-                                        crush = false, count = 0,
-                                        tag = `:number.integer lines[$l:int].tag`,
-                                        low = 0, high = 0, wait = 0,
-                                    ]
-                                    new(r)
-                                    ifs {
-                                        k == :raiseToNearestAndChange => {
-                                            set r.speed = SPEED // 2
-                                            world.set_flat(s, world.L[l].front.flat)
-                                            set r.high = sectors.next_floor(s)
-                                            set r.at = ::up::
-                                            world.set_special(s, 0)
-                                            sound(s, SFX.move)
-                                        }
-                                        k == :raiseAndChange => {
-                                            set r.speed = SPEED // 2
-                                            world.set_flat(s, world.L[l].front.flat)
-                                            set r.high = floor(s) + (e.amount * FRACUNIT)
-                                            set r.at = ::up::
-                                            sound(s, SFX.move)
-                                        }
-                                        (k == :downWaitUpStay) || (k == :blazeDWUS) => {
-                                            set r.speed = if k == :blazeDWUS => SPEED * 8 => SPEED * 4
-                                            set r.low = math.min(sectors.lowest_floor(s), floor(s))
-                                            set r.high = floor(s)
-                                            set r.wait = WAIT
-                                            set r.at = ::down::
-                                            sound(s, SFX.start)
-                                        }
-                                        k == :perpetualRaise => {
-                                            set r.speed = SPEED
-                                            set r.low = math.min(sectors.lowest_floor(s), floor(s))
-                                            set r.high = math.max(sectors.highest_floor(s), floor(s))
-                                            set r.wait = WAIT
-                                            set r.at = STATUS[bit.and(random(), 1)]
-                                            sound(s, SFX.start)
-                                        }
-                                    }
-                                    vector.insert(news, r)
-                                }
-                                set s = sectors.tagged(`:number.integer lines[$l:int].tag`, s)
-                            }
-                        }
-                        :plat.ev.stop  => stop(recs, plats, e.tag, true)
-                        :plat.ev.start => stop(recs, plats, e.tag, false)
-
-                        ;; a lift of a save (save.atm), at its label
-                        :plat.ev.restore => {
-                            val r = data.copy(e.rec)
-                            new(r)
-                            if r.stopped {
-                                val slot = r.slot
-                                `th_stop($slot:int, 1);`
-                            }
-                            set r.stopped = nil
-                            vector.insert(news, r)
-                        }
-                    }
-                    loop r in iter.v(news) {
-                        set recs[r.slot] = r
-                        set plats[r.slot] = spawn @ts Plat(r)
-                    }
-                }
-            } with {
-                loop {
-                    val e = await :save.collect
-                    loop slot, r in iter.kv(recs) {
-                        val p = data.at(plats[slot])
-                        if (p != nil) && (p != ::done::) {
-                            val c = data.copy(r)
-                            set c.at = p
-                            set e.out[slot] = c
-                        }
-                    }
-                }
+;; EV_DoPlat: a lift of the kind `k` in each free sector of the tag of the
+;; line `l` (`amount`: how much one of :raiseAndChange rises); true if one
+;; started.
+func tagged (l, k, amount) {
+    val t = sectors.tag_of(l)
+    if k == :perpetualRaise {
+        stop(t, false)
+    }
+    var some = false
+    loop _, s in sectors.free(t) {
+        set some = true
+        if #movers.all(:Plat, \{ true }) >= `:number.integer MAXPLATS` {
+            `I_Error("P_AddActivePlat: no more plats!");`
+        }
+        val r = :Plat [
+            sector = s, kind = k, tag = t, crush = false, count = 0,
+            low = 0, high = 0, wait = 0,
+        ]
+        ifs {
+            k == :raiseToNearestAndChange => {
+                set r.speed = SPEED // 2
+                world.set_flat(s, world.L[l].front.flat)
+                set r.high = sectors.next_floor(s)
+                set r.at = ::up::
+                world.set_special(s, 0)
+                sound(s, SFX.move)
+            }
+            k == :raiseAndChange => {
+                set r.speed = SPEED // 2
+                world.set_flat(s, world.L[l].front.flat)
+                set r.high = floor(s) + (amount * FRACUNIT)
+                set r.at = ::up::
+                sound(s, SFX.move)
+            }
+            (k == :downWaitUpStay) || (k == :blazeDWUS) => {
+                set r.speed = if k == :blazeDWUS => SPEED * 8 => SPEED * 4
+                set r.low = math.min(sectors.lowest_floor(s), floor(s))
+                set r.high = floor(s)
+                set r.wait = WAIT
+                set r.at = ::down::
+                sound(s, SFX.start)
+            }
+            k == :perpetualRaise => {
+                set r.speed = SPEED
+                set r.low = math.min(sectors.lowest_floor(s), floor(s))
+                set r.high = math.max(sectors.highest_floor(s), floor(s))
+                set r.wait = WAIT
+                set r.at = STATUS[bit.and(random(), 1)]
+                sound(s, SFX.start)
             }
         }
+        movers.new(r)
     }
+    some
 }
 
-[]
+set movers.KINDS[:Plat] = Plat
+
+[ KINDS = KINDS, tagged = tagged, stop = stop ]

@@ -9,39 +9,20 @@
 ;;      :Strobe [slot, sector, maxlight, minlight, brighttime, darktime, count]
 ;;      :Glow   [slot, sector, maxlight, minlight, at]
 ;;
-;; (a glow dims and brightens, at a label; `at` is the label of a save)
-;;
-;; `sector` is the index of the sector, `slot` the one of its thinker
-;; (thinkers.atm), which gives the light its tic. A level starts with some
-;; (:light.fire, :light.flash, :light.strobe, :light.glow, from lines.atm),
-;; and a line makes others.
-;;
-;; The save is game/save.atm's: each record goes into it at
-;; :save.collect, and comes back at :light.restore.
+;; (a glow dims and brightens, at a label). `slot` is the one of its thinker
+;; (movers.atm), which gives the light its tic. A level starts with some
+;; (`fire`, `flash`, `strobe`, `glow`), and a line makes others.
 
-import bit, iter, data
+import bit
 import "../thinkers.atm"
 val rnd = import "../random.atm"
 val sectors = import "sectors.atm"
+val movers = import "movers.atm"
 val world = import "../world.atm"
 
 ```:prelude.c
-#include "m_random.h"
-#include "z_zone.h"
+#include "p_local.h"
 #include "r_state.h"
-
-void EV_TurnTagLightsOff (line_t* line) {
-    AVal e = doom_evt("light.off");
-    doom_evt_int(e, "tag", line->tag);
-    doom_emit_v(e);
-}
-
-void EV_LightTurnOn (line_t* line, int bright) {
-    AVal e = doom_evt("light.on");
-    doom_evt_int(e, "tag", line->tag);
-    doom_evt_int(e, "bright", bright);
-    doom_emit_v(e);
-}
 ```
 
 ;; The sectors, by index.
@@ -52,7 +33,7 @@ func nsectors ()      { `:number.integer numsectors` }
 
 func random () { rnd.play() }
 
-;; A light runs its tic only when its stub calls (`:tic` to its task).
+;; The count of the light, in tics.
 task Tics (r) {
     loop {
         await :tic
@@ -62,9 +43,6 @@ task Tics (r) {
 }
 
 task Fire (r) {
-    val me = pub
-    val slot = r.slot
-    `th_task($slot:int, $me);`
     loop {
         await Tics(r)
         val amount = bit.and(random(), 3) * 16
@@ -78,9 +56,6 @@ task Fire (r) {
 }
 
 task Flash (r) {
-    val me = pub
-    val slot = r.slot
-    `th_task($slot:int, $me);`
     loop {
         await Tics(r)
         if light(r.sector) == r.maxlight {
@@ -94,9 +69,6 @@ task Flash (r) {
 }
 
 task Strobe (r) {
-    val me = pub
-    val slot = r.slot
-    `th_task($slot:int, $me);`
     loop {
         await Tics(r)
         if light(r.sector) == r.minlight {
@@ -110,9 +82,6 @@ task Strobe (r) {
 }
 
 task Glow (r) {
-    val me = pub
-    val slot = r.slot
-    `th_task($slot:int, $me);`
     val speed = `:number.integer GLOWSPEED`
     goto r.at                           ;; nil: it starts dimming
     ::dimming::
@@ -135,47 +104,39 @@ task Glow (r) {
     }
 }
 
-;; A new light, or one of a save (`:light.restore`): its record.
-func record (e) {
-    if tag(e) == :light.restore {           ;; a light of a save
-        val r = data.copy(e.rec)
-        set r.slot = `:number.integer th_new()`
-        return(r)
-    }
-    val s = e.sector
-    val slot = `:number.integer th_new()`
+;; The lights of the sector `s`, which is of no special then: `strobe` is
+;; dark for `dark` tics, and all of a `sync` start together.
+func fire (s) {
     world.set_special(s, 0)
-    match tag(e) {
-        :light.fire => :Fire [
-            slot=slot, sector=s, count=4,
-            maxlight=light(s), minlight=sectors.lowest_light(s) + 16,
-        ]
-        :light.flash => {
-            val r = :Flash [ slot=slot, sector=s, maxtime=64, mintime=7,
-                             maxlight=light(s), minlight=sectors.lowest_light(s) ]
-            set r.count = bit.and(random(), r.maxtime) + 1
-            r
-        }
-        :light.strobe => {
-            val r = :Strobe [ slot=slot, sector=s, darktime=e.dark,
-                              brighttime=`:number.integer STROBEBRIGHT`,
-                              maxlight=light(s), minlight=sectors.lowest_light(s) ]
-            if r.minlight == r.maxlight {
-                set r.minlight = 0
-            }
-            set r.count = if e.sync => 1 => (bit.and(random(), 7) + 1)
-            r
-        }
-        :light.glow => {
-            :Glow [ slot=slot, sector=s,
-                    maxlight=light(s), minlight=sectors.lowest_light(s) ]
-        }
-    }
+    movers.new(:Fire [
+        sector = s, count = 4,
+        maxlight = light(s), minlight = sectors.lowest_light(s) + 16,
+    ])
+}
+func flash (s) {
+    world.set_special(s, 0)
+    movers.new(:Flash [
+        sector = s, maxtime = 64, mintime = 7, count = bit.and(random(), 64) + 1,
+        maxlight = light(s), minlight = sectors.lowest_light(s),
+    ])
+}
+func strobe (s, dark, sync) {
+    world.set_special(s, 0)
+    val low = sectors.lowest_light(s)
+    movers.new(:Strobe [
+        sector = s, darktime = dark, brighttime = `:number.integer STROBEBRIGHT`,
+        maxlight = light(s), minlight = if low == light(s) => 0 => low,
+        count = if sync => 1 => (bit.and(random(), 7) + 1),
+    ])
+}
+func glow (s) {
+    world.set_special(s, 0)
+    movers.new(:Glow [ sector = s, maxlight = light(s), minlight = sectors.lowest_light(s) ])
 }
 
 ;; What a line does to the sectors of its tag (EV_TurnTagLightsOff): the
 ;; light of each goes to the darkest around it.
-func lights_off (t) {
+func off (t) {
     loop s in nsectors() {
         if stag(s) == t {
             var v = light(s)
@@ -190,11 +151,11 @@ func lights_off (t) {
     }
 }
 
-;; (EV_LightTurnOn) The light of each goes to `bright`; with 0, to the
+;; (EV_LightTurnOn) The light of each goes to `level`; with 0, to the
 ;; brightest around the first sector of the tag, which then holds for
 ;; the others too, as in C (the search changes the argument).
-func lights_on (t, bright) {
-    var b = bright
+func bright (t, level) {
+    var b = level
     loop s in nsectors() {
         if stag(s) == t {
             if b == 0 {
@@ -210,45 +171,9 @@ func lights_on (t, bright) {
     }
 }
 
-;; The lights of a level, in one pool, until the list of C is emptied.
-spawn {
-    loop {
-        pin ts = tasks()
-        val recs = []                   ;; slot -> record
-        val glows = []                  ;; slot -> task of a glow
-        watching :thinkers.reset {
-            par {
-                loop {
-                    val e = await :light
-                    match tag(e) {
-                        :light.off => lights_off(e.tag)
-                        :light.on  => lights_on(e.tag, e.bright)
-                        else => {
-                            val r = record(e)
-                            set recs[r.slot] = r
-                            match tag(r) {
-                                :Fire   => spawn @ts Fire(r)
-                                :Flash  => spawn @ts Flash(r)
-                                :Strobe => spawn @ts Strobe(r)
-                                :Glow   => { set glows[r.slot] = spawn @ts Glow(r) }
-                            }
-                        }
-                    }
-                }
-            } with {
-                loop {
-                    val e = await :save.collect
-                    loop slot, r in iter.kv(recs) {
-                        val c = data.copy(r)
-                        if glows[slot] != nil {
-                            set c.at = data.at(glows[slot])
-                        }
-                        set e.out[slot] = c
-                    }
-                }
-            }
-        }
-    }
-}
+set movers.KINDS[:Fire]   = Fire
+set movers.KINDS[:Flash]  = Flash
+set movers.KINDS[:Strobe] = Strobe
+set movers.KINDS[:Glow]   = Glow
 
-[]
+[ fire = fire, flash = flash, strobe = strobe, glow = glow, off = off, bright = bright ]

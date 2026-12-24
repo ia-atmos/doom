@@ -5,9 +5,7 @@
 ;; weapons move (weapons.atm), its powers run out; dead, it turns
 ;; to its killer until a key brings it back.
 ;;
-;; Each player is a task that P_PlayerThink wakes (`:tic`, to it only),
-;; in the order of the players, before the thinkers (P_Ticker). The
-;; player is a record (players.atm), and so is its thing (objs.atm).
+;; The player is a record (players.atm), and so is its thing (objs.atm).
 
 import bit
 val fx = import "../fx.atm"
@@ -19,6 +17,8 @@ val map = import "map.atm"
 val weapons = import "weapons.atm"
 val tb = import "table.atm"
 val rows = import "rows.atm"
+val lines = import "specials/lines.atm"
+val switches = import "specials/switches.atm"
 
 ```:prelude.c
 #include "d_event.h"
@@ -27,16 +27,6 @@ val rows = import "rows.atm"
 #include "r_main.h"
 #include "r_state.h"
 #include "tables.h"
-
-// The tasks of the players, which C keeps with no reference: their
-// flags clear when they end.
-static AVal PL_TASK[MAXPLAYERS] = { [0 ... MAXPLAYERS-1] = A_NIL_INIT };
-static int PL_ON[MAXPLAYERS];
-
-void P_PlayerThink (player_t* player) {
-    int p = player - players;
-    if (PL_ON[p]) doom_emit_to(PL_TASK[p], "tic");
-}
 
 #define INVERSECOLORMAP 32
 ```
@@ -241,7 +231,7 @@ func use_lines (s) {
             }
         } else {
             val side = map.point_on_line_side(T[s].x, T[s].y, l)
-            `P_UseSpecialLine(th_ptr($s:int), &lines[$l:int], $side:int);`
+            switches.use(l, s, side)
             false                       ;; one at a time
         }
     })
@@ -276,7 +266,7 @@ func think (p) {
     }
     height(p, onground)
     if S[me.sector].special != 0 {
-        `P_PlayerInSpecialSector(&players[$p:int]);`
+        lines.sector(p)
     }
     if pressed(pl, BT_SPECIAL) {
         set pl.cmd.buttons = 0
@@ -315,19 +305,4 @@ func think (p) {
     colormap(pl)
 }
 
-task Player (p) {
-    val me = pub
-    `PL_TASK[$p:int] = $me; PL_ON[$p:int] = 1;`
-    defer { `PL_ON[$p:int] = 0;` }
-    loop {
-        await :tic
-        think(p)
-    }
-}
-
-pin players = tasks()
-loop p in `:number.integer MAXPLAYERS` {
-    spawn @players Player(p)
-}
-
-[]
+[ think = think ]

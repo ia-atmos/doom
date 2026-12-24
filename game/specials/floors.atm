@@ -6,19 +6,15 @@
 ;;      :Floor [slot, sector, kind, crush, direction, newspecial, texture,
 ;;              floordestheight, speed]
 ;;
-;; A floor never turns back: its task has one label, `moving`, which
-;; data.at gives while it moves (and ::done:: once it ended). The two
-;; floors of a donut come from lines.atm (:floor.ev.donut).
+;; A floor never turns back: its task has one label, `moving`.
 ;;
-;; The functions of C get the tag of their line, and not the line: the
-;; end of a boss (A_BossDeath) calls them with a line of its own.
-;;
-;; The `mover` of its sector is the floor (world.atm), which a door line
-;; used there changes: its texture, and `high` (doors.atm).
+;; A door line used in its sector changes it: its texture, and `high`
+;; (doors.atm).
 
-import iter, bit, vector, math, data
+import bit, math
 import "../thinkers.atm"
 val sectors = import "sectors.atm"
+val movers = import "movers.atm"
 val world = import "../world.atm"
 
 ```:prelude.c
@@ -29,24 +25,9 @@ val world = import "../world.atm"
 #include "s_sound.h"
 #include "sounds.h"
 #include "z_zone.h"
-
-int EV_DoFloor (line_t* line, floor_e type) {
-    AVal e = doom_evt("floor.ev.do");
-    doom_evt_int(e, "line", line_index(line));
-    doom_evt_int(e, "tag", line->tag);
-    doom_evt_int(e, "kind", type);
-    return doom_call(e);
-}
-
-int EV_BuildStairs (line_t* line, stair_e type) {
-    AVal e = doom_evt("floor.ev.stairs");
-    doom_evt_int(e, "tag", line->tag);
-    doom_evt_int(e, "kind", type);
-    return doom_call(e);
-}
 ```
 
-;; The types of floors, in the order of floor_e.
+;; The types of floors, in the order of C (floor_e).
 val KINDS = &[:lowerFloor, :lowerFloorToLowest, :turboLower, :raiseFloor,
               :raiseFloorToNearest, :raiseToTexture, :lowerAndChange,
               :raiseFloor24, :raiseFloor24AndChange, :raiseFloorCrush,
@@ -91,10 +72,7 @@ func lowest_texture (s) {
 
 ;; A floor. Its tics come from its thinker.
 task Floor (r) {
-    val me = pub
-    val slot = r.slot
-    `th_task($slot:int, $me);`
-    goto r.at                    ;; nil: there is only one place
+    goto r.at
     ::moving::
     loop {
         await :tic
@@ -106,32 +84,30 @@ task Floor (r) {
         until res == :pastdest
     }
     val s = r.sector
-    set S[s].mover = nil
     val up = (r.direction == 1) && (r.kind == :donutRaise)
     val down = (r.direction == -1) && (r.kind == :lowerAndChange)
     if up || down {
         world.set_special(s, r.newspecial)
         world.set_flat(s, r.texture)
     }
-    `th_end($slot:int);`
+    movers.finish(r)
     if `:boolean gameversion > exe_doom_1_2` {
         sound(s, SFX.stop)
     }
 }
 
-;; A floor in the sector `s`, of the kind `k`, to go by `dir` at `speed`.
+;; The record of a floor in the sector `s`, of the kind `k`, to go by `dir`
+;; at `speed`.
 func make (s, k, dir, speed) {
-    val r = :Floor [
-        slot = `:number.integer th_new()`,
+    :Floor [
         sector = s, kind = k, crush = 0, direction = dir, speed = speed,
-        newspecial = 0, texture = 0, high = false,
+        floordestheight = 0, newspecial = 0, texture = 0, high = false,
     ]
-    set S[s].mover = r
-    r
 }
 
-;; A new floor of EV_DoFloor in the sector `s`, of the line `l` (or -1).
-func new (s, k, l) {
+;; The floor of EV_DoFloor in the sector `s`, by the line `l` (nil: the end
+;; of a boss).
+func make_kind (s, k, l) {
     val r = make(s, k, 0, SPEED)
     ifs {
         k == :lowerFloor => {
@@ -205,109 +181,67 @@ func new (s, k, l) {
     r
 }
 
-;; The floors of a level, in one pool, until the list of C is emptied.
-spawn {
-    loop {
-        pin ts = tasks()
-        val recs = []                   ;; slot -> record
-        val flrs = []                   ;; slot -> task
-        watching :thinkers.reset {
-            par {
-                loop {
-                    val e = await :floor.ev
-                    val news = []
-                    match tag(e) {
-                        :floor.ev.do => {
-                            val k = KINDS[e.kind]
-                            var s = sectors.tagged(e.tag, -1)
-                            loop {
-                                until s < 0
-                                if !S[s].mover {
-                                    `doom_ret = 1;`
-                                    vector.insert(news, new(s, k, e.line))
-                                }
-                                set s = sectors.tagged(e.tag, s)
-                            }
-                        }
-
-                        ;; EV_BuildStairs: from each sector of the tag,
-                        ;; the steps behind it with the same flat; the
-                        ;; search of the tag goes on from the last step
-                        :floor.ev.stairs => {
-                            val turbo = e.kind == `:number.integer turbo16`
-                            val speed = if turbo => SPEED * 4 => SPEED // 4
-                            val size  = if turbo => 16 * FRACUNIT => 8 * FRACUNIT
-                            var s = sectors.tagged(e.tag, -1)
-                            loop {
-                                until s < 0
-                                if !S[s].mover {
-                                    `doom_ret = 1;`
-                                    val step = func (sec, h) {
-                                        val r = make(sec, :lowerFloor, 1, speed)
-                                        set r.crush = 10
-                                        set r.floordestheight = h
-                                        r
-                                    }
-                                    var height = floor(s) + size
-                                    vector.insert(news, step(s, height))
-                                    val flat = S[s].flat
-                                    loop {
-                                        var next = -1
-                                        loop i in sectors.count(s) {
-                                            val t = behind(s, i)
-                                            if t && (t.flat == flat) {
-                                                set height = height + size
-                                                if !t.mover {
-                                                    set next = t.i
-                                                    break
-                                                }
-                                            }
-                                        }
-                                        until next < 0
-                                        set s = next
-                                        vector.insert(news, step(s, height))
-                                    }
-                                }
-                                set s = sectors.tagged(e.tag, s)
-                            }
-                        }
-
-                        ;; a floor of a save (save.atm)
-                        :floor.ev.restore => {
-                            val r = data.copy(e.rec)
-                            set r.slot = `:number.integer th_new()`
-                            set S[r.sector].mover = r
-                            vector.insert(news, r)
-                        }
-
-                        ;; a floor of a donut (lines.atm)
-                        :floor.ev.donut => {
-                            val r = make(e.sector, e.kind, e.direction, SPEED // 2)
-                            set r.texture = e.texture
-                            set r.floordestheight = e.height
-                            vector.insert(news, r)
-                        }
-                    }
-                    loop r in iter.v(news) {
-                        set recs[r.slot] = r
-                        set flrs[r.slot] = spawn @ts Floor(r)
-                    }
-                }
-            } with {
-                loop {
-                    val e = await :save.collect
-                    loop slot, r in iter.kv(recs) {
-                        val p = data.at(flrs[slot])
-                        if (p != nil) && (p != ::done::) {
-                            val c = data.copy(r)
-                            set c.at = p
-                            set e.out[slot] = c
-                        }
-                    }
-                }
-            }
-        }
+;; EV_DoFloor: a floor of the kind `k` in each free sector of the tag, by
+;; the line `l`; true if one started.
+func tagged (tag_, k, l) {
+    val ss = sectors.free(tag_)
+    loop _, s in ss {
+        movers.new(make_kind(s, k, l))
     }
+    #ss > 0
 }
 
-[]
+;; EV_BuildStairs: from each free sector of the tag, the steps behind it
+;; with the same flat, each higher by a step; true if one started. The
+;; search of the tag goes on from the last step.
+func stairs (tag_, turbo) {
+    val speed = if turbo => SPEED * 4 => SPEED // 4
+    val size  = if turbo => 16 * FRACUNIT => 8 * FRACUNIT
+    val step = \(sec, h) {
+        val r = make(sec, :lowerFloor, 1, speed)
+        set r.crush = 10
+        set r.floordestheight = h
+        movers.new(r)
+    }
+    var some = false
+    var s = sectors.tagged(tag_, -1)
+    loop {
+        until s < 0
+        if !S[s].mover {
+            set some = true
+            var height = floor(s) + size
+            step(s, height)
+            val flat = S[s].flat
+            loop {
+                var next = nil
+                loop i in sectors.count(s) {
+                    val o = behind(s, i)
+                    if o && (o.flat == flat) {
+                        set height = height + size
+                        if !o.mover {
+                            set next = o.i
+                            break
+                        }
+                    }
+                }
+                until next == nil
+                set s = next
+                step(s, height)
+            }
+        }
+        set s = sectors.tagged(tag_, s)
+    }
+    some
+}
+
+;; A floor of a donut (lines.atm).
+func donut (s, k, dir, flat, height) {
+    val r = make(s, k, dir, SPEED // 2)
+    set r.texture = flat
+    set r.floordestheight = height
+    movers.new(r)
+}
+
+set movers.KINDS[:Floor] = Floor
+
+[ KINDS = KINDS, tagged = tagged, stairs = stairs, donut = donut ]

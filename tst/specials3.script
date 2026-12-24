@@ -1,0 +1,48 @@
+# Specials at random (tst/fuzz.py script 9 4), on E1M8.
+55 use 67 7
+56 call ceiling 176 2
+66 use 235 9
+67 call platstop 304
+68 call platstop 176
+88 call ceiling 302 2
+91 call ceilstop 331
+92 use 301 137
+112 use 303 34
+112 wake 11
+115 call ceiling 304 1
+135 call stairs 331 1
+136 use 305 137
+137 call ceiling 306 3
+147 call floor 141 4
+157 call ceiling 306 1
+160 use 73 65
+160 wake 1
+170 call stairs 331 1
+173 call floor 302 7
+174 use 199 111
+174 wake 2
+175 call door 306 7
+176 use 303 26
+176 wake 11
+177 call door 176 2
+180 call plat 299 1
+180 wake 1
+181 call plat 302 3
+201 call stairs 199 1
+204 call door 301 6
+205 call door 305 3
+206 call door 47 2
+226 use 312 135
+246 call ceilstop 199
+256 call floor 300 6
+276 use 233 23
+277 call ceilstop 331
+278 use 300 112
+281 call floor 176 1
+284 use 300 29
+285 use 300 45
+295 call door 176 1
+298 use 176 137
+318 call floor 141 10
+318 wake 1
+418 quit

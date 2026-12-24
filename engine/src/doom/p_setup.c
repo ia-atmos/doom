@@ -340,6 +340,7 @@ void P_LoadNodes (int lump)
 }
 
 
+#ifndef P_SETUP_ATM   // the program's (game/level.atm)
 //
 // P_LoadThings
 //
@@ -406,6 +407,7 @@ void P_LoadThings (int lump)
 
     W_ReleaseLumpNum(lump);
 }
+#endif   // P_SETUP_ATM
 
 
 //
@@ -710,6 +712,7 @@ static void P_LoadReject(int lumpnum)
 // pointer to the current map lump info struct
 lumpinfo_t *maplumpinfo;
 
+#ifndef P_SETUP_ATM   // the program's (game/level.atm)
 //
 // P_SetupLevel
 //
@@ -816,6 +819,7 @@ P_SetupLevel
     //printf ("free memory: 0x%x\n", Z_FreeMemory());
 
 }
+#endif   // P_SETUP_ATM
 
 
 

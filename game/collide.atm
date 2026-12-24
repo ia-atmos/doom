@@ -94,6 +94,10 @@ val MF_TELEPORT   = `:number.integer MF_TELEPORT`
 val MF_DROPOFF    = `:number.integer MF_DROPOFF`
 val MF_FLOAT      = `:number.integer MF_FLOAT`
 
+;; What a special line does when a thing crosses it, cross(l, side, s), or
+;; when a shot hits it, shoot(l, s): of lines.atm, which imports this module.
+pin LINES = [cross = nil, shoot = nil]
+
 func has (flags, f) { bit.and(flags, f) != 0 }
 func abs (v) { if v < 0 => -v => v }
 
@@ -385,7 +389,7 @@ func try_move (s, x, y) {
                 val side = map.point_on_line_side(T[s].x, T[s].y, l)
                 val oldside = map.point_on_line_side(ox, oy, l)
                 if (side != oldside) && (L[l].special != 0) {
-                    `P_CrossSpecialLine($l:int, $oldside:int, MO($s:int));`
+                    LINES.cross(l, oldside, s)
                 }
             }
         }
@@ -663,7 +667,7 @@ func shoot_traverse (it) {
     if it.line {
         val l = it.line
         if L[l].special != 0 {
-            `P_ShootSpecialLine(MO($shoot_mo:int), &lines[$l:int]);`
+            LINES.shoot(l, shoot_mo)
         }
         val front = L[l].front
         val back = L[l].back
@@ -842,6 +846,7 @@ func change_sector (sec, crunch) {
     slide_move     = slide_move,
     aim_line_attack = aim_line_attack,
     AIM            = AIM,
+    LINES          = LINES,
     line_attack    = line_attack,
     radius_attack  = radius_attack,
     change_sector  = change_sector,
