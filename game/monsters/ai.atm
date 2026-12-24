@@ -59,19 +59,16 @@ func set_flags (s, f) { set objs.T[s].flags = f }
 
 ;; NOISE
 
-;; The thing that the noise is of (its record).
-var noise_of = nil
-
-;; P_RecursiveSound: the noise floods the sector `sec` and the sectors
+;; P_RecursiveSound: the noise of `who` (a record) floods the sector `sec` and the sectors
 ;; through its open lines of two sides; a line that blocks sound lets it
 ;; through once.
-func recursive_sound (sec, soundblocks) {
+func recursive_sound (sec, who, soundblocks) {
     val me = world.S[sec]
     val now = `:number.integer validcount`
     if (me.seen != now) || (me.traversed > (soundblocks + 1)) {
         set me.seen = now
         set me.traversed = soundblocks + 1
-        set me.heard = noise_of
+        set me.heard = who
         loop i in `:number.integer sectors[$sec:int].linecount` {
             val l = `:number.integer sectors[$sec:int].lines[$i:int] - lines`
             if `:boolean lines[$l:int].flags & ML_TWOSIDED` {
@@ -80,10 +77,10 @@ func recursive_sound (sec, soundblocks) {
                     val other = (if world.L[l].front == me => world.L[l].back => world.L[l].front).i
                     if `:boolean lines[$l:int].flags & ML_SOUNDBLOCK` {
                         if soundblocks == 0 {
-                            recursive_sound(other, 1)
+                            recursive_sound(other, who, 1)
                         }
                     } else {
-                        recursive_sound(other, soundblocks)
+                        recursive_sound(other, who, soundblocks)
                     }
                 }
             }
@@ -93,9 +90,8 @@ func recursive_sound (sec, soundblocks) {
 
 ;; P_NoiseAlert: the noise of `emitter` wakes the monsters for `who`.
 func noise_alert (who, emitter) {
-    set noise_of = objs.T[who]
     `validcount++;`
-    recursive_sound(objs.T[emitter].sector, 0)
+    recursive_sound(objs.T[emitter].sector, objs.T[who], 0)
 }
 
 ;; RANGES

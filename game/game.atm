@@ -272,9 +272,9 @@ func ticdup () { `:number.integer ticdup` }
 
 ;; The stick: its axes (the turn, the move, the strafe), which last until
 ;; its next event; and the weapon asked: the one after (1), the one before
-;; (-1), or 0.
+;; (-1), or nil.
 pin STICK = [x = 0, y = 0, strafe = 0]
-var asked = 0
+pin ASKED = [dir = nil]
 
 ;; The part of the axis `k` in a move of `amount`: all of it, by a digital
 ;; stick; by an analog one, a share of it (and the axis stays scaled, as
@@ -320,8 +320,8 @@ func set_buttons (bits, mouse) {
         val was = if mouse => `:boolean mousebuttons[$i:int]` => `:boolean joybuttons[$i:int]`
         if down && !was {
             ifs {
-                i == prev => { set asked = -1 }
-                i == next => { set asked = 1 }
+                i == prev => { set ASKED.dir = -1 }
+                i == next => { set ASKED.dir = 1 }
             }
         }
         val b = if down => 1 => 0
@@ -398,22 +398,19 @@ func turning () {
 }
 
 ;; 1. The turn that speeds up: slow for its first 6 tics.
-task Turn (st) {
+task Turn () {
     loop {
         ::still::
-        set st.slow = false
         await :cmd until turning()
-        ::slow::
         watching :cmd until !turning() {
+            ::slow::
             var n = ticdup()
             loop {
                 until n >= SLOWTURNTICS
-                set st.slow = true
                 await :cmd
                 set n = n + ticdup()
             }
             ::fast::
-            set st.slow = false
             await false
         }
     }
@@ -530,11 +527,11 @@ var carry = 0
 
 ;; A command (G_BuildTiccmd), in TC: the moves and the turn by the keys,
 ;; the mouse and the stick, the buttons, a weapon, a pause or a save.
-func build (st) {
+func build (st, slow) {
     `memset(TC, 0, sizeof(ticcmd_t)); TC->consistancy = consistancy[consoleplayer][GG_MAKETIC % BACKUPTICS];`
     val strafe = `:boolean gamekeydown[key_strafe] || mousebuttons[mousebstrafe] || joybuttons[joybstrafe]`
     val speed = if `:boolean key_speed >= NUMKEYS || joybspeed >= MAX_JOY_BUTTONS || gamekeydown[key_speed] || joybuttons[joybspeed] || mousebuttons[mousebspeed]` => 1 => 0
-    val tspeed = if st.slow => 2 => speed
+    val tspeed = if slow => 2 => speed
     val right = `:boolean gamekeydown[key_right] || mousebuttons[mousebturnright]`
     val left  = `:boolean gamekeydown[key_left] || mousebuttons[mousebturnleft]`
     var forward = 0
@@ -568,11 +565,11 @@ func build (st) {
     }
     set st.use = false
     ;; a weapon: the next or the previous, else a key of a weapon
-    val w = if (asked != 0) && `:boolean gamestate == GS_LEVEL` => next_weapon(asked) => weapon_key()
+    val w = if ASKED.dir && `:boolean gamestate == GS_LEVEL` => next_weapon(ASKED.dir) => weapon_key()
     if w {
         `TC->buttons |= BT_CHANGE | ($w:int << BT_WEAPONSHIFT);`
     }
-    set asked = 0
+    set ASKED.dir = nil
     if `:boolean mousebuttons[mousebforward]`  { set forward = forward + fmove(speed) }
     if `:boolean mousebuttons[mousebbackward]` { set forward = forward - fmove(speed) }
     ;; the mouse
@@ -610,10 +607,9 @@ task Commands () {
     val me = pub
     `GG_CMD = $me; GG_CMD_ON = 1;`
     defer { `GG_CMD_ON = 0;` }
-    val st = [slow = false, use = false, special = nil]
+    pin st = [use = false, special = nil]
+    pin turn_ = spawn Turn()
     par {
-        await Turn(st)
-    } with {
         await Click(true, st)
     } with {
         await Click(false, st)
@@ -621,7 +617,7 @@ task Commands () {
         await Latch(st)
     } with {
         loop on :cmd {
-            build(st)
+            build(st, turn_ ?? ::slow::)
         }
     }
 }
@@ -709,10 +705,10 @@ func responder (ev) {
     }
     ifs {
         keydown && (data1 == `:number.integer key_prevweapon`) => {
-            set asked = -1
+            set ASKED.dir = -1
         }
         keydown && (data1 == `:number.integer key_nextweapon`) => {
-            set asked = 1
+            set ASKED.dir = 1
         }
     }
     ifs {
@@ -755,11 +751,10 @@ func responder (ev) {
 ;; marker of the end. The end itself (the options back, the next page of
 ;; the title, or the quit) is G_CheckDemoStatus, from the tic (`ticker`),
 ;; as the original. A demo that a new game or a load interrupts stays
-;; until the next demo, which ends it (its number).
+;; until the next demo, which ends it (:demo.start).
 
 pin demos = tasks()
 pin recordings = tasks()     ;; the recording (5, below)
-var demo_n = 0
 
 val DEMOMARKER = 0x80
 
@@ -839,24 +834,20 @@ func play_demo () {
     init_new(skill, episode, map)
     `precache = true;`
     `starttime = I_GetTime(); usergame = false; demoplayback = true;`
-    set demo_n = demo_n + 1
-    spawn @demos Playback(demo_n)
+    emit @demos :demo.start
+    spawn @demos Playback()
 }
 
-;; The playback of the demo `n`: for each player in game at each tic,
-;; its command (G_ReadDemoTiccmd), until the marker (`e.ended`). A demo
+;; The playback of a demo: for each player in game at each tic,
+;; its command (G_ReadDemoTiccmd), until the marker. A demo
 ;; that a new game or a load interrupted ends when another starts.
-task Playback (n) {
-    loop {
-        val e = await :demo.cmd
-        until n != demo_n
-        if `:boolean *demo_p == DEMOMARKER` {
-            set e.ended = true
-        } else {
-            val i = e.player
+task Playback () {
+    watching :demo.start {
+        loop _, i on :demo.cmd {
+            until `:boolean *demo_p == DEMOMARKER`
             read_command(i)
         }
-        until e.ended
+        demo_status()           ;; the end of the demo
     }
 }
 
@@ -911,14 +902,10 @@ func ticker () {
         if `:boolean playeringame[$i:int]` {
             net_command(i)
             if `:boolean demoplayback` {
-                val e = :demo.cmd [player = i, ended = false]
-                emit @demos e
-                if e.ended {
-                    demo_status()          ;; the end of the demo
-                }
+                emit @demos :demo.cmd, i
             }
             if `:boolean demorecording` {
-                emit @recordings :demo.write [player = i]
+                emit @recordings :demo.write, i
             }
             if pls.PL[i].cmd.forwardmove > `:number.integer TURBOTHRESHOLD` {
                 `turbodetected[$i:int] = true;`
@@ -1023,11 +1010,10 @@ task Record () {
     }
     watching :demo.stop {
         loop {
-            val e = await :demo.write
+            val _, i = await :demo.write
             if `:boolean gamekeydown[key_demo_quit]` {
                 demo_status()                  ;; q: the end
             }
-            val i = e.player
             val cmd = pls.PL[i].cmd
             val angle = cmd.angleturn
             val from = `:atmos a_ptr(demo_p)`

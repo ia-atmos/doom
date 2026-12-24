@@ -616,16 +616,11 @@ func wi_draw_place (n, names) {
 }
 
 task WI_Map () {
-    var leaving = false         ;; the last 10 tics
-
     pin as = tasks()
     wi_anims(as, false)
 
     spawn {
         loop on :wi.draw {
-            if leaving {
-                set WI_POINTER = true
-            }
             if WI.map {
                 val last = if WI.last == 8 => WI.next-1 => WI.last
                 loop i in (0, last + 1) {
@@ -664,7 +659,8 @@ task WI_Map () {
         }
     }
 
-    set leaving = true
+    ::leaving::
+    set WI_POINTER = true
     await :wi.tic -> drop(9)
     game.world_done()
     await false                ;; the engine takes some tics to leave
