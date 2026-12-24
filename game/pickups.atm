@@ -7,13 +7,13 @@
 ;;
 ;; Each item is a row of ITEMS, by its sprite: what it gives and how
 ;; much. The player is its record (players.atm); the item and the
-;; player's thing are records too (objs.atm). P_TouchSpecialThing keeps its
-;; name in C, and calls `touch` by doom_fn.
+;; player's thing are records too (objs.atm).
 
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
 val tb = import "table.atm"
+val rows = import "rows.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -50,12 +50,6 @@ static const char* PK_MSG[NUMSPRITES+1] = {
     [SPR_LAUN] = GOTLAUNCHER, [SPR_PLAS] = GOTPLASMA,
     [SPR_SHOT] = GOTSHOTGUN,  [SPR_SGN2] = GOTSHOTGUN2,
 };
-
-static AVal PK_TOUCH = A_NIL_INIT;
-
-void P_TouchSpecialThing (mobj_t* special, mobj_t* toucher) {
-    doom_fn(PK_TOUCH, 2, th_find(special), th_find(toucher));
-}
 ```
 
 val T = objs.T
@@ -373,7 +367,7 @@ func touch (s, t) {
     if objs.has(s, `:number.integer MF_COUNTITEM`) {
         set PL[p].itemcount += 1
     }
-    `P_RemoveMobj(MO($s:int));`
+    rows.remove(s)
     set PL[p].bonuscount += BONUSADD
     if console(p) {
         ifs {
@@ -384,6 +378,5 @@ func touch (s, t) {
     }
 }
 
-`PK_TOUCH = $touch; a_inc(PK_TOUCH);`
 
-[ give_power = give_power ]
+[ give_power = give_power, touch = touch ]

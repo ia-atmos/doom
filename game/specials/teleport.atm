@@ -9,7 +9,7 @@ val thinkers = import "../thinkers.atm"
 val pls = import "../players.atm"
 val objs = import "../objs.atm"
 val collide = import "../collide.atm"
-val spawner = import "../spawn.atm"
+val birth = import "../spawn.atm"
 val sectors = import "sectors.atm"
 
 ```:prelude.c
@@ -52,7 +52,7 @@ func landing (t) {
 
 ;; A fog at (x, y, z), with its sound.
 func fog (x, y, z) {
-    val s = spawner.spawn_mobj(x, y, z, FOG)
+    val s = birth.thing(x, y, z, FOG)
     `S_StartSound(MO($s:int), sfx_telept);`
 }
 

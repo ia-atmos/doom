@@ -17,6 +17,7 @@ import "../thinkers.atm"
 val pls = import "../players.atm"
 val objs = import "../objs.atm"
 val rnd = import "../random.atm"
+val harm = import "../damage.atm"
 val sectors = import "sectors.atm"
 val teleport = import "teleport.atm"
 val world = import "../world.atm"
@@ -284,7 +285,7 @@ func shoot (l, player) {
 ;; but not always from the worst), a secret counts once, and the end of
 ;; E1M8 takes the god mode away and ends the level.
 func damage (p, n) {
-    `P_DamageMobj(players[$p:int].mo, NULL, NULL, $n:int);`
+    harm.damage(pls.PL[p].mo, nil, nil, n)
 }
 func sector (p) {
     val me = objs.T[pls.PL[p].mo]

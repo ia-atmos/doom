@@ -1,0 +1,107 @@
+;; THE MISSILES
+;;
+;; What the monsters and the players fire (p_mobj.c): a thing born where
+;; the shooter is, with its sound, which flies at the speed of its kind to
+;; a target, or ahead.
+
+import bit
+val fx = import "../fx.atm"
+import "thinkers.atm"
+val objs = import "objs.atm"
+val rnd = import "random.atm"
+val map = import "map.atm"
+val collide = import "collide.atm"
+val tb = import "table.atm"
+val rows = import "rows.atm"
+val birth = import "spawn.atm"
+
+```:prelude.c
+#include "p_local.h"
+#include "s_sound.h"
+#include "tables.h"
+#define MO(s) ((mobj_t*) th_ptr(s))
+```
+
+val T = objs.T
+val FRACUNIT = fx.unit
+
+;; The sound `snd` (0: none) of the thing `s`.
+func sound (s, snd) {
+    if snd != 0 {
+        `S_StartSound(MO($s:int), $snd:int);`
+    }
+}
+
+;; P_CheckMissileSpawn: a new missile goes a step at once (half its
+;; momentum), and explodes if it is blocked there already.
+func set_off (s) {
+    objs.shorter(s, bit.and(rnd.play(), 3))
+    val me = T[s]
+    set me.x += bit.shr(me.momx, 1)
+    set me.y += bit.shr(me.momy, 1)
+    set me.z += bit.shr(me.momz, 1)
+    if !collide.try_move(s, me.x, me.y) {
+        rows.explode(s)
+    }
+}
+
+;; Sets out the missile `s` at the angle `an` (with its speed), and with
+;; the sound of its kind.
+func launch (s, an) {
+    val a = fx.ushr(an, `:number.integer ANGLETOFINESHIFT`)
+    val speed = tb.kind(s).speed
+    val me = T[s]
+    set me.angle = an
+    set me.momx = fx.mul(speed, `:number.integer finecosine[$a:int]`)
+    set me.momy = fx.mul(speed, `:number.integer finesine[$a:int]`)
+}
+
+;; P_SpawnMissile: the missile `kind` of the monster `src` at `dest`
+;; (with an error at a target in shadow), at its height: its slot.
+func fire (src, dest, kind) {
+    val s = birth.thing(T[src].x, T[src].y, T[src].z + (32 * FRACUNIT), kind)
+    sound(s, tb.kind(s).sounds.see)
+    set T[s].target = T[src]
+    var an = map.toward(T[src], T[dest])
+    if objs.has(dest, `:number.integer MF_SHADOW`) {
+        set an += bit.shl(rnd.sub(), 20)
+    }
+    launch(s, an)
+    var dist = map.apart(T[src], T[dest])
+    set dist = dist // tb.kind(s).speed
+    if dist < 1 {
+        set dist = 1
+    }
+    set T[s].momz = (T[dest].z - T[src].z) // dist
+    set_off(s)
+    s
+}
+
+;; P_SpawnPlayerMissile: the missile `kind` of the player `src`, aimed at
+;; a target ahead, else a bit to a side, else the other, else straight.
+func player_fire (src, kind) {
+    val range = 16 * 64 * FRACUNIT
+    val angle = T[src].angle
+    var an = angle
+    var slope = collide.aim_line_attack(src, an, range)
+    if !collide.AIM.target {
+        set an = an + bit.shl(1, 26)
+        set slope = collide.aim_line_attack(src, an, range)
+        if !collide.AIM.target {
+            set an = an - bit.shl(2, 26)
+            set slope = collide.aim_line_attack(src, an, range)
+        }
+        if !collide.AIM.target {
+            set an = angle
+            set slope = 0
+        }
+    }
+    val s = birth.thing(T[src].x, T[src].y, T[src].z + (32 * FRACUNIT), kind)
+    sound(s, tb.kind(s).sounds.see)
+    set T[s].target = T[src]
+    launch(s, an)
+    set T[s].momz = fx.mul(tb.kind(s).speed, slope)
+    set_off(s)
+}
+
+[ fire = fire, player_fire = player_fire ]

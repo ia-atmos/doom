@@ -20,7 +20,10 @@ val map = import "../map.atm"
 val collide = import "../collide.atm"
 val sight = import "../sight.atm"
 val tb = import "../table.atm"
-val spawner = import "../spawn.atm"
+val rows = import "../rows.atm"
+val birth = import "../spawn.atm"
+val missiles = import "../missiles.atm"
+val harm = import "../damage.atm"
 val ai = import "ai.atm"
 
 ```:prelude.c
@@ -81,12 +84,11 @@ func shorter (s, n) {
 }
 
 func to_row (s, t) {
-    val st = tb.at(t)
-    `P_SetMobjState(MO($s:int), $st:int);`
+    rows.show(s, tb.at(t))
 }
 
 func hurt (who, s, damage) {
-    `P_DamageMobj(MO($who:int), MO($s:int), MO($s:int), $damage:int);`
+    harm.damage(who, s, s, damage)
 }
 
 ;; THE GUNS
@@ -120,8 +122,7 @@ func cpos_refire (s) { refire(s, 40) }
 func spid_refire (s) { refire(s, 10) }
 func refire_row (s, n) {
     if refire(s, n) {
-        val see = tb.kind(s).rows.see
-        `P_SetMobjState(MO($s:int), $see:int);`
+        rows.show(s, tb.kind(s).rows.see)
     }
 }
 func cpos_refire_row (s) { refire_row(s, 40) }
@@ -132,7 +133,7 @@ func shoot (s, k) {
     val t = ai.target(s)
     if t != nil {
         ai.face_target(s)
-        spawner.spawn_missile(s, t, k)
+        missiles.fire(s, t, k)
     }
 }
 func bspi_attack (s)  { shoot(s, `:number.integer MT_ARACHPLAZ`) }
@@ -182,7 +183,7 @@ func skel_missile (s) {
     if t != nil {
         ai.face_target(s)
         set T[s].z += 16 * FRACUNIT
-        val m = spawner.spawn_missile(s, t, `:number.integer MT_TRACER`)
+        val m = missiles.fire(s, t, `:number.integer MT_TRACER`)
         set T[s].z -= 16 * FRACUNIT
         val it = T[m]
         set it.x += it.momx
@@ -205,9 +206,9 @@ func tracer_turn (s) {
     if `:boolean gametic & 3` {
         return(nil)
     }
-    spawner.spawn_puff(x_of(s), y_of(s), z_of(s))
+    birth.puff(x_of(s), y_of(s), z_of(s))
     val me = T[s]
-    val smoke = spawner.spawn_mobj(x_of(s) - me.momx, y_of(s) - me.momy, z_of(s), `:number.integer MT_SMOKE`)
+    val smoke = birth.thing(x_of(s) - me.momx, y_of(s) - me.momy, z_of(s), `:number.integer MT_SMOKE`)
     set T[smoke].momz = FRACUNIT
     shorter(smoke, 3)
 
@@ -302,8 +303,7 @@ func vile_chase (s) {
     set me.target = old
     sound(t, `:number.integer sfx_slop`)
     val k = tb.kind(t)
-    val raise = k.rows.raise
-    `P_SetMobjState(MO($t:int), $raise:int);`
+    rows.show(t, k.rows.raise)
     set T[t].height *= 4
     set T[t].flags = k.flags
     set T[t].health = k.health
@@ -327,7 +327,7 @@ func vile_target (s) {
     val t = ai.target(s)
     if t != nil {
         ai.face_target(s)
-        val f = spawner.spawn_mobj(x_of(t), x_of(t), z_of(t), `:number.integer MT_FIRE`)
+        val f = birth.thing(x_of(t), x_of(t), z_of(t), `:number.integer MT_FIRE`)
         set T[s].tracer = T[f]
         set T[f].target = T[s]
         set T[f].tracer = T[t]
@@ -399,7 +399,7 @@ func fat_raise (s) {
 
 ;; A ball at the target, turned by `by` (nil: as it goes).
 func fat_shot (s, t, by) {
-    val m = spawner.spawn_missile(s, t, `:number.integer MT_FATSHOT`)
+    val m = missiles.fire(s, t, `:number.integer MT_FATSHOT`)
     if by {
         set_angle(m, turn(angle(m), by))
         set_speed(m, tb.kind(m).speed)
@@ -468,7 +468,7 @@ func spit_soul (s, a) {
     }
     val far = (4 * FRACUNIT) + ((3 * (tb.kind(s).radius + (tb.KINDS[kind]).radius)) // 2)
     val d = along(far, a)
-    val m = spawner.spawn_mobj(x_of(s) + d.x, y_of(s) + d.y, z_of(s) + (8 * FRACUNIT), kind)
+    val m = birth.thing(x_of(s) + d.x, y_of(s) + d.y, z_of(s) + (8 * FRACUNIT), kind)
     if !collide.try_move(m, x_of(m), y_of(m)) {
         hurt(m, s, 10000)
         return(nil)
@@ -529,7 +529,7 @@ func brain_die (s) { `G_ExitLevel();` }
 ;; A blast of the death of the brain, at (x, y): a rocket that goes up.
 func blast (x, y) {
     val z = 128 + (random() * 2 * FRACUNIT)
-    val m = spawner.spawn_mobj(x, y, z, `:number.integer MT_ROCKET`)
+    val m = birth.thing(x, y, z, `:number.integer MT_ROCKET`)
     set T[m].momz = random() * 512
     to_row(m, :brainexplode.1)
     shorter(m, 7)
@@ -563,7 +563,7 @@ func brain_spit (s) {
     }
     val t = v[next_spot]
     set next_spot = (next_spot + 1) % #v
-    val m = spawner.spawn_missile(s, t, `:number.integer MT_SPAWNSHOT`)
+    val m = missiles.fire(s, t, `:number.integer MT_SPAWNSHOT`)
     val it = T[m]
     set it.target = T[t]
     set it.reactiontime = ((y_of(t) - y_of(s)) // it.momy) // (tb.ROWS[it.row]).tics
@@ -606,15 +606,14 @@ func cube_opens (s) {
     val x = x_of(t)
     val y = y_of(t)
     val z = z_of(t)
-    val f = spawner.spawn_mobj(x, y, z, `:number.integer MT_SPAWNFIRE`)
+    val f = birth.thing(x, y, z, `:number.integer MT_SPAWNFIRE`)
     sound(f, `:number.integer sfx_telept`)
-    val m = spawner.spawn_mobj(x, y, z, cube_monster())
+    val m = birth.thing(x, y, z, cube_monster())
     if ai.look_for_players(m, true) {
-        val see = tb.kind(m).rows.see
-        `P_SetMobjState(MO($m:int), $see:int);`
+        rows.show(m, tb.kind(m).rows.see)
     }
     collide.teleport_move(m, x_of(m), y_of(m))
-    `P_RemoveMobj(MO($s:int));`
+    rows.remove(s)
 }
 func cube_fly_row (s)   { if cube_fly(s)   { cube_opens(s) } }
 func cube_sound_row (s) { if cube_sound(s) { cube_opens(s) } }

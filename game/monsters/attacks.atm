@@ -10,6 +10,8 @@ val rnd = import "../random.atm"
 val collide = import "../collide.atm"
 val objs = import "../objs.atm"
 val tb = import "../table.atm"
+val harm = import "../damage.atm"
+val missiles = import "../missiles.atm"
 val ai = import "ai.atm"
 
 ```:prelude.c
@@ -35,14 +37,12 @@ func spread (angle) {
 
 ;; Hurts the target of `s` by `damage`.
 func hurt (s, damage) {
-    val t = ai.target(s)
-    `P_DamageMobj(MO($t:int), MO($s:int), MO($s:int), $damage:int);`
+    harm.damage(ai.target(s), s, s, damage)
 }
 
 ;; Fires the missile `kind` at the target of `s`.
 func missile (s, kind) {
-    val t = ai.target(s)
-    `P_SpawnMissile(MO($s:int), MO($t:int), $kind:int);`
+    missiles.fire(s, ai.target(s), kind)
 }
 
 ;; A_PosAttack: the zombieman aims, and fires its pistol, with an error.

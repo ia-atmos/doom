@@ -10,7 +10,6 @@
 ;; Its state is a record (objs.atm).
 
 import bit, vector
-import to
 import "thinkers.atm"
 val objs = import "objs.atm"
 val world = import "world.atm"
@@ -18,6 +17,7 @@ val rnd = import "random.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
 val rows = import "rows.atm"
+val birth = import "spawn.atm"
 val tb = import "table.atm"
 val motion = import "motion.atm"
 val body = import "monsters/body.atm"
@@ -31,42 +31,12 @@ val kinds = import "monsters/kinds.atm"
 #include "r_main.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-// The functions of the program that C calls by their names of p_mobj.c.
-static AVal TG_SET = A_NIL_INIT, TG_EXPLODE = A_NIL_INIT, TG_REMOVE = A_NIL_INIT, TG_RESPAWN = A_NIL_INIT;
-
 // p_mobj.c left the build: its functions are the program's (rows.atm,
 // motion.atm, spawn.atm, this module).
-
-static int tg_slot (mobj_t* mo) {
-    int s = th_find(mo);
-    if (s < 0) I_Error("p_mobj: a thing with no slot");
-    return s;
-}
-
-boolean P_SetMobjState (mobj_t* mo, statenum_t st) {
-    return doom_fn(TG_SET, 2, tg_slot(mo), st);
-}
-
-void P_ExplodeMissile (mobj_t* mo) {
-    doom_fn(TG_EXPLODE, 1, tg_slot(mo));
-}
-
-void P_RemoveMobj (mobj_t* mo) {
-    doom_fn(TG_REMOVE, 1, tg_slot(mo));
-}
+static AVal TG_RESPAWN = A_NIL_INIT;
 
 void P_RespawnSpecials (void) {
     doom_fn(TG_RESPAWN, 0);
-}
-
-// The event e of the row that C sets on the monster of slot s (`event`,
-// below): if its own action runs, the event waits for it.
-static void tg_event (int s, const char* e) {
-    if (bd_running() == s) {
-        bd_pend(e);
-    } else {
-        th_emit(s, e);
-    }
 }
 
 // The task of this module, to which a new thing goes.
@@ -102,57 +72,12 @@ static void tg_on (AVal t) { TG_TASK = t; TG_ON = 1; }
 static void tg_off (void) { TG_ON = 0; }
 ```
 
-;; THE ROWS AND THE END OF A THING
-
 val S = world.S
 val T = objs.T
-
-;; P_SetMobjState: the thing `s` to the row `st`: for a monster that the
-;; program plays, the event of its life that the row says; the others
-;; step through the table. False if the thing went.
-;; The row `st` that C sets on the monster `s` (monsters/body.atm), as
-;; the event of its life: the pain, the death, the raise of its kind, the
-;; gibs of a crushed corpse, the chase of a monster hurt while it stands
-;; (P_DamageMobj), and the stand of a lost soul that flew into something.
-func event (s, st) {
-    val r = tb.kind(s).rows
-    ifs {
-        st == r.pain => :mo.pain
-        (st == r.death) || (st == r.xdeath) => :mo.die
-        st == r.raise => :mo.raise
-        st == tb.at(:gibs.1) => :mo.gibs
-        st == r.see => :mo.wake
-        st == r.spawn => :mo.land
-        else => `I_Error("P_SetMobjState: the row %d of a monster of the program", $st:int);`
-    }
-}
-
-func set_state (s, st) {
-    if `:boolean bd_on($s:int)` {
-        val e = to.string(event(s, st), true)
-        `tg_event($s:int, $e:text);`
-        true
-    } else {
-        rows.table(s, st)
-    }
-}
 
 ;; If the things of the kind `k` are born under the ceiling.
 func ceiling (k) {
     bit.and(k.flags, `:number.integer MF_SPAWNCEILING`) != 0
-}
-
-;; P_ExplodeMissile: the missile `s` stops, and dies (a few tics sooner,
-;; by chance), with its sound.
-func explode_missile (s) {
-    objs.stop(s)
-    set_state(s, tb.kind(s).rows.death)
-    objs.shorter(s, bit.and(rnd.play(), 3))
-    objs.clear_flags(s, `:number.integer MF_MISSILE`)
-    val snd = tb.kind(s).sounds.death
-    if snd != 0 {
-        `S_StartSound(MO($s:int), $snd:int);`
-    }
 }
 
 ;; The spot of a thing that the map did not put.
@@ -176,6 +101,12 @@ func nightmare (s) {
     }
 }
 
+;; The fog of a teleport at (x, y, z), with its sound.
+func fog (x, y, z) {
+    val s = birth.thing(x, y, z, `:number.integer MT_TFOG`)
+    `S_StartSound(MO($s:int), sfx_telept);`
+}
+
 ;; P_NightmareRespawn
 func nightmare_respawn (s) {
     val spot = T[s].spawnpoint || NOWHERE
@@ -188,10 +119,10 @@ func nightmare_respawn (s) {
         val kind = me.kind
         val oz = S[me.sector].floor
         val nz = world.at(x, y).floor
-        `S_StartSound(P_SpawnMobj($ox:int, $oy:int, $oz:int, MT_TFOG), sfx_telept);`
-        `S_StartSound(P_SpawnMobj($x:int, $y:int, $nz:int, MT_TFOG), sfx_telept);`
+        fog(ox, oy, oz)
+        fog(x, y, nz)
         val z = if ceiling(tb.kind(s)) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
-        val again = `:number.integer th_find(P_SpawnMobj($x:int, $y:int, $z:int, $kind:int))`
+        val again = birth.thing(x, y, z, kind)
         val angle = spot.angle
         val options = spot.options
         set T[again].angle = eighth(angle)
@@ -213,32 +144,29 @@ func respawn_specials () {
         val x = spot.x * FRACUNIT
         val y = spot.y * FRACUNIT
         val floor = world.at(x, y).floor
-        `S_StartSound(P_SpawnMobj($x:int, $y:int, $floor:int, MT_IFOG), sfx_itmbk);`
+        val f = birth.thing(x, y, floor, `:number.integer MT_IFOG`)
+        `S_StartSound(MO($f:int), sfx_itmbk);`
         val t = spot.type
         val i = tb.DOOMED[t]
         if i == nil {
             `I_Error("P_RespawnSpecials: Failed to find mobj type with doomednum %d when respawning thing. This would cause a buffer overrun in vanilla Doom", $t:int);`
         }
         val z = if ceiling(tb.KINDS[i]) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
-        val s = `:number.integer th_find(P_SpawnMobj($x:int, $y:int, $z:int, $i:int))`
+        val s = birth.thing(x, y, z, i)
         set T[s].angle = eighth(spot.angle)
         set T[s].spawnpoint = spot
         vector.remove(objs.ITEMS, 0)
     }
 }
 
-`TG_SET     = $set_state;        a_inc(TG_SET);`
-`TG_EXPLODE = $explode_missile;  a_inc(TG_EXPLODE);`
-val remove = rows.remove
-`TG_REMOVE  = $remove;           a_inc(TG_REMOVE);`
 `TG_RESPAWN = $respawn_specials; a_inc(TG_RESPAWN);`
 
 ;; A monster that the program plays (monsters/body.atm): its tic (the
 ;; moves, the time of its row, the respawn in nightmare), and its life,
 ;; from the phase of its row (its birth, or a load).
 task Monster (s, gen, kind) {
-    `bd_set_on($s:int, 2);`             ;; its first phase resumes
-    defer { `bd_set_on($s:int, 0);` }
+    set rows.PLAYED[s] = :resume
+    defer { set rows.PLAYED[s] = nil }
     val me = pub
     val gone = \{ `:boolean th_ptr($s:int) == NULL || th_gen($s:int) != $gen:int` }
     par :any {

@@ -8,8 +8,7 @@
 ;; slope is left. Doom 1.2 traced the line through the blocks instead.
 ;;
 ;; The geometry is structs of C: a node, a subsector, a seg and a line
-;; are their indexes. p_sight.c leaves the build; C calls P_CheckSight
-;; by doom_fn (game/thinkers.atm).
+;; are their indexes.
 
 import bit
 val fx = import "../fx.atm"
@@ -22,13 +21,6 @@ val map = import "map.atm"
 #include "p_local.h"
 #include "r_state.h"
 #include "doomstat.h"
-
-
-static AVal SG_CHECK = A_NIL_INIT;
-
-boolean P_CheckSight (mobj_t* t1, mobj_t* t2) {
-    return doom_fn(SG_CHECK, 2, th_find(t1), th_find(t2));
-}
 
 // a*b as C, in 32 bits
 static int sg_mul (int a, int b) {
@@ -222,6 +214,5 @@ func check_sight (t1, t2) {
     }
 }
 
-`SG_CHECK = $check_sight; a_inc(SG_CHECK);`
 
 [ check_sight = check_sight ]

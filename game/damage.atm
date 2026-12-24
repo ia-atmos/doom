@@ -7,11 +7,10 @@
 ;; pieces), an item that a zombie drops. If alive, it may feel pain, and
 ;; it fights back.
 ;;
-;; The things are slots, -1 for none (the inflictor and the source of a
-;; damage of the floor, of a crusher). The functions keep their names in
-;; C (p_map.c, p_enemy.c, p_spec.c, ... call them), and call these by
-;; doom_fn. The rows of the thing change by P_SetMobjState, which the
-;; monsters (things.atm) take as their events: pain, death, wake.
+;; The things are slots, nil for none (the inflictor and the source of a
+;; damage of the floor, of a crusher).
+;; The rows of the thing change by `show` (rows.atm), which is an event for
+;; the monsters: pain, death, wake.
 
 import bit
 val fx = import "../fx.atm"
@@ -22,6 +21,8 @@ val world = import "world.atm"
 val rnd = import "random.atm"
 val map = import "map.atm"
 val tb = import "table.atm"
+val rows = import "rows.atm"
+val birth = import "spawn.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -31,12 +32,9 @@ val tb = import "table.atm"
 #include "i_system.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-static AVal DM_KILL = A_NIL_INIT, DM_DAMAGE = A_NIL_INIT;
+static AVal DM_DAMAGE = A_NIL_INIT;
 
-void P_KillMobj (mobj_t* source, mobj_t* target) {
-    doom_fn(DM_KILL, 2, source ? th_find(source) : -1, th_find(target));
-}
-
+// For the test platform.
 void P_DamageMobj (mobj_t* target, mobj_t* inflictor, mobj_t* source, int damage) {
     doom_fn(DM_DAMAGE, 4, th_find(target),
             inflictor ? th_find(inflictor) : -1, source ? th_find(source) : -1, damage);
@@ -56,7 +54,7 @@ func player (s) { T[s].player != nil }
 ;; The number of the player of `s`.
 func pnum (s) { T[s].player }
 
-;; P_KillMobj: the thing `t` dies, killed by `src` (or -1).
+;; P_KillMobj: the thing `t` dies, killed by `src` (or nil).
 func kill (src, t) {
     objs.clear_flags(t, `:number.integer (MF_SHOOTABLE|MF_FLOAT|MF_SKULLFLY)`)
     if (T[t].kind != `:number.integer MT_SKULL`) {
@@ -67,7 +65,7 @@ func kill (src, t) {
 
     ;; a kill or a frag for the killer, else for the player alone
     ifs {
-        (src >= 0) && player(src) => {
+        src && player(src) => {
             val k = pnum(src)
             if flags(t, `:number.integer MF_COUNTKILL`) {
                 set PL[k].killcount += 1
@@ -85,7 +83,7 @@ func kill (src, t) {
     ;; a player: a frag against itself (a fall, a crusher), its weapon down
     if player(t) {
         val v = pnum(t)
-        if src < 0 {
+        if !src {
             set PL[v].frags[v] += 1
         }
         objs.clear_flags(t, `:number.integer MF_SOLID`)
@@ -99,7 +97,7 @@ func kill (src, t) {
     ;; in pieces, if hurt below its health at birth and its kind can
     val kd = tb.kind(t)
     val death = if (T[t].health < -kd.health) && (kd.rows.xdeath != 0) => kd.rows.xdeath => kd.rows.death
-    `P_SetMobjState(MO($t:int), $death:int);`
+    rows.show(t, death)
     objs.shorter(t, bit.and(random(), 3))
 
     ;; the zombies drop their weapons (not in Chex Quest)
@@ -115,7 +113,7 @@ func kill (src, t) {
     if item != nil {
         val x = T[t].x
         val y = T[t].y
-        val s = `:number.integer th_find(P_SpawnMobj($x:int, $y:int, ONFLOORZ, $item:int))`
+        val s = birth.thing(x, y, `:number.integer ONFLOORZ`, item)
         objs.set_flags(s, `:number.integer MF_DROPPED`)
     }
 }
@@ -160,7 +158,7 @@ func player_damage (t, src, n) {
         set d = d - saved
     }
     set pl.health = if d > pl.health => 0 => (pl.health - d)
-    set pl.attacker = if src < 0 => nil => T[src]
+    set pl.attacker = src && T[src]
     set pl.damagecount = if (pl.damagecount + d) > 100 => 100 => (pl.damagecount + d)
     if `:boolean $p:int == consoleplayer` {
         val temp = if d < 100 => d => 100
@@ -170,8 +168,8 @@ func player_damage (t, src, n) {
 }
 
 ;; P_DamageMobj: the thing `t` takes `n` of damage from `inf` (what hit it:
-;; a missile, a monster, -1 for the floor) of `src` (who: the shooter,
-;; -1 for none). Half in the easiest skill for a player. A push but by
+;; a missile, a monster, nil for the floor) of `src` (who: the shooter,
+;; nil for none). Half in the easiest skill for a player. A push but by
 ;; the chainsaw. Then death, or pain by chance, and a new target.
 func damage (t, inf, src, n) {
     val me = T[t]
@@ -185,8 +183,8 @@ func damage (t, inf, src, n) {
     if player(t) && `:boolean gameskill == sk_baby` {
         set d = `:number.integer $d:int >> 1`
     }
-    val saw = (src >= 0) && player(src) && (PL[pnum(src)].readyweapon == pls.WP.chainsaw)
-    if (inf >= 0) && !flags(t, `:number.integer MF_NOCLIP`) && !saw {
+    val saw = src && player(src) && (PL[pnum(src)].readyweapon == pls.WP.chainsaw)
+    if inf && !flags(t, `:number.integer MF_NOCLIP`) && !saw {
         push(t, inf, d)
     }
     if player(t) {
@@ -202,24 +200,26 @@ func damage (t, inf, src, n) {
     }
     val k = tb.kind(t)
     if (random() < k.painchance) && !flags(t, `:number.integer MF_SKULLFLY`) {
-        val pain = k.rows.pain
         objs.set_flags(t, `:number.integer MF_JUSTHIT`)           ;; fight back!
-        `P_SetMobjState(MO($t:int), $pain:int);`
+        rows.show(t, k.rows.pain)
     }
     set me.reactiontime = 0                  ;; awake now
 
     ;; a new target (not itself after 1.5, not an arch-vile, and the
     ;; arch-vile always): a stander wakes
     val free = (me.threshold == 0) || (T[t].kind == `:number.integer MT_VILE`)
-    if free && (src >= 0) && ((src != t) || `:boolean gameversion < exe_doom_1_5`) && (T[src].kind != `:number.integer MT_VILE`) {
+    if free && src && ((src != t) || `:boolean gameversion < exe_doom_1_5`) && (T[src].kind != `:number.integer MT_VILE`) {
         set me.target = T[src]
         set me.threshold = BASETHRESHOLD
         if (tb.state(t) == k.rows.spawn) && (k.rows.see != 0) {
-            val see = k.rows.see
-            `P_SetMobjState(MO($t:int), $see:int);`
+            rows.show(t, k.rows.see)
         }
     }
 }
 
-`DM_KILL   = $kill;   a_inc(DM_KILL);`
-`DM_DAMAGE = $damage; a_inc(DM_DAMAGE);`
+func c_damage (t, inf, src, n) {
+    damage(t, if inf < 0 => nil => inf, if src < 0 => nil => src, n)
+}
+`DM_DAMAGE = $c_damage; a_inc(DM_DAMAGE);`
+
+[ damage = damage ]

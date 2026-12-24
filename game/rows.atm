@@ -9,11 +9,13 @@
 ;; its block and its sector, its sound stops, its thinker goes.
 ;;
 ;; A monster of a kind that the program plays (monsters/body.atm) enters
-;; its rows here, and runs from the table only a row out of its phases.
+;; its rows here, and does not step through the table: the row that
+;; something sets on it (`show`) is an event of its life.
 
-import vector
+import bit, vector
 import "thinkers.atm"
 val objs = import "objs.atm"
+val rnd = import "random.atm"
 val map = import "map.atm"
 val tb = import "table.atm"
 
@@ -66,6 +68,77 @@ func table (s, st0) {
     alive
 }
 
+;; THE MONSTERS THAT THE PROGRAM PLAYS
+
+;; Their slots: :resume until the first phase starts at the row that is on
+;; (a birth, a load), then :on.
+val PLAYED = []
+
+;; The actions that run (one may hurt another monster, which then runs its
+;; own): [slot, event], the event that waits for the action to return.
+val RUNS = []
+
+;; The event `e` to the task of the monster `s`.
+func tell (s, e) { `{ a_inc($e); th_emit_v($s:int, $e); }` }
+
+;; Calls the action `f` of the monster `s`: its result. The event that came
+;; to the monster while it ran goes to it now.
+func act (s, f) {
+    set RUNS[+] = [slot = s, event = nil]
+    val r = f(s)
+    val e = vector.remove(RUNS, #RUNS - 1).event
+    if e {
+        tell(s, e)
+    }
+    r
+}
+
+;; The row `st` that something sets on the monster `s`, as the event of its
+;; life: the pain, the death, the raise of its kind, the gibs of a crushed
+;; corpse, the chase of a monster hurt while it stands, and the stand of a
+;; lost soul that flew into something.
+func event (s, st) {
+    val r = tb.kind(s).rows
+    ifs {
+        st == r.pain => :mo.pain
+        (st == r.death) || (st == r.xdeath) => :mo.die
+        st == r.raise => :mo.raise
+        st == tb.at(:gibs.1) => :mo.gibs
+        st == r.see => :mo.wake
+        st == r.spawn => :mo.land
+        else => `I_Error("P_SetMobjState: the row %d of a monster of the program", $st:int);`
+    }
+}
+
+;; P_SetMobjState: the thing `s` shows the row `st`: a monster that the
+;; program plays gets the event; the others step through the table. False
+;; if the thing went.
+func show (s, st) {
+    if !PLAYED[s] {
+        return(table(s, st))
+    }
+    val run = RUNS[#RUNS - 1]
+    if run && (run.slot == s) {
+        set run.event = event(s, st)
+    } else {
+        tell(s, event(s, st))
+    }
+    true
+}
+
+;; P_ExplodeMissile: the missile `s` stops, and dies (a few tics sooner,
+;; by chance), with its sound.
+func explode (s) {
+    objs.stop(s)
+    show(s, tb.kind(s).rows.death)
+    objs.shorter(s, bit.and(rnd.play(), 3))
+    objs.clear_flags(s, `:number.integer MF_MISSILE`)
+    val snd = tb.kind(s).sounds.death
+    if snd != 0 {
+        `S_StartSound(MO($s:int), $snd:int);`
+    }
+}
+
 ;; The end of the rows of the thing `s`: it goes (the row :null).
 func leave (s) {
     remove(s)
@@ -89,8 +162,12 @@ func remove (s) {
 }
 
 [
-    enter  = enter,
-    table  = table,
-    remove = remove,
-    leave  = leave,
+    PLAYED  = PLAYED,
+    act     = act,
+    enter   = enter,
+    table   = table,
+    show    = show,
+    explode = explode,
+    remove  = remove,
+    leave   = leave,
 ]

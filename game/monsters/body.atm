@@ -38,11 +38,10 @@
 ;; game/things.atm). The table gives the rows (the frame and the time,
 ;; which the renderer and the engine read), not their order.
 ;;
-;; The events come from C (P_SetMobjState in game/things.atm): the row
-;; that C sets says which (the pain, the death, ... of the kind). If the
+;; The events come from who sets a row on the monster (`show`, rows.atm):
+;; the row says which (the pain, the death, ... of the kind). If the
 ;; monster's own action runs (its shot hits a barrel that hurts it), the
-;; event waits for the action to return, and the monster emits it to
-;; itself.
+;; event waits for the action to return.
 ;;
 ;; A birth or a load starts a monster at the phase of its row, which is
 ;; on already (its action done): the first phase resumes there.
@@ -53,79 +52,12 @@ val rows = import "../rows.atm"
 val tb = import "../table.atm"
 val d2 = import "doom2.atm"
 
-```:prelude.h
-int  bd_on (int slot);
-void bd_set_on (int slot, int on);
-int  bd_take_resume (int slot);
-int  bd_run_begin (int slot);
-const char* bd_run_end (void);
-int  bd_running (void);
-void bd_pend (const char* evt);
-```
-
-```:prelude.c
-#include "p_local.h"
-
-// The slots whose rows the program plays (1), and whose first phase
-// resumes at the row that is on (2: a birth, a load).
-static unsigned char* BD_ON = NULL;
-static int BD_N = 0;
-
-int bd_on (int s) {
-    return s >= 0 && s < BD_N && BD_ON[s];
-}
-
-void bd_set_on (int s, int on) {
-    if (s >= BD_N) {
-        int n = (s + 1) * 2;
-        BD_ON = realloc(BD_ON, n);
-        memset(BD_ON + BD_N, 0, n - BD_N);
-        BD_N = n;
-    }
-    BD_ON[s] = on;
-}
-
-int bd_take_resume (int s) {
-    if (bd_on(s) && BD_ON[s] == 2) {
-        BD_ON[s] = 1;
-        return 1;
-    }
-    return 0;
-}
-
-// The actions that run (an action may hurt another monster, which then
-// runs its own): the slot of each, and the event of C that waits for it.
-static struct { int slot; const char* evt; } BD_RUN[64];
-static int BD_NRUN = 0;
-
-int bd_run_begin (int s) {
-    BD_RUN[BD_NRUN].slot = s;
-    BD_RUN[BD_NRUN].evt = NULL;
-    BD_NRUN++;
-    return 0;
-}
-
-const char* bd_run_end (void) {
-    return BD_RUN[--BD_NRUN].evt;
-}
-
-int bd_running (void) {
-    return (BD_NRUN == 0) ? -1 : BD_RUN[BD_NRUN-1].slot;
-}
-
-void bd_pend (const char* evt) {
-    BD_RUN[BD_NRUN-1].evt = evt;
-}
-```
-
 val T = objs.T
 
 ;; Calls the action `f` of the monster `s`: what it decided (a tag), or
-;; nil. An event of C that came while it ran is emitted to the monster.
+;; nil.
 func act (s, f) {
-    `bd_run_begin($s:int);`
-    val r = f(s)
-    `{ const char* e = bd_run_end(); if (e) th_emit($s:int, e); }`
+    val r = rows.act(s, f)
     if (r != nil) && (r ?? :tag) => r => nil
 }
 
@@ -138,9 +70,12 @@ task Rows (s, ph, again) {
     var i = 0
     var cur = false
     val st = T[s].row
-    if `:boolean bd_take_resume($s:int)` && within(st, ph.first, #ph.acts) {
-        set i = st - ph.first
-        set cur = true
+    if rows.PLAYED[s] == :resume {
+        set rows.PLAYED[s] = :on
+        if within(st, ph.first, #ph.acts) {
+            set i = st - ph.first
+            set cur = true
+        }
     }
     loop {
         if !cur {

@@ -8,10 +8,9 @@
 ;; (P_ThingHeightClip).
 ;;
 ;; A check keeps its state in the module (the thing, its box, the
-;; heights found), as p_map.c keeps it in globals. What the rest of C
-;; reads of it stays in the globals of C: floatok, tmfloorz, ceilingline,
-;; spechit and numspechit (p_enemy.c, p_mobj.c), and of a shot:
-;; attackrange.
+;; heights found), as p_map.c keeps it in globals. What other
+;; modules read of it stays in the globals of C: floatok, tmfloorz,
+;; ceilingline, spechit and numspechit, and of a shot: attackrange.
 ;;
 ;; A thing is its slot, and a record by it (objs.atm); a line, a struct of
 ;; C still, its index. p_map.c left the build.
@@ -23,7 +22,12 @@ val objs = import "objs.atm"
 val world = import "world.atm"
 val rnd = import "random.atm"
 val map = import "map.atm"
+val sight = import "sight.atm"
 val tb = import "table.atm"
+val rows = import "rows.atm"
+val birth = import "spawn.atm"
+val harm = import "damage.atm"
+val pickups = import "pickups.atm"
 
 ```:prelude.c
 #include "m_argv.h"
@@ -36,7 +40,8 @@ val tb = import "table.atm"
 #include "s_sound.h"
 #include "doomstat.h"
 
-// What C reads of a check and of a shot (p_enemy.c, p_mobj.c, ...).
+// The results of a check and of a shot, which other modules read (and,
+// some, the emulation of an overrun writes, map.atm).
 boolean floatok;
 fixed_t tmfloorz;
 line_t* ceilingline;
@@ -48,54 +53,6 @@ fixed_t attackrange;
 #define DEFAULT_SPECHIT_MAGIC 0x01C09C98
 
 #define MO(s) ((mobj_t*) th_ptr(s))
-
-static AVal CL_TELE = A_NIL_INIT, CL_CHECK = A_NIL_INIT, CL_TRY = A_NIL_INIT, CL_CLIP = A_NIL_INIT, CL_SLIDE = A_NIL_INIT;
-static AVal CL_SHOOT = A_NIL_INIT, CL_USE = A_NIL_INIT, CL_BOMB = A_NIL_INIT, CL_CHANGE = A_NIL_INIT;
-
-static int cl_slot (mobj_t* mo) {
-    int s = th_find(mo);
-    if (s < 0) I_Error("p_map: a thing with no slot");
-    return s;
-}
-
-boolean P_TeleportMove (mobj_t* mo, fixed_t x, fixed_t y) {
-    return doom_fn(CL_TELE, 3, cl_slot(mo), x, y);
-}
-
-boolean P_CheckPosition (mobj_t* mo, fixed_t x, fixed_t y) {
-    return doom_fn(CL_CHECK, 3, cl_slot(mo), x, y);
-}
-
-boolean P_TryMove (mobj_t* mo, fixed_t x, fixed_t y) {
-    return doom_fn(CL_TRY, 3, cl_slot(mo), x, y);
-}
-
-boolean P_ThingHeightClip (mobj_t* mo) {
-    return doom_fn(CL_CLIP, 1, cl_slot(mo));
-}
-
-void P_SlideMove (mobj_t* mo) {
-    doom_fn(CL_SLIDE, 1, cl_slot(mo));
-}
-
-void P_LineAttack (mobj_t* t1, angle_t angle, fixed_t distance, fixed_t slope, int damage) {
-    doom_fn(CL_SHOOT, 5, cl_slot(t1), angle, distance, slope, damage);
-}
-
-void P_UseLines (player_t* player) {
-    doom_fn(CL_USE, 1, cl_slot(player->mo));
-}
-
-void P_RadiusAttack (mobj_t* spot, mobj_t* source, int damage) {
-    doom_fn(CL_BOMB, 3, cl_slot(spot), source ? cl_slot(source) : -1, damage);
-}
-
-boolean P_ChangeSector (sector_t* sector, boolean crunch) {
-    return doom_fn(CL_CHANGE, 2, (int) (sector - sectors), crunch);
-}
-
-// The mobj of a slot, or NULL for -1.
-#define MOZ(s) ((s) < 0 ? NULL : MO(s))
 
 // The start of a check: the floor of the sector there, in tmfloorz.
 static void cl_start (int floor) {
@@ -239,7 +196,7 @@ func stomp_thing (s) {
         s == tm => true                 ;; itself
         (T[tm].player == nil) && `:boolean gamemap != 30` => false
         else => {
-            `P_DamageMobj(MO($s:int), MO($tm:int), MO($tm:int), 10000);`
+            harm.damage(s, tm, tm, 10000)
             true
         }
     }
@@ -330,17 +287,16 @@ func check_thing (s) {
         has(tm_flags, MF_SKULLFLY) => {
             ;; a skull slams into it
             val damage = ((rnd.play() % 8) + 1) * tb.kind(tm).damage
-            `P_DamageMobj(MO($s:int), MO($tm:int), MO($tm:int), $damage:int);`
+            harm.damage(s, tm, tm, damage)
             objs.clear_flags(tm, `:number.integer MF_SKULLFLY`)
             objs.stop(tm)
-            val st = tb.kind(tm).rows.spawn
-            `P_SetMobjState(MO($tm:int), $st:int);`
+            rows.show(tm, tb.kind(tm).rows.spawn)
             false
         }
         has(tm_flags, MF_MISSILE) => missile_hits(s, flags)
         has(flags, MF_SPECIAL) => {
             if has(tm_flags, MF_PICKUP) {
-                `P_TouchSpecialThing(MO($s:int), MO($tm:int));`
+                pickups.touch(s, tm)
             }
             !has(flags, MF_SOLID)
         }
@@ -378,8 +334,7 @@ func missile_damage (s, flags) {
         !has(flags, MF_SOLID)           ;; no damage
     } else {
         val damage = ((rnd.play() % 8) + 1) * tb.kind(tm).damage
-        val from = objs.target(tm) || -1
-        `P_DamageMobj(MO($s:int), MO($tm:int), $from:int < 0 ? NULL : MO($from:int), $damage:int);`
+        harm.damage(s, tm, objs.target(tm), damage)
         false
     }
 }
@@ -607,7 +562,7 @@ var top_slope    = 0
 var bottom_slope = 0
 val MF_NOBLOOD   = `:number.integer MF_NOBLOOD`
 
-;; attackrange, in C (p_mobj.c reads it)
+;; attackrange, in C (spawn.atm reads it)
 func attack_range () { `:number.integer attackrange` }
 
 ;; The start of a shot of `s` at `angle` and `distance`: its end.
@@ -738,7 +693,7 @@ func shoot_traverse (it) {
                 `:boolean lines[$l:int].frontsector->ceilingpic == skyflatnum` && (z > front.ceiling) => false
                 `:boolean lines[$l:int].frontsector->ceilingpic == skyflatnum && lines[$l:int].backsector && lines[$l:int].backsector->ceilingpic == skyflatnum` => false
                 else => {
-                    `P_SpawnPuff($x:int, $y:int, $z:int);`
+                    birth.puff(x, y, z)
                     false
                 }
             }
@@ -760,12 +715,12 @@ func shoot_traverse (it) {
                         val z = p[2]
                         val dmg = la_damage
                         if has(T[t].flags, MF_NOBLOOD) {
-                            `P_SpawnPuff($x:int, $y:int, $z:int);`
+                            birth.puff(x, y, z)
                         } else {
-                            `P_SpawnBlood($x:int, $y:int, $z:int, $dmg:int);`
+                            birth.blood(x, y, z, dmg)
                         }
                         if dmg != 0 {
-                            `P_DamageMobj(MO($t:int), MO($shoot_mo:int), MO($shoot_mo:int), $dmg:int);`
+                            harm.damage(t, shoot_mo, shoot_mo, dmg)
                         }
                         false
                     }
@@ -785,35 +740,8 @@ func line_attack (s, angle, distance, slope, damage) {
         end[0], end[1], `:number.integer PT_ADDLINES|PT_ADDTHINGS`, shoot_traverse)
 }
 
-;; P_UseLines: the first special line in front of the player, in range,
-;; is used; a wall before it says no.
-func use_lines (s) {
-    val a = fx.ushr(T[s].angle, ANGLETOFINESHIFT)
-    val x1 = T[s].x
-    val y1 = T[s].y
-    val d = bit.shr(`:number.integer USERANGE`, FRACBITS)
-    val x2 = x1 + (d * `:number.integer finecosine[$a:int]`)
-    val y2 = y1 + (d * `:number.integer finesine[$a:int]`)
-    map.path_traverse(x1, y1, x2, y2, `:number.integer PT_ADDLINES`, \(it) {
-        val l = it.line
-        if L[l].special == 0 {
-            map.line_opening(l)
-            if `:boolean openrange <= 0` {
-                `S_StartSound(MO($s:int), sfx_noway);`
-                false                   ;; a wall
-            } else {
-                true
-            }
-        } else {
-            val side = map.point_on_line_side(T[s].x, T[s].y, l)
-            `P_UseSpecialLine(MO($s:int), &lines[$l:int], $side:int);`
-            false                       ;; one at a time
-        }
-    })
-}
-
 ;; P_RadiusAttack: the blast at the thing `spot`, caused by `source` (a
-;; slot, or -1), hurts the shootable things that see it, less with the
+;; slot, or nil), hurts the shootable things that see it, less with the
 ;; distance; not the cyborg nor the spider.
 func radius_attack (spot, source, damage) {
     ;; as C, in 32 bits: MAXRADIUS wraps away
@@ -835,9 +763,8 @@ func radius_attack (spot, source, damage) {
                 val dy = abs(T[t].y - sy)
                 var d = bit.shr((if dx > dy => dx => dy) - T[t].radius, FRACBITS)
                 if d < 0 { set d = 0 }
-                if (d < damage) && `:boolean P_CheckSight(MO($t:int), MO($spot:int))` {
-                    val dmg = damage - d
-                    `P_DamageMobj(MO($t:int), MO($spot:int), MOZ($source:int), $dmg:int);`
+                if (d < damage) && sight.check_sight(t, spot) {
+                    harm.damage(t, spot, source, damage - d)
                 }
             }
         }
@@ -864,8 +791,7 @@ func change_thing (t) {
     ifs {
         height_clip(t) => {}
         T[t].health <= 0 => {
-            val gibs = tb.at(:gibs.1)
-            `P_SetMobjState(MO($t:int), $gibs:int);`
+            rows.show(t, tb.at(:gibs.1))
             if `:boolean gameversion > exe_doom_1_2` {
                 objs.clear_flags(t, MF_SOLID)
             }
@@ -873,17 +799,17 @@ func change_thing (t) {
             set T[t].radius = 0
         }
         objs.has(t, `:number.integer MF_DROPPED`) => {
-            `P_RemoveMobj(MO($t:int));`
+            rows.remove(t)
         }
         !has(T[t].flags, MF_SHOOTABLE) => {}
         else => {
             set no_fit = true
             if (crush_change != 0) && (crush_change != false) && `:boolean !(leveltime&3)` {
-                `P_DamageMobj(MO($t:int), NULL, NULL, 10);`
+                harm.damage(t, nil, nil, 10)
                 val x = T[t].x
                 val y = T[t].y
                 val z = T[t].z + (T[t].height // 2)
-                val b = `:number.integer th_find(P_SpawnMobj($x:int, $y:int, $z:int, MT_BLOOD))`
+                val b = birth.thing(x, y, z, `:number.integer MT_BLOOD`)
                 set T[b].momx = bit.shl(rnd.sub(), 12)
                 set T[b].momy = bit.shl(rnd.sub(), 12)
             }
@@ -908,26 +834,15 @@ func change_sector (sec, crunch) {
     no_fit
 }
 
-`CL_SHOOT  = $line_attack;     a_inc(CL_SHOOT);`
-`CL_USE    = $use_lines;       a_inc(CL_USE);`
-`CL_BOMB   = $radius_attack;   a_inc(CL_BOMB);`
-`CL_CHANGE = $change_sector;   a_inc(CL_CHANGE);`
-`CL_SLIDE = $slide_move;     a_inc(CL_SLIDE);`
-`CL_TELE  = $teleport_move;  a_inc(CL_TELE);`
-`CL_CHECK = $check_position; a_inc(CL_CHECK);`
-`CL_TRY   = $try_move;       a_inc(CL_TRY);`
-`CL_CLIP  = $height_clip;    a_inc(CL_CLIP);`
 
 [
     check_position = check_position,
     try_move       = try_move,
     teleport_move  = teleport_move,
-    height_clip    = height_clip,
     slide_move     = slide_move,
     aim_line_attack = aim_line_attack,
     AIM            = AIM,
     line_attack    = line_attack,
-    use_lines      = use_lines,
     radius_attack  = radius_attack,
     change_sector  = change_sector,
 ]

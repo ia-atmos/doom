@@ -5,13 +5,13 @@
 ;; ceiling, in its block and its sector, a thinker in the list
 ;; (P_SpawnMobj); the things of the map at the start of a level, as the
 ;; skill and the kind of game say (P_SpawnMapThing), the players
-;; (P_SpawnPlayer), the puffs and the blood of the shots, the missiles
-;; of the monsters and of the players.
+;; (P_SpawnPlayer), the puffs and the blood of the shots. The missiles
+;; are in missiles.atm.
 ;;
-;; A thing is a record (objs.atm), and a struct of C for the renderer:
-;; the one being born is NEW in C until its thinker gives it its slot; the map thing being spawned is
-;; MT. The functions keep their names in C (p_setup.c, g_game.c,
-;; p_enemy.c, ... call them), and call these by doom_fn.
+;; A thing is a record (objs.atm), and a struct of C for the renderer: the
+;; one being born is NEW in C until its thinker gives it its slot; the map
+;; thing being spawned is MT. C calls P_SpawnPlayer, P_SpawnMapThing and
+;; P_SpawnMobj (g_game.c, the test platform).
 
 import bit
 val fx = import "../fx.atm"
@@ -21,7 +21,7 @@ val objs = import "objs.atm"
 val world = import "world.atm"
 val rnd = import "random.atm"
 val map = import "map.atm"
-val collide = import "collide.atm"
+val rows = import "rows.atm"
 val tb = import "table.atm"
 
 ```:prelude.c
@@ -41,7 +41,7 @@ val tb = import "table.atm"
 static mobj_t* NEW;
 static mapthing_t* MT;
 
-static AVal SP_MOBJ = A_NIL_INIT, SP_MAPTHING = A_NIL_INIT, SP_PLAYER = A_NIL_INIT, SP_PUFF = A_NIL_INIT, SP_BLOOD = A_NIL_INIT, SP_MISSILE = A_NIL_INIT, SP_PMISSILE = A_NIL_INIT;
+static AVal SP_MOBJ = A_NIL_INIT, SP_MAPTHING = A_NIL_INIT, SP_PLAYER = A_NIL_INIT;
 
 void P_SpawnPlayer (mapthing_t* mt) {
     mapthing_t* prev = MT;
@@ -60,22 +60,6 @@ void P_SpawnMapThing (mapthing_t* mt) {
     doom_fn(SP_MAPTHING, 0);
     MT = prev;
 }
-
-void P_SpawnPuff (fixed_t x, fixed_t y, fixed_t z) {
-    doom_fn(SP_PUFF, 3, x, y, z);
-}
-
-void P_SpawnBlood (fixed_t x, fixed_t y, fixed_t z, int damage) {
-    doom_fn(SP_BLOOD, 4, x, y, z, damage);
-}
-
-mobj_t* P_SpawnMissile (mobj_t* source, mobj_t* dest, mobjtype_t type) {
-    return th_ptr(doom_fn(SP_MISSILE, 3, th_find(source), th_find(dest), type));
-}
-
-void P_SpawnPlayerMissile (mobj_t* source, mobjtype_t type) {
-    doom_fn(SP_PMISSILE, 2, th_find(source), type);
-}
 ```
 
 val S = world.S
@@ -90,8 +74,7 @@ func random () { rnd.play() }
 
 ;; The thing `s` goes to the row of the tag `t`.
 func to_row (s, t) {
-    val st = tb.at(t)
-    `P_SetMobjState(MO($s:int), $st:int);`
+    rows.show(s, tb.at(t))
 }
 
 ;; If the kind (or the thing) `k` has the flag `f`.
@@ -99,16 +82,9 @@ func has (k, f) {
     bit.and(k.flags, f) != 0
 }
 
-;; The sound `snd` (0: none) of the thing `s`.
-func sound (s, snd) {
-    if snd != 0 {
-        `S_StartSound(MO($s:int), $snd:int);`
-    }
-}
-
 ;; P_SpawnMobj: a thing of the kind `kind` at (x, y, z), z on the floor
 ;; (ONFLOORZ) or under the ceiling (ONCEILINGZ): its slot.
-func spawn_mobj (x, y, z, kind) {
+func thing (x, y, z, kind) {
     `NEW = Z_Malloc(sizeof(*NEW), PU_LEVEL, NULL); memset(NEW, 0, sizeof(*NEW)); NEW->type = $kind:int;`
     val k = tb.KINDS[kind]
     val me = objs.new()
@@ -188,7 +164,7 @@ func spawn_map_thing () {
                     `:boolean deathmatch` && has(tb.KINDS[i], `:number.integer MF_NOTDMATCH`) => {}
                     `:boolean nomonsters` && ((i == `:number.integer MT_SKULL`) || has(tb.KINDS[i], `:number.integer MF_COUNTKILL`)) => {}
                     else => {
-                        val s = spawn_mobj(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, map_z(i), i)
+                        val s = thing(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, map_z(i), i)
                         set T[s].spawnpoint = [
                             x = `:number.integer MT->x`, y = `:number.integer MT->y`,
                             angle = `:number.integer MT->angle`, type = `:number.integer MT->type`,
@@ -226,7 +202,7 @@ func spawn_player () {
         if PL[p].playerstate == :reborn {
             `G_PlayerReborn($p:int);`
         }
-        val s = spawn_mobj(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, ONFLOORZ, `:number.integer MT_PLAYER`)
+        val s = thing(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, ONFLOORZ, `:number.integer MT_PLAYER`)
         ;; the colors of the other players
         if t > 1 {
             objs.set_flags(s, `:number.integer ($t:int - 1) << MF_TRANSSHIFT`)
@@ -267,8 +243,8 @@ func shorter (s) {
 }
 
 ;; P_SpawnPuff: the puff of a shot that hit a wall (smaller in melee).
-func spawn_puff (x, y, z) {
-    val s = spawn_mobj(x, y, splash_z(z), `:number.integer MT_PUFF`)
+func puff (x, y, z) {
+    val s = thing(x, y, splash_z(z), `:number.integer MT_PUFF`)
     set T[s].momz = FRACUNIT
     shorter(s)
     if `:boolean attackrange == MELEERANGE` {
@@ -278,8 +254,8 @@ func spawn_puff (x, y, z) {
 
 ;; P_SpawnBlood: the blood of a shot that hit a thing (less for less
 ;; damage).
-func spawn_blood (x, y, z, damage) {
-    val s = spawn_mobj(x, y, splash_z(z), `:number.integer MT_BLOOD`)
+func blood (x, y, z, damage) {
+    val s = thing(x, y, splash_z(z), `:number.integer MT_BLOOD`)
     set T[s].momz = 2 * FRACUNIT
     shorter(s)
     ifs {
@@ -289,91 +265,8 @@ func spawn_blood (x, y, z, damage) {
     }
 }
 
-;; P_CheckMissileSpawn: a new missile goes a step at once (half its
-;; momentum), and explodes if it is blocked there already.
-func check_missile_spawn (s) {
-    shorter(s)
-    val me = T[s]
-    set me.x += bit.shr(me.momx, 1)
-    set me.y += bit.shr(me.momy, 1)
-    set me.z += bit.shr(me.momz, 1)
-    if !collide.try_move(s, me.x, me.y) {
-        `P_ExplodeMissile(MO($s:int));`
-    }
-}
+`SP_MOBJ     = $thing;           a_inc(SP_MOBJ);`
+`SP_MAPTHING = $spawn_map_thing; a_inc(SP_MAPTHING);`
+`SP_PLAYER   = $spawn_player;    a_inc(SP_PLAYER);`
 
-;; Sets out the missile `s` at the angle `an` (with its speed), and with
-;; the sound of its kind.
-func launch (s, an) {
-    val a = fx.ushr(an, `:number.integer ANGLETOFINESHIFT`)
-    val speed = tb.kind(s).speed
-    val me = T[s]
-    set me.angle = an
-    set me.momx = fx.mul(speed, `:number.integer finecosine[$a:int]`)
-    set me.momy = fx.mul(speed, `:number.integer finesine[$a:int]`)
-}
-
-;; P_SpawnMissile: the missile `kind` of the monster `src` at `dest`
-;; (with an error at a target in shadow), at its height: its slot.
-func spawn_missile (src, dest, kind) {
-    val s = spawn_mobj(T[src].x, T[src].y,
-                       T[src].z + (32 * FRACUNIT), kind)
-    sound(s, tb.kind(s).sounds.see)
-    set T[s].target = T[src]
-    var an = map.toward(T[src], T[dest])
-    if objs.has(dest, `:number.integer MF_SHADOW`) {
-        set an += bit.shl(rnd.sub(), 20)
-    }
-    launch(s, an)
-    var dist = map.apart(T[src], T[dest])
-    set dist = dist // tb.kind(s).speed
-    if dist < 1 {
-        set dist = 1
-    }
-    set T[s].momz = (T[dest].z - T[src].z) // dist
-    check_missile_spawn(s)
-    s
-}
-
-;; P_SpawnPlayerMissile: the missile `kind` of the player `src`, aimed at
-;; a target ahead, else a bit to a side, else the other, else straight.
-func spawn_player_missile (src, kind) {
-    val range = 16 * 64 * FRACUNIT
-    val angle = T[src].angle
-    var an = angle
-    var slope = collide.aim_line_attack(src, an, range)
-    if !collide.AIM.target {
-        set an = an + bit.shl(1, 26)
-        set slope = collide.aim_line_attack(src, an, range)
-        if !collide.AIM.target {
-            set an = an - bit.shl(2, 26)
-            set slope = collide.aim_line_attack(src, an, range)
-        }
-        if !collide.AIM.target {
-            set an = angle
-            set slope = 0
-        }
-    }
-    val s = spawn_mobj(T[src].x, T[src].y,
-                       T[src].z + (32 * FRACUNIT), kind)
-    sound(s, tb.kind(s).sounds.see)
-    set T[s].target = T[src]
-    launch(s, an)
-    set T[s].momz = fx.mul(tb.kind(s).speed, slope)
-    check_missile_spawn(s)
-}
-
-`SP_MOBJ     = $spawn_mobj;           a_inc(SP_MOBJ);`
-`SP_MAPTHING = $spawn_map_thing;      a_inc(SP_MAPTHING);`
-`SP_PLAYER   = $spawn_player;         a_inc(SP_PLAYER);`
-`SP_PUFF     = $spawn_puff;           a_inc(SP_PUFF);`
-`SP_BLOOD    = $spawn_blood;          a_inc(SP_BLOOD);`
-`SP_MISSILE  = $spawn_missile;        a_inc(SP_MISSILE);`
-`SP_PMISSILE = $spawn_player_missile; a_inc(SP_PMISSILE);`
-
-[
-    spawn_mobj    = spawn_mobj,
-    spawn_puff    = spawn_puff,
-    spawn_blood   = spawn_blood,
-    spawn_missile = spawn_missile,
-]
+[ thing = thing, puff = puff, blood = blood ]

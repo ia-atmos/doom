@@ -18,6 +18,11 @@ val objs = import "objs.atm"
 val map = import "map.atm"
 val collide = import "collide.atm"
 val rnd = import "random.atm"
+val rows = import "rows.atm"
+val birth = import "spawn.atm"
+val missiles = import "missiles.atm"
+val harm = import "damage.atm"
+val ai = import "monsters/ai.atm"
 
 ```:prelude.c
 #include "doomstat.h"
@@ -33,8 +38,6 @@ val rnd = import "random.atm"
 // (map.atm) writes over it.
 fixed_t bulletslope;
 
-#define MOS(s) ((mobj_t*) th_ptr(s))
-#define MOZ(s) ((s) < 0 ? NULL : MOS(s))
 
 // The task of the weapon of each player (Gun), which C keeps with no
 // reference, and its events: the tic of its sprite, and a new start.
@@ -88,8 +91,7 @@ func weapon (p) {
 
 ;; The thing of the player `p` goes to the row of the tag `t`.
 func to_row (p, t) {
-    val st = tb.at(t)
-    `P_SetMobjState(MO($p:int), $st:int);`
+    rows.show(PL[p].mo, tb.at(t))
 }
 
 ;; The thing of the player `p` (objs.atm).
@@ -209,7 +211,7 @@ func fire (p) {
     }
     to_row(p, :play.atk.1)
     set_psprite(p, PS_WEAPON, weapon(p).atk)
-    `P_NoiseAlert(MO($p:int), MO($p:int));`
+    ai.noise_alert(PL[p].mo, PL[p].mo)
 }
 
 func ammo_less (p, n) {
@@ -415,18 +417,18 @@ set ACTIONS = [
     ;; A_FireMissile
     fire_missile = \(p, k) {
         ammo_less(p, 1)
-        `P_SpawnPlayerMissile(MO($p:int), MT_ROCKET);`
+        missiles.player_fire(PL[p].mo, `:number.integer MT_ROCKET`)
     },
     ;; A_FireBFG
     fire_bfg = \(p, k) {
         ammo_less(p, `:number.integer deh_bfg_cells_per_shot`)
-        `P_SpawnPlayerMissile(MO($p:int), MT_BFG);`
+        missiles.player_fire(PL[p].mo, `:number.integer MT_BFG`)
     },
     ;; A_FirePlasma
     fire_plasma = \(p, k) {
         ammo_less(p, 1)
         flash(p, weapon(p).flash + bit.and(random(), 1))
-        `P_SpawnPlayerMissile(MO($p:int), MT_PLASMA);`
+        missiles.player_fire(PL[p].mo, `:number.integer MT_PLASMA`)
     },
     ;; A_FirePistol
     fire_pistol = \(p, k) {
@@ -531,7 +533,7 @@ func refire (p) {
 }
 
 ;; The alert of a shot (P_FireWeapon), after the first row of an attack.
-func noise (p) { `P_NoiseAlert(MO($p:int), MO($p:int));` }
+func noise (p) { ai.noise_alert(PL[p].mo, PL[p].mo) }
 
 ;; The actions that do not move the sprite of the weapon, as in C.
 func act (p, a) { ACTIONS[a](p, PS_WEAPON) }
@@ -926,22 +928,19 @@ func move_psprites (p) {
 ;; fired it, over 90 degrees, each of which hurts the thing that it aims
 ;; at.
 func bfg_spray (s) {
-    val from = objs.target(s) || -1
-    val shooter = if from < 0 => objs.nowhere() => from
+    val from = objs.target(s)
+    val shooter = from || objs.nowhere()
     loop i in 40 {
         val an = T[s].angle - (ANG90 // 2) + ((ANG90 // 40) * i)
         collide.aim_line_attack(shooter, an, 16 * 64 * FRACUNIT)
         val t = AIM.target
         if t {
-            val x = T[t].x
-            val y = T[t].y
-            val z = T[t].z + bit.shr(T[t].height, 2)
-            `P_SpawnMobj($x:int, $y:int, $z:int, MT_EXTRABFG);`
+            birth.thing(T[t].x, T[t].y, T[t].z + bit.shr(T[t].height, 2), `:number.integer MT_EXTRABFG`)
             var damage = 0
             loop j in 15 {
                 set damage = damage + bit.and(random(), 7) + 1
             }
-            `P_DamageMobj(MOS($t:int), MOZ($from:int), MOZ($from:int), $damage:int);`
+            harm.damage(t, from, from, damage)
         }
     }
 }

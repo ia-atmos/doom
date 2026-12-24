@@ -18,6 +18,7 @@ val world = import "world.atm"
 val map = import "map.atm"
 val weapons = import "weapons.atm"
 val tb = import "table.atm"
+val rows = import "rows.atm"
 
 ```:prelude.c
 #include "d_event.h"
@@ -38,12 +39,10 @@ void P_PlayerThink (player_t* player) {
 }
 
 #define INVERSECOLORMAP 32
-#define ANG5 (ANG90/18)
-
-#define MO(p) (players[p].mo)
 ```
 
 val S = world.S
+val L = world.L
 val T = objs.T
 val PL = pls.PL
 val WP = pls.WP
@@ -149,8 +148,7 @@ func walk (p) {
         thrust(p, angle - ANG90, side * 2048)
     }
     if ((fwd != 0) || (side != 0)) && (me.row == tb.at(:play.1)) {
-        val run = tb.at(:play.run.1)
-        `P_SetMobjState(MO($p:int), $run:int);`
+        rows.show(PL[p].mo, tb.at(:play.run.1))
     }
     onground
 }
@@ -222,6 +220,33 @@ func new_weapon (pl) {
     }
 }
 
+;; P_UseLines: the first special line in front of the player, in range,
+;; is used; a wall before it says no.
+func use_lines (s) {
+    val a = fx.ushr(T[s].angle, `:number.integer ANGLETOFINESHIFT`)
+    val x1 = T[s].x
+    val y1 = T[s].y
+    val d = `:number.integer USERANGE >> FRACBITS`
+    val x2 = x1 + (d * `:number.integer finecosine[$a:int]`)
+    val y2 = y1 + (d * `:number.integer finesine[$a:int]`)
+    map.path_traverse(x1, y1, x2, y2, `:number.integer PT_ADDLINES`, \(it) {
+        val l = it.line
+        if L[l].special == 0 {
+            map.line_opening(l)
+            if `:boolean openrange <= 0` {
+                `S_StartSound(th_ptr($s:int), sfx_noway);`
+                false                   ;; a wall
+            } else {
+                true
+            }
+        } else {
+            val side = map.point_on_line_side(T[s].x, T[s].y, l)
+            `P_UseSpecialLine(th_ptr($s:int), &lines[$l:int], $side:int);`
+            false                       ;; one at a time
+        }
+    })
+}
+
 ;; P_PlayerThink.
 func think (p) {
     val pl = PL[p]
@@ -266,7 +291,7 @@ func think (p) {
     }
     if pressed(pl, BT_USE) {
         if !pl.usedown {
-            `P_UseLines(&players[$p:int]);`
+            use_lines(pl.mo)
             set pl.usedown = true
         }
     } else {

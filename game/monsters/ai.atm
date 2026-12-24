@@ -23,6 +23,7 @@ val map = import "../map.atm"
 val collide = import "../collide.atm"
 val sight = import "../sight.atm"
 val tb = import "../table.atm"
+val rows = import "../rows.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -60,9 +61,7 @@ func has (fl, f) { bit.and(fl, f) != 0 }
 func abs (v) { if v < 0 => -v => v }
 func random () { rnd.play() }
 
-;; The row `st` of the thing `s` (P_SetMobjState), and its sound `snd`
-;; (0: none).
-func to_row (s, st) { `P_SetMobjState(MO($s:int), $st:int);` }
+;; The sound `snd` of the thing `s` (0: none).
 func start_sound (s, snd) {
     if snd != 0 {
         `S_StartSound(MO($s:int), $snd:int);`
@@ -405,7 +404,7 @@ func sees (s) {
 ;; A_Look of the table: a monster that sees goes to its chase.
 func look (s) {
     if sees(s) {
-        to_row(s, tb.kind(s).rows.see)
+        rows.show(s, tb.kind(s).rows.see)
     }
 }
 
@@ -480,9 +479,9 @@ func hunt (s) {
 func chase (s) { follow(s, hunt(s)) }
 func follow (s, what) {
     match what {
-        :lost    => to_row(s, tb.kind(s).rows.spawn)
-        :melee   => to_row(s, tb.kind(s).rows.melee)
-        :missile => to_row(s, tb.kind(s).rows.missile)
+        :lost    => rows.show(s, tb.kind(s).rows.spawn)
+        :melee   => rows.show(s, tb.kind(s).rows.melee)
+        :missile => rows.show(s, tb.kind(s).rows.missile)
         else     => nil
     }
 }

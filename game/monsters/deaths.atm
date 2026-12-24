@@ -6,6 +6,7 @@
 val thinkers = import "../thinkers.atm"
 val pls = import "../players.atm"
 val objs = import "../objs.atm"
+val collide = import "../collide.atm"
 val tb = import "../table.atm"
 
 ```:prelude.c
@@ -35,8 +36,7 @@ val T = objs.T
 
 ;; A_Explode: the blast of the thing `s`, caused by its target.
 func explode (s) {
-    val t = objs.target(s) || -1
-    `P_RadiusAttack(MO($s:int), $t:int < 0 ? NULL : MO($t:int), 128);`
+    collide.radius_attack(s, objs.target(s), 128)
 }
 
 ;; A_PlayerScream: louder in Doom 2, for one that died by little less than
