@@ -14,6 +14,7 @@ import "game/thinkers.atm"
 val pls = import "game/players.atm"
 val objs = import "game/objs.atm"
 val bar = import "st.atm"
+val game = import "game/game.atm"
 
 ```:prelude.c
 #define D_MAIN_ATM
@@ -38,7 +39,7 @@ func events () {
     loop {
         until `:boolean (DS_EV = D_PopEvent()) == NULL`
         if !`:boolean M_Responder(DS_EV)` {
-            `G_Responder(DS_EV);`
+            game.responder(`:atmos a_ptr(DS_EV)`)
         }
     }
 }

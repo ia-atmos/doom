@@ -81,9 +81,6 @@ func ceiling (k) {
 val NOWHERE = &[x = 0, y = 0, angle = 0, type = 0, options = 0]
 val FRACUNIT = 0x10000
 
-;; The angle `d` of the map (in degrees), in eighths.
-func eighth (d) { `:number.integer (int) (ANG45 * ($d:int / 45))` }
-
 ;; In nightmare, a dead monster with no time comes back, after 12
 ;; seconds and by chance, where it was born, if nothing is there: a fog
 ;; at each place, and a new one of its kind.
@@ -122,7 +119,7 @@ func nightmare_respawn (s) {
         val again = birth.thing(x, y, z, kind)
         val angle = spot.angle
         val options = spot.options
-        set T[again].angle = eighth(angle)
+        set T[again].angle = birth.eighth(angle)
         if `:boolean $options:int & MTF_AMBUSH` {
             objs.set_flags(again, MF.ambush)
         }
@@ -150,7 +147,7 @@ func respawn_specials () {
         }
         val z = if ceiling(tb.KINDS[i]) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
         val s = birth.thing(x, y, z, i)
-        set T[s].angle = eighth(spot.angle)
+        set T[s].angle = birth.eighth(spot.angle)
         set T[s].spawnpoint = spot
         vector.remove(objs.ITEMS, 0)
     }

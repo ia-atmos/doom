@@ -10,12 +10,11 @@
 ;;
 ;; The engine asks for an action by setting `gameaction` (the menu asks
 ;; for a new game, a level asks to end, the intermission asks for the
-;; next level), and calls G_DoActions at the start of each tic. The
-;; program emits each action as an event, and the task to which it
-;; belongs does it, with the functions of the engine (G_DoNewGame,
-;; G_DoCompleted, ...).
+;; next level). At the start of each tic, the program emits each action as
+;; an event (`actions`, game/game.atm), and the task to which it belongs
+;; does it.
 ;;
-;; The engine emits:
+;; The events:
 ;;
 ;;      :g.newgame      :g.loadgame     :g.playdemo     a game starts
 ;;      :g.completed    :g.victory      :g.worlddone    a game goes on
@@ -23,7 +22,7 @@
 ;;
 ;;      :title.start    the cycle of the title starts again (D_StartTitle)
 ;;      :title.next     the next step of the title (D_DoAdvanceDemo)
-;;      :page.tic       a tic of a page of the title (D_PageTicker)
+;;      :page.tic       a tic of a page of the title
 ;;      :page.draw      a page must be drawn (D_PageDrawer)
 
 ```:prelude.c
@@ -39,39 +38,6 @@
 #include "sounds.h"
 #include "v_video.h"
 #include "w_wad.h"
-
-void G_DoLoadLevel (void);
-void G_DoNewGame (void);
-void G_DoSaveGame (void);
-void G_DoPlayDemo (void);
-void G_DoCompleted (void);
-void G_DoWorldDone (void);
-
-// THE ACTIONS
-
-static const char* G_ACTIONS[] = {
-    NULL,               // ga_nothing
-    "g.loadlevel",
-    "g.newgame",
-    "g.loadgame",
-    "g.savegame",
-    "g.playdemo",
-    "g.completed",
-    "g.victory",
-    "g.worlddone",
-    "g.screenshot",
-};
-
-// Called by the engine (G_Ticker), at the start of each tic.
-void G_DoActions (void) {
-    while (gameaction != ga_nothing && DOOM_ST == A_OK) {
-        gameaction_t act = gameaction;
-        doom_emit(G_ACTIONS[act]);
-        if (DOOM_ST == A_OK && gameaction == act) {
-            I_Error("flow.atm: no task did the action %s", G_ACTIONS[act]);
-        }
-    }
-}
 
 // THE TITLE
 
@@ -97,12 +63,12 @@ void D_DoAdvanceDemo (void) {
     doom_emit("title.next");
 }
 
-void D_PageTicker (void) { doom_emit("page.tic");  }
 void D_PageDrawer (void) { doom_emit("page.draw"); }
 ```
 
 val pls = import "game/players.atm"
 val patch = import "patch.atm"
+val game = import "game/game.atm"
 val sounds = import "game/sound.atm"
 
 ;; THE TITLE
@@ -191,21 +157,21 @@ task Title () {
 
 task Game (start) {
     ifs {
-        start == :g.newgame  => `G_DoNewGame();`
-        start == :g.loadgame => `G_DoLoadGame();`
-        start == :g.playdemo => `G_DoPlayDemo();`
+        start == :g.newgame  => game.new_game()
+        start == :g.loadgame => game.load_game()
+        start == :g.playdemo => game.play_demo()
         ;; "g.warp": the engine started the game by itself (-warp)
     }
 
     loop {
         await :g.completed          ;; the level ends
-        `G_DoCompleted();`         ;; the intermission, or the victory
+        game.completed()            ;; the intermission, or the victory
         if `:boolean gameaction == ga_victory` {
             await :g.victory
             `F_StartFinale();`
         }
         await :g.worlddone          ;; the next level, after the intermission
-        `G_DoWorldDone();`         ;; (and after a finale of Doom 2)
+        game.do_world_done()        ;; (and after a finale of Doom 2)
     }
 }
 
@@ -213,12 +179,12 @@ task Game (start) {
 ;; again, a save, a screenshot.
 spawn {
     loop on :g.loadlevel {
-        `G_DoLoadLevel();`
+        game.load_level()
     }
 }
 spawn {
     loop on :g.savegame {
-        `G_DoSaveGame();`
+        game.save_game()
     }
 }
 spawn {

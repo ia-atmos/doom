@@ -263,12 +263,12 @@ func use (l, s, side) {
         }
         sp == 11 => {
             change(l, false)
-            `G_ExitLevel();`
+            world.exit(false)
             true
         }
         sp == 51 => {
             change(l, false)
-            `G_SecretExitLevel();`
+            world.exit(true)
             true
         }
         else => {
@@ -287,7 +287,7 @@ func update () {
     if `:boolean levelTimer == true` {
         `levelTimeCount--;`
         if `:boolean !levelTimeCount` {
-            `G_ExitLevel();`
+            world.exit(false)
         }
     }
     anims.animate()

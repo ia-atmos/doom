@@ -1,0 +1,164 @@
+;; THE PLAYERS BETWEEN THEIR LIVES
+;;
+;; Where a dead player is born again (g_game.c): its start, if nothing
+;; stands there, or a spot of deathmatch at random, with the fog of a
+;; teleport and the corpse that stays (objs.BODIES). And what a player loses
+;; at the end of a level.
+;;
+;; A spot is a pointer to a map thing of C (`:native.pointer`): the starts
+;; stay there, as an overrun of the original writes over them (map.atm).
+
+import vector
+val fx = import "../fx.atm"
+import "thinkers.atm"
+val pls = import "players.atm"
+val objs = import "objs.atm"
+val world = import "world.atm"
+val rnd = import "random.atm"
+val collide = import "collide.atm"
+val tb = import "table.atm"
+val rows = import "rows.atm"
+val birth = import "spawn.atm"
+val sounds = import "sound.atm"
+
+```:prelude.c
+#include "doomstat.h"
+#include "p_local.h"
+#include "r_state.h"
+#include "tables.h"
+#include "i_system.h"
+#include "d_main.h"
+#define BODYQUESIZE 32          // of g_game.c
+#define MT(mt) ((mapthing_t*) (mt))
+```
+
+val T = objs.T
+val MF = objs.MF
+val MT = tb.MT
+val PL = pls.PL
+val MAXPLAYERS = `:number.integer MAXPLAYERS`
+val BODYQUESIZE = `:number.integer BODYQUESIZE`
+
+;; G_PlayerFinishLevel: what a player loses at the end of a level: its
+;; powers, its keys, the flashes of its screen.
+func finish_level (p) {
+    val pl = PL[p]
+    val none = pls.new()
+    set pl.powers = none.powers
+    set pl.cards = none.cards
+    objs.clear_flags(pl.mo, MF.shadow)    ;; invisible no more
+    set pl.extralight = 0                         ;; the flashes of the gun
+    set pl.fixedcolormap = 0                      ;; the goggles
+    set pl.damagecount = 0
+    set pl.bonuscount = 0
+}
+
+;; The offset of the fog of a spot that faces the eighth `an` (a fine
+;; angle), as the original reads it, out of the bounds of its tables for
+;; the four angles below zero.
+func ahead (an) {
+    ifs {
+        an == 4096 => [`:number.integer finetangent[2048]`, `:number.integer finetangent[0]`]
+        an == 5120 => [`:number.integer finetangent[3072]`, `:number.integer finetangent[1024]`]
+        an == 6144 => [`:number.integer finesine[0]`, `:number.integer finetangent[2048]`]
+        an == 7168 => [`:number.integer finesine[1024]`, `:number.integer finetangent[3072]`]
+        (an == 0) || (an == 1024) || (an == 2048) || (an == 3072) => {
+            [`:number.integer finecosine[$an:int]`, `:number.integer finesine[$an:int]`]
+        }
+        else => {
+            `I_Error("G_CheckSpot: unexpected angle %d\n", $an:int);`
+            [0, 0]
+        }
+    }
+}
+
+;; G_CheckSpot: if the player `p` can be born at the spot `mt`. At the
+;; start of a level, a spot that no player before it took; else a spot
+;; where it fits, and its corpse stays in the body queue (the oldest of
+;; them goes), and a fog comes out ahead of the spot.
+func check_spot (p, mt) {
+    val x = `:number.integer MT($mt:pointer)->x << FRACBITS`
+    val y = `:number.integer MT($mt:pointer)->y << FRACBITS`
+    if PL[p].mo == nil {
+        loop i in p {
+            val it = T[PL[i].mo]
+            if (it.x == x) && (it.y == y) {
+                return(false)
+            }
+        }
+        return(true)
+    }
+    if !collide.check_position(PL[p].mo, x, y) {
+        return(false)
+    }
+    if #objs.BODIES == BODYQUESIZE {
+        val old = vector.remove(objs.BODIES, 0).slot
+        if old != nil {
+            rows.remove(old)
+        }
+    }
+    set objs.BODIES[+] = T[PL[p].mo]
+    val an = `:number.integer (int) (((uint32_t) ANG45 * (uint32_t) ((signed int) MT($mt:pointer)->angle / 45)) >> ANGLETOFINESHIFT)`
+    val a = ahead(an)
+    val xa = a[0]
+    val ya = a[1]
+    val floor = world.at(x, y).floor
+    val fog = birth.thing(x + (20 * xa), y + (20 * ya), floor, MT.tfog)
+    if pls.me().viewz != 1 {            ;; not at the first frame
+        sounds.thing(fog, :telept)
+    }
+    true
+}
+
+;; The spot of a start of the map: of a player, or of deathmatch.
+func start (i)    { `:atmos a_ptr(&playerstarts[$i:int])` }
+func dm_start (i) { `:atmos a_ptr(&deathmatchstarts[$i:int])` }
+
+;; G_DeathMatchSpawnPlayer: the player `p` at a spot of deathmatch, one
+;; that fits of 20 at random; else at its start.
+func dm_spawn (p) {
+    val n = `:number.integer deathmatch_p - deathmatchstarts`
+    if n < 4 {
+        `I_Error("Only %i deathmatch spots, 4 required", $n:int);`
+    }
+    loop _ in 20 {
+        val i = rnd.play() % n
+        if check_spot(p, dm_start(i)) {
+            `deathmatchstarts[$i:int].type = $p:int + 1;`
+            birth.player(dm_start(i))
+            return(nil)
+        }
+    }
+    birth.player(start(p))
+}
+
+;; G_DoReborn: a dead player comes back. Alone, the level starts again;
+;; in a net game, the player is born at its start, or at another start
+;; that fits (as if of that player), or at a spot of deathmatch.
+func do_reborn (p) {
+    if `:boolean !netgame` {
+        `gameaction = ga_loadlevel;`
+        return(nil)
+    }
+    set T[PL[p].mo].player = nil
+    `players[$p:int].mo->player = NULL;`             ;; its corpse
+    if `:boolean deathmatch` {
+        dm_spawn(p)
+        return(nil)
+    }
+    if check_spot(p, start(p)) {
+        birth.player(start(p))
+        return(nil)
+    }
+    loop i in MAXPLAYERS {
+        if check_spot(p, start(i)) {
+            `playerstarts[$i:int].type = $p:int + 1;`
+            birth.player(start(i))
+            `playerstarts[$i:int].type = $i:int + 1;`
+            return(nil)
+        }
+    }
+    birth.player(start(p))
+}
+
+[ finish_level = finish_level, dm_spawn = dm_spawn, do_reborn = do_reborn ]

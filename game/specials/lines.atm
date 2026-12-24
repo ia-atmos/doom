@@ -110,7 +110,7 @@ val CROSS = [
         flr(l, :lowerFloorToLowest)
     }],
     .[44]  = [true,  \(l, sd, s) { ceil(l, :lowerAndCrush) }],
-    .[52]  = [false, \(l, sd, s) { `G_ExitLevel();` }],
+    .[52]  = [false, \(l, sd, s) { world.exit(false) }],
     .[53]  = [true,  \(l, sd, s) { plat(l, :perpetualRaise) }],
     .[54]  = [true,  \(l, sd, s) { plats.stop(tag_of(l), true) }],
     .[56]  = [true,  \(l, sd, s) { flr(l, :raiseFloorCrush) }],
@@ -124,7 +124,7 @@ val CROSS = [
     .[110] = [true,  \(l, sd, s) { door(l, :blazeClose) }],
     .[119] = [true,  \(l, sd, s) { flr(l, :raiseFloorToNearest) }],
     .[121] = [true,  \(l, sd, s) { plat(l, :blazeDWUS) }],
-    .[124] = [false, \(l, sd, s) { `G_SecretExitLevel();` }],
+    .[124] = [false, \(l, sd, s) { world.exit(true) }],
     .[130] = [true,  \(l, sd, s) { flr(l, :raiseFloorTurbo) }],
     .[141] = [true,  \(l, sd, s) { ceil(l, :silentCrushAndRaise) }],
     .[72]  = [false, \(l, sd, s) { ceil(l, :lowerAndCrush) }],
@@ -270,7 +270,7 @@ func sector (p) {
             set pl.god = false
             if every { damage(p, 20) }
             if pl.health <= 10 {
-                `G_ExitLevel();`
+                world.exit(false)
             }
         }
         else => `I_Error("P_PlayerInSpecialSector: unknown special %i", $sp:int);`

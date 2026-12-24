@@ -1,31 +1,22 @@
 ;; THE GAME
 ;;
-;; What g_game.c does for the game as a whole, one part at a time (slice
-;; 6): here, the players between their lives (G_PlayerReborn), at the end
-;; of a level (G_PlayerFinishLevel), and where a player is born again
-;; (G_CheckSpot, G_DeathMatchSpawnPlayer, G_DoReborn): its start, if
-;; nothing stands there, or a spot of deathmatch at random, with the fog
-;; of a teleport and the corpse that stays (the body queue). And the end
-;; of a level (G_ExitLevel, G_DoCompleted, G_WorldDone, G_DoWorldDone):
-;; the next level and its par time, the victory, the text of Doom 2.
+;; What g_game.c does for the game as a whole: the end of a level, and what
+;; comes after it; the command of the player, from the keys, the mouse and
+;; the stick; the tic; the demos, played and recorded; a new game, a load, a
+;; save. The players between their lives are in lives.atm.
 ;;
-;; g_game.c is included, with these left out of it (G_GAME_ATM); the rest
-;; of it stays C until its part. The players are records (players.atm),
-;; and so are their things (objs.atm); a spot is a pointer to a map thing of C
-;; (`:native.pointer`).
+;; g_game.c is included, with all of this left out of it (G_GAME_ATM): its
+;; variables stay, which the engine reads.
 
-import bit, math, to, io, vector
+import bit, math, to, io
 val fx = import "../fx.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
-val world = import "world.atm"
 val saves = import "save.atm"
 val rnd = import "random.atm"
-val collide = import "collide.atm"
 val tb = import "table.atm"
-val rows = import "rows.atm"
-val birth = import "spawn.atm"
+val lives = import "lives.atm"
 val levels = import "level.atm"
 val sounds = import "sound.atm"
 
@@ -35,23 +26,8 @@ val sounds = import "sound.atm"
 #define G_GAME_ATM
 #include "g_game.c"
 
-void P_SpawnPlayer (mapthing_t* mt);         // spawn.atm
 
-#define MT(mt) ((mapthing_t*) (mt))
 
-static AVal GG_FINISH = A_NIL_INIT, GG_REBORN = A_NIL_INIT, GG_DMSPAWN = A_NIL_INIT, GG_DOREBORN = A_NIL_INIT;
-static AVal GG_EXIT = A_NIL_INIT, GG_COMPLETED = A_NIL_INIT, GG_WORLDDONE = A_NIL_INIT, GG_DOWORLDDONE = A_NIL_INIT;
-
-void G_InitPlayer (int p)              { G_PlayerReborn(p); }
-void G_PlayerFinishLevel (int p)       { doom_fn(GG_FINISH, 1, p); }
-void G_PlayerReborn (int p)            { doom_start(); doom_fn(GG_REBORN, 1, p); }
-void G_DeathMatchSpawnPlayer (int p)   { doom_fn(GG_DMSPAWN, 1, p); }
-void G_DoReborn (int p)                { doom_fn(GG_DOREBORN, 1, p); }
-void G_ExitLevel (void)                { doom_fn(GG_EXIT, 1, 0); }
-void G_SecretExitLevel (void)          { doom_fn(GG_EXIT, 1, 1); }
-void G_DoCompleted (void)              { doom_fn(GG_COMPLETED, 0); }
-void G_WorldDone (void)                { doom_fn(GG_WORLDDONE, 0); }
-void G_DoWorldDone (void)              { doom_fn(GG_DOWORLDDONE, 0); }
 
 // THE COMMANDS. The task of the commands (Commands, below) gets :cmd,
 // one at each call of G_BuildTiccmd (d_net.c), with the command to fill
@@ -62,7 +38,6 @@ static int GG_CMD_ON = 0;
 static ticcmd_t* TC;
 static int GG_MAKETIC;
 static event_t* GG_EV;
-static AVal GG_RESPONDER = A_NIL_INIT, GG_LOADLEVEL = A_NIL_INIT;
 
 static void gg_cmd_emit (const char* e) {
     if (GG_CMD_ON) doom_emit_to(GG_CMD, e);
@@ -75,16 +50,6 @@ void G_BuildTiccmd (ticcmd_t* cmd, int maketic) {
     gg_cmd_emit("cmd");
 }
 
-boolean G_Responder (event_t* ev) {
-    doom_start();
-    GG_EV = ev;
-    return doom_fn(GG_RESPONDER, 0);
-}
-
-void G_DoLoadLevel (void) {
-    doom_fn(GG_LOADLEVEL, 0);
-}
-
 // G_SaveGame (the menu): the save goes with the next command.
 void G_SaveGame (int slot, char* description) {
     savegameslot = slot;
@@ -92,14 +57,11 @@ void G_SaveGame (int slot, char* description) {
     gg_cmd_emit("send.save");
 }
 
-static AVal GG_TICKER = A_NIL_INIT, GG_PLAYDEMO = A_NIL_INIT;
+static AVal GG_TICKER = A_NIL_INIT;
 static AVal GG_BEGINREC = A_NIL_INIT, GG_STATUS = A_NIL_INIT;
-static AVal GG_INITNEW = A_NIL_INIT, GG_NEWGAME = A_NIL_INIT, GG_LOADGAME = A_NIL_INIT, GG_SAVEGAME = A_NIL_INIT;
+static AVal GG_INITNEW = A_NIL_INIT;
 
 void G_InitNew (skill_t skill, int episode, int map) { doom_fn(GG_INITNEW, 3, skill, episode, map); }
-void G_DoNewGame (void)  { doom_fn(GG_NEWGAME, 0); }
-void G_DoLoadGame (void) { doom_fn(GG_LOADGAME, 0); }
-void G_DoSaveGame (void) { doom_fn(GG_SAVEGAME, 0); }
 
 // The file of a save, being written: the name it gets, the place it is
 // written first, a place of recovery if that fails.
@@ -125,7 +87,6 @@ static void gg_timed (void) {
 }
 
 void G_Ticker (void)      { doom_fn(GG_TICKER, 0); }
-void G_DoPlayDemo (void)  { doom_fn(GG_PLAYDEMO, 0); }
 
 // A byte of the demo being played.
 static int gg_demo_byte (void) { return *demo_p++; }
@@ -150,149 +111,6 @@ val MAXPLAYERS = `:number.integer MAXPLAYERS`
 val BODYQUESIZE = `:number.integer BODYQUESIZE`
 
 func random () { rnd.play() }
-
-;; G_PlayerFinishLevel: what a player loses at the end of a level: its
-;; powers, its keys, the flashes of its screen.
-func finish_level (p) {
-    val pl = PL[p]
-    val none = pls.new()
-    set pl.powers = none.powers
-    set pl.cards = none.cards
-    objs.clear_flags(pl.mo, MF.shadow)    ;; invisible no more
-    set pl.extralight = 0                         ;; the flashes of the gun
-    set pl.fixedcolormap = 0                      ;; the goggles
-    set pl.damagecount = 0
-    set pl.bonuscount = 0
-}
-
-;; G_PlayerReborn: a new life, with a pistol and some bullets (or what a
-;; dehacked patch says); the player keeps its frags and its counts.
-func reborn (p) {
-    val old = PL[p]
-    val pl = pls.new()
-    `memset(&players[$p:int], 0, sizeof(player_t));`
-    set pl.frags = old.frags
-    set pl.killcount = old.killcount
-    set pl.itemcount = old.itemcount
-    set pl.secretcount = old.secretcount
-    set pl.usedown = true                         ;; nothing at once
-    set pl.attackdown = true
-    set pl.health = `:number.integer deh_initial_health`
-    set pl.readyweapon = WP.pistol
-    set pl.pendingweapon = WP.pistol
-    set pl.weaponowned[WP.fist] = true
-    set pl.weaponowned[WP.pistol] = true
-    set pl.ammo[pls.AM.clip] = `:number.integer deh_initial_bullets`
-    loop i in #pl.maxammo {
-        set pl.maxammo[i] = `:number.integer maxammo[$i:int]`
-    }
-    set PL[p] = pl
-}
-
-;; The offset of the fog of a spot that faces the eighth `an` (a fine
-;; angle), as the original reads it, out of the bounds of its tables for
-;; the four angles below zero.
-func ahead (an) {
-    ifs {
-        an == 4096 => [`:number.integer finetangent[2048]`, `:number.integer finetangent[0]`]
-        an == 5120 => [`:number.integer finetangent[3072]`, `:number.integer finetangent[1024]`]
-        an == 6144 => [`:number.integer finesine[0]`, `:number.integer finetangent[2048]`]
-        an == 7168 => [`:number.integer finesine[1024]`, `:number.integer finetangent[3072]`]
-        (an == 0) || (an == 1024) || (an == 2048) || (an == 3072) => {
-            [`:number.integer finecosine[$an:int]`, `:number.integer finesine[$an:int]`]
-        }
-        else => {
-            `I_Error("G_CheckSpot: unexpected angle %d\n", $an:int);`
-            [0, 0]
-        }
-    }
-}
-
-;; G_CheckSpot: if the player `p` can be born at the spot `mt`. At the
-;; start of a level, a spot that no player before it took; else a spot
-;; where it fits, and its corpse stays in the body queue (the oldest of
-;; them goes), and a fog comes out ahead of the spot.
-func check_spot (p, mt) {
-    val x = `:number.integer MT($mt:pointer)->x << FRACBITS`
-    val y = `:number.integer MT($mt:pointer)->y << FRACBITS`
-    if PL[p].mo == nil {
-        loop i in p {
-            val it = T[PL[i].mo]
-            if (it.x == x) && (it.y == y) {
-                return(false)
-            }
-        }
-        return(true)
-    }
-    if !collide.check_position(PL[p].mo, x, y) {
-        return(false)
-    }
-    if #objs.BODIES == BODYQUESIZE {
-        val old = vector.remove(objs.BODIES, 0).slot
-        if old != nil {
-            rows.remove(old)
-        }
-    }
-    set objs.BODIES[+] = T[PL[p].mo]
-    val an = `:number.integer (int) (((uint32_t) ANG45 * (uint32_t) ((signed int) MT($mt:pointer)->angle / 45)) >> ANGLETOFINESHIFT)`
-    val a = ahead(an)
-    val xa = a[0]
-    val ya = a[1]
-    val floor = world.at(x, y).floor
-    val fog = birth.thing(x + (20 * xa), y + (20 * ya), floor, MT.tfog)
-    if pls.me().viewz != 1 {            ;; not at the first frame
-        sounds.thing(fog, :telept)
-    }
-    true
-}
-
-;; The spot of a start of the map: of a player, or of deathmatch.
-func start (i)    { `:atmos a_ptr(&playerstarts[$i:int])` }
-func dm_start (i) { `:atmos a_ptr(&deathmatchstarts[$i:int])` }
-
-;; G_DeathMatchSpawnPlayer: the player `p` at a spot of deathmatch, one
-;; that fits of 20 at random; else at its start.
-func dm_spawn (p) {
-    val n = `:number.integer deathmatch_p - deathmatchstarts`
-    if n < 4 {
-        `I_Error("Only %i deathmatch spots, 4 required", $n:int);`
-    }
-    loop _ in 20 {
-        val i = random() % n
-        if check_spot(p, dm_start(i)) {
-            `deathmatchstarts[$i:int].type = $p:int + 1; P_SpawnPlayer(&deathmatchstarts[$i:int]);`
-            return(nil)
-        }
-    }
-    `P_SpawnPlayer(&playerstarts[$p:int]);`
-}
-
-;; G_DoReborn: a dead player comes back. Alone, the level starts again;
-;; in a net game, the player is born at its start, or at another start
-;; that fits (as if of that player), or at a spot of deathmatch.
-func do_reborn (p) {
-    if `:boolean !netgame` {
-        `gameaction = ga_loadlevel;`
-        return(nil)
-    }
-    set T[PL[p].mo].player = nil
-    `players[$p:int].mo->player = NULL;`             ;; its corpse
-    if `:boolean deathmatch` {
-        dm_spawn(p)
-        return(nil)
-    }
-    if check_spot(p, start(p)) {
-        `P_SpawnPlayer(&playerstarts[$p:int]);`
-        return(nil)
-    }
-    loop i in MAXPLAYERS {
-        if check_spot(p, start(i)) {
-            `playerstarts[$i:int].type = $p:int + 1; P_SpawnPlayer(&playerstarts[$i:int]); playerstarts[$i:int].type = $i:int + 1;`
-            return(nil)
-        }
-    }
-    `P_SpawnPlayer(&playerstarts[$p:int]);`
-}
 
 ;; THE END OF A LEVEL
 
@@ -319,19 +137,6 @@ val AFTER9 = [nil, 3, 5, 6, 2]
 
 func commercial () { `:boolean gamemode == commercial` }
 func gamemap ()    { `:number.integer gamemap` }
-
-;; G_ExitLevel, G_SecretExitLevel: the level ends, by its exit or by its
-;; secret exit (none in Doom 2 with no MAP31).
-func exit_level (secret) {
-    ;; `secret` is 1 or 0, from C
-    val s = (secret == 1) && !(commercial() && `:boolean W_CheckNumForName("map31") < 0`)
-    if s {
-        `secretexit = true;`
-    } else {
-        `secretexit = false;`
-    }
-    `gameaction = ga_completed;`
-}
 
 ;; The level after `map` (from 0, as the intermission counts), by the
 ;; exit taken; `old`, if the original leaves it as it was.
@@ -388,7 +193,7 @@ func completed () {
     `gameaction = ga_nothing;`
     loop i in MAXPLAYERS {
         if `:boolean playeringame[$i:int]` {
-            finish_level(i)
+            lives.finish_level(i)
         }
     }
     if `:boolean automapactive` {
@@ -459,7 +264,7 @@ func world_done () {
 ;; G_DoWorldDone: the next level starts.
 func do_world_done () {
     `gamestate = GS_LEVEL; gamemap = wminfo.next + 1;`
-    `G_DoLoadLevel();`
+    load_level()
     `gameaction = ga_nothing; viewactive = true;`
 }
 
@@ -882,7 +687,8 @@ func load_level () {
 ;; player; on the title or a demo, any key opens the menu; in a level,
 ;; the chat, the status bar and the map first; the pause key; the rest
 ;; is held (gamekeydown, the buttons, the moves) for the next command.
-func responder () {
+func responder (ev) {
+    `GG_EV = $ev:pointer;`
     val kind = `:number.integer GG_EV->type`
     val keydown = kind == `:number.integer ev_keydown`
     val data1 = `:number.integer GG_EV->data1`
@@ -983,7 +789,7 @@ func version_name (v) {
 ;; it as a move).
 func read_command (i) {
     if `:boolean *demo_p == DEMOMARKER` {
-        `G_CheckDemoStatus();`
+        demo_status()
         return(nil)
     }
     val byte = \{ `:number.integer gg_demo_byte()` }
@@ -1071,6 +877,30 @@ func net_command (i) {
     set cmd.consistancy = `:number.integer netcmds[$i:int].consistancy`
 }
 
+;; The actions that something asked for (gameaction), each an event to the
+;; task that does it (flow.atm).
+val ACTIONS = [
+    .[`:number.integer ga_loadlevel`]  = :g.loadlevel,
+    .[`:number.integer ga_newgame`]    = :g.newgame,
+    .[`:number.integer ga_loadgame`]   = :g.loadgame,
+    .[`:number.integer ga_savegame`]   = :g.savegame,
+    .[`:number.integer ga_playdemo`]   = :g.playdemo,
+    .[`:number.integer ga_completed`]  = :g.completed,
+    .[`:number.integer ga_victory`]    = :g.victory,
+    .[`:number.integer ga_worlddone`]  = :g.worlddone,
+    .[`:number.integer ga_screenshot`] = :g.screenshot,
+]
+func actions () {
+    loop {
+        val a = `:number.integer gameaction`
+        until a == `:number.integer ga_nothing`
+        emit @:global (ACTIONS[a])
+        if `:boolean gameaction == $a:int` {
+            `I_Error("game.atm: no task did the action %d", $a:int);`
+        }
+    }
+}
+
 ;; G_Ticker: a tic of the game. The dead come back; the actions of the
 ;; game (flow.atm); the command of each player (from the net, from the
 ;; demo, to the demo being recorded), with its checks; a pause or a save
@@ -1078,10 +908,10 @@ func net_command (i) {
 func ticker () {
     loop i in MAXPLAYERS {
         if `:boolean playeringame[$i:int]` && (PL[i].playerstate == :reborn) {
-            do_reborn(i)
+            lives.do_reborn(i)
         }
     }
-    `G_DoActions();`
+    actions()
     val buf = `:number.integer (gametic / ticdup) % BACKUPTICS`
     loop i in MAXPLAYERS {
         if `:boolean playeringame[$i:int]` {
@@ -1090,7 +920,7 @@ func ticker () {
                 val e = :demo.cmd [player = i, ended = false]
                 emit @demos e
                 if e.ended {
-                    `G_CheckDemoStatus();`          ;; the end of the demo
+                    demo_status()          ;; the end of the demo
                 }
             }
             if `:boolean demorecording` {
@@ -1140,7 +970,7 @@ func ticker () {
         }
         `:number.integer GS_INTERMISSION` => `WI_Ticker();`
         `:number.integer GS_FINALE`       => `F_Ticker();`
-        `:number.integer GS_DEMOSCREEN`   => `D_PageTicker();`
+        `:number.integer GS_DEMOSCREEN`   => { emit @:global :page.tic }
         else => nil
     }
 }
@@ -1202,7 +1032,7 @@ task Record () {
         loop {
             val e = await :demo.write
             if `:boolean gamekeydown[key_demo_quit]` {
-                `G_CheckDemoStatus();`                  ;; q: the end
+                demo_status()                  ;; q: the end
             }
             val i = e.player
             val cmd = PL[i].cmd
@@ -1218,7 +1048,7 @@ task Record () {
             `demo_p = $from:pointer;`
             if `:boolean demo_p > demoend - 16` {
                 if `:boolean vanilla_demo_limit` {
-                    `G_CheckDemoStatus();`              ;; full: the end
+                    demo_status()              ;; full: the end
                 } else {
                     `IncreaseDemoBuffer();`
                 }
@@ -1402,21 +1232,13 @@ func save_game () {
     `R_FillBackScreen();`
 }
 
-`GG_FINISH   = $finish_level; a_inc(GG_FINISH);`
-`GG_REBORN   = $reborn;       a_inc(GG_REBORN);`
-`GG_DMSPAWN  = $dm_spawn;     a_inc(GG_DMSPAWN);`
-`GG_DOREBORN = $do_reborn;    a_inc(GG_DOREBORN);`
-`GG_EXIT        = $exit_level;    a_inc(GG_EXIT);`
-`GG_COMPLETED   = $completed;     a_inc(GG_COMPLETED);`
-`GG_WORLDDONE   = $world_done;    a_inc(GG_WORLDDONE);`
-`GG_DOWORLDDONE = $do_world_done; a_inc(GG_DOWORLDDONE);`
-`GG_RESPONDER   = $responder;     a_inc(GG_RESPONDER);`
-`GG_LOADLEVEL   = $load_level;    a_inc(GG_LOADLEVEL);`
 `GG_TICKER      = $ticker;        a_inc(GG_TICKER);`
-`GG_PLAYDEMO    = $play_demo;     a_inc(GG_PLAYDEMO);`
 `GG_BEGINREC    = $begin_recording; a_inc(GG_BEGINREC);`
 `GG_STATUS      = $demo_status;   a_inc(GG_STATUS);`
 `GG_INITNEW     = $init_new;      a_inc(GG_INITNEW);`
-`GG_NEWGAME     = $new_game;      a_inc(GG_NEWGAME);`
-`GG_LOADGAME    = $load_game;     a_inc(GG_LOADGAME);`
-`GG_SAVEGAME    = $save_game;     a_inc(GG_SAVEGAME);`
+
+[
+    completed = completed, world_done = world_done, do_world_done = do_world_done,
+    load_level = load_level, new_game = new_game, load_game = load_game, save_game = save_game,
+    play_demo = play_demo, responder = responder,
+]

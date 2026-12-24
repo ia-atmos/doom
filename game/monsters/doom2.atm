@@ -15,6 +15,7 @@ import bit
 val fx = import "../../fx.atm"
 val thinkers = import "../thinkers.atm"
 val objs = import "../objs.atm"
+val world = import "../world.atm"
 val rnd = import "../random.atm"
 val map = import "../map.atm"
 val collide = import "../collide.atm"
@@ -520,7 +521,7 @@ func brain_awake (s) {
     sounds.all(:bossit)
 }
 func brain_pain (s) { sounds.all(:bospn) }
-func brain_die (s) { `G_ExitLevel();` }
+func brain_die (s) { world.exit(false) }
 
 ;; A blast of the death of the brain, at (x, y): a rocket that goes up.
 func blast (x, y) {

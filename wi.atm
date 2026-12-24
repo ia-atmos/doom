@@ -58,6 +58,7 @@ val patch = import "patch.atm"
 val pls = import "game/players.atm"
 val rnd = import "game/random.atm"
 val sounds = import "game/sound.atm"
+val game = import "game/game.atm"
 
 ;; DRAWING
 
@@ -662,7 +663,7 @@ task WI_Map () {
 
     set leaving = true
     await :wi.tic -> drop(9)
-    `G_WorldDone();`
+    game.world_done()
     await false                ;; the engine takes some tics to leave
 }
 

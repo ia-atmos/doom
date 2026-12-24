@@ -14,6 +14,11 @@
 ```:prelude.c
 #include "p_local.h"
 #include "r_state.h"
+#include "doomstat.h"
+#include "w_wad.h"
+#include "d_main.h"
+
+extern boolean secretexit;      // g_game.c
 
 int doom_fn (AVal f, int n, ...);
 
@@ -103,6 +108,17 @@ func line_special (l, v) {
     `lines[$l:int].special = $v:int;`
 }
 
+;; G_ExitLevel, G_SecretExitLevel: the level ends, by its exit or by its
+;; secret exit (none in Doom 2 with no MAP31).
+func exit (secret) {
+    if secret && !`:boolean gamemode == commercial && W_CheckNumForName("map31") < 0` {
+        `secretexit = true;`
+    } else {
+        `secretexit = false;`
+    }
+    `gameaction = ga_completed;`
+}
+
 func script (l, s, v) {
     if l < 0 => set_special(s, v) => line_special(l, v)
 }
@@ -111,4 +127,5 @@ func script (l, s, v) {
 [
     S = S, L = L, SCROLL = SCROLL, load = load, at = at, raise = raise, set_light = set_light,
     set_flat = set_flat, set_special = set_special, line_special = line_special,
+    exit = exit,
 ]

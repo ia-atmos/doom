@@ -287,7 +287,7 @@ int doom_fn (AVal f, int n, ...) {
 
 // THE ORDER of the thinkers is the program's (`order`, below): a vector
 // of their pointers, which C reaches by these.
-static AVal TH_ADD = A_NIL_INIT, TH_AT = A_NIL_INIT, TH_RESET = A_NIL_INIT;
+static AVal TH_ADD = A_NIL_INIT, TH_AT = A_NIL_INIT;
 
 static void th_order_add (thinker_t* th) {
     doom_start();
@@ -356,10 +356,8 @@ static void th_run (thinker_t* th) {
     }
 }
 
-// The thinkers are emptied: the slots go, and every thing in Atmos ends.
-void P_InitThinkers (void) {
-    doom_start();
-    doom_fn(TH_RESET, 0);
+// The slots go (P_InitThinkers).
+static void th_reset (void) {
     for (int s = 0; s < TH_NS; s++) {
         a_dec(TH_S[s].task);
     }
@@ -368,9 +366,7 @@ void P_InitThinkers (void) {
     TH_NS = 0;
     TH_FREE = -1;
     th_index(256);
-    doom_emit("thinkers.reset");
 }
-
 ```
 
 ;; THE ORDER of the thinkers (P_RunThinkers): the pointers of the
@@ -389,9 +385,13 @@ func at (i) {
     order[i]
 }
 
-func reset () {
+;; P_InitThinkers: the thinkers are emptied (their memory went): the slots
+;; go, and every task of one ends (:thinkers.reset).
+func init () {
     set order = []
     objs.clear()
+    `th_reset();`
+    emit @:global :thinkers.reset
 }
 
 func run () {
@@ -437,18 +437,17 @@ func slots () {
     v
 }
 
-;; All of them go, and their tasks (:thinkers.reset).
+;; All of them go, with their memory.
 func empty () {
     loop _, th in order {
         if th {
             `Z_Free($th:pointer);`
         }
     }
-    `P_InitThinkers();`
+    init()
 }
 
 `TH_ADD   = $add;   a_inc(TH_ADD);`
 `TH_AT    = $at;    a_inc(TH_AT);`
-`TH_RESET = $reset; a_inc(TH_RESET);`
 
-[ run = run, find_thing = find_thing, slots = slots, empty = empty ]
+[ init = init, run = run, find_thing = find_thing, slots = slots, empty = empty ]

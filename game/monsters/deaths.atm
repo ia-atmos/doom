@@ -6,6 +6,7 @@
 val thinkers = import "../thinkers.atm"
 val pls = import "../players.atm"
 val objs = import "../objs.atm"
+val world = import "../world.atm"
 val collide = import "../collide.atm"
 val doors = import "../specials/doors.atm"
 val floors = import "../specials/floors.atm"
@@ -91,7 +92,7 @@ func boss_death (s) {
         }
         (episode == 1) || ((episode == 4) && (level == 8)) => floors.tagged(666, :lowerFloorToLowest, nil)
         (episode == 4) && (level == 6) => doors.tagged(666, :blazeOpen)
-        else => `G_ExitLevel();`
+        else => world.exit(false)
     }
 }
 

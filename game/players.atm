@@ -21,6 +21,7 @@ void pl_live (int p);
 #include "doomstat.h"
 #include "p_local.h"
 #include "p_pspr.h"
+#include "deh_misc.h"
 
 int doom_fn (AVal f, int n, ...);
 
@@ -105,6 +106,30 @@ func new () {
 val PL = []
 loop p in MAXPLAYERS {
     set PL[p] = new()
+}
+
+;; G_PlayerReborn: a new life, with a pistol and some bullets (or what a
+;; dehacked patch says); the player keeps its frags and its counts.
+func reborn (p) {
+    val old = PL[p]
+    val pl = new()
+    `memset(&players[$p:int], 0, sizeof(player_t));`
+    set pl.frags = old.frags
+    set pl.killcount = old.killcount
+    set pl.itemcount = old.itemcount
+    set pl.secretcount = old.secretcount
+    set pl.usedown = true                         ;; nothing at once
+    set pl.attackdown = true
+    set pl.health = `:number.integer deh_initial_health`
+    set pl.readyweapon = WP.pistol
+    set pl.pendingweapon = WP.pistol
+    set pl.weaponowned[WP.fist] = true
+    set pl.weaponowned[WP.pistol] = true
+    set pl.ammo[AM.clip] = `:number.integer deh_initial_bullets`
+    loop i in #pl.maxammo {
+        set pl.maxammo[i] = `:number.integer maxammo[$i:int]`
+    }
+    set PL[p] = pl
 }
 
 ;; The player of this machine.
@@ -196,4 +221,7 @@ func script (typed, value) {
 `PL_MIRROR = $mirror; a_inc(PL_MIRROR);`
 `PL_TEST   = $script; a_inc(PL_TEST);`
 
-[ PL = PL, WP = WP, AM = AM, POWERS = POWERS, new = new, me = me, of = of, view = view, mirror = mirror ]
+[
+    PL = PL, WP = WP, AM = AM, POWERS = POWERS,
+    new = new, reborn = reborn, me = me, of = of, view = view,
+]

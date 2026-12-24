@@ -9,9 +9,9 @@
 ;; are in missiles.atm.
 ;;
 ;; A thing is a record (objs.atm), and a struct of C for the renderer: the
-;; one being born is NEW in C until its thinker gives it its slot; the map
-;; thing being spawned is MT. C calls P_SpawnPlayer, P_SpawnMapThing and
-;; P_SpawnMobj (g_game.c, the test platform).
+;; one being born is NEW in C until its thinker gives it its slot. A thing of
+;; the map is a record [x, y, angle, kind, options] (level.atm); the start
+;; of a player, a pointer to one of C.
 
 import bit
 val fx = import "../fx.atm"
@@ -37,30 +37,21 @@ val tb = import "table.atm"
 #include "g_game.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-// The struct being born, and the map thing being spawned.
-static mobj_t* NEW;
-static mapthing_t* MT;
+#define MTP(mt) ((mapthing_t*) (mt))
 
-void G_PlayerReborn (int p);      // game.atm
-
-static AVal SP_MOBJ = A_NIL_INIT, SP_MAPTHING = A_NIL_INIT, SP_PLAYER = A_NIL_INIT;
-
-void P_SpawnPlayer (mapthing_t* mt) {
-    mapthing_t* prev = MT;
-    MT = mt;
-    doom_fn(SP_PLAYER, 0);
-    MT = prev;
+// The bit of the skill in the options of a thing of the map.
+static int sp_skill (void) {
+    return (gameskill == sk_baby) ? 1 : (gameskill == sk_nightmare) ? 4 : (int) (1U << ((gameskill - 1) & 0x1F));
 }
 
+// The struct being born.
+static mobj_t* NEW;
+
+static AVal SP_MOBJ = A_NIL_INIT;
+
+// For the test platform.
 mobj_t* P_SpawnMobj (fixed_t x, fixed_t y, fixed_t z, mobjtype_t type) {
     return th_ptr(doom_fn(SP_MOBJ, 4, x, y, z, type));
-}
-
-void P_SpawnMapThing (mapthing_t* mt) {
-    mapthing_t* prev = MT;
-    MT = mt;
-    doom_fn(SP_MAPTHING, 0);
-    MT = prev;
 }
 ```
 
@@ -125,93 +116,99 @@ func thing (x, y, z, kind) {
     `:number.integer th_find(NEW)`
 }
 
-;; The z of a thing of the kind `i` born on the map: on the ceiling, or
-;; on the floor.
-func map_z (i) {
-    if has(tb.KINDS[i], MF.spawnceiling) => ONCEILINGZ => ONFLOORZ
-}
-
-;; The angle of a thing of the map, in eighths.
-func map_angle (s) {
-    set T[s].angle = `:number.integer (int) (ANG45 * (MT->angle / 45))`
-}
+;; The angle `d` of the map (in degrees), in eighths.
+func eighth (d) { `:number.integer (int) (ANG45 * ($d:int / 45))` }
 
 ;; P_SpawnMapThing: a thing of the map at the start of a level: a start
 ;; of deathmatch, of a player (who is born there, but in deathmatch), or
 ;; a thing that the skill, the kind of game and -nomonsters allow.
-func spawn_map_thing () {
-    val t = `:number.integer MT->type`
+func map_thing (t) {
+    val kind = t.kind
+    val options = t.options
     ifs {
-        t == 11 => {
-            `if (deathmatch_p < &deathmatchstarts[10]) { memcpy(deathmatch_p, MT, sizeof(*MT)); deathmatch_p++; }`
+        kind == 11 => {
+            if `:boolean deathmatch_p < &deathmatchstarts[10]` {
+                keep(`:atmos a_ptr(deathmatch_p)`, t)
+                `deathmatch_p++;`
+            }
         }
-        t <= 0 => {}
-        t <= 4 => {
-            `playerstarts[$t:int - 1] = *MT; playerstartsingame[$t:int - 1] = true;`
+        kind <= 0 => {}
+        kind <= 4 => {
+            val start = `:atmos a_ptr(&playerstarts[$kind:int - 1])`
+            keep(start, t)
+            `playerstartsingame[$kind:int - 1] = true;`
             if `:boolean !deathmatch` {
-                spawn_player()
+                player(start)
             }
         }
-        `:boolean !netgame && (MT->options & 16)` => {}           ;; of multiplayer only
+        `:boolean !netgame && ($options:int & 16)` => {}           ;; of multiplayer only
+        `:boolean !($options:int & sp_skill())` => {}
         else => {
-            val skill = ifs {
-                `:boolean gameskill == sk_baby` => 1
-                `:boolean gameskill == sk_nightmare` => 4
-                else => `:number.integer (int) (1U << ((gameskill - 1) & 0x1F))`
+            val i = tb.DOOMED[kind]
+            if i == nil {
+                val x = t.x
+                val y = t.y
+                `I_Error("P_SpawnMapThing: Unknown type %i at (%i, %i)", $kind:int, $x:int, $y:int);`
             }
-            if `:boolean MT->options & $skill:int` {
-                val i = tb.DOOMED[t]
-                if i == nil {
-                    `I_Error("P_SpawnMapThing: Unknown type %i at (%i, %i)", MT->type, MT->x, MT->y);`
-                }
-                ifs {
-                    `:boolean deathmatch` && has(tb.KINDS[i], MF.notdmatch) => {}
-                    `:boolean nomonsters` && ((i == MT.skull) || has(tb.KINDS[i], MF.countkill)) => {}
-                    else => {
-                        val s = thing(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, map_z(i), i)
-                        set T[s].spawnpoint = [
-                            x = `:number.integer MT->x`, y = `:number.integer MT->y`,
-                            angle = `:number.integer MT->angle`, type = `:number.integer MT->type`,
-                            options = `:number.integer MT->options`,
-                        ]
-                        val me = T[s]
-                        if me.tics > 0 {
-                            ;; the things of the map do not all move at once
-                            set me.tics = 1 + (random() % me.tics)
-                        }
-                        if has(me, MF.countkill) {
-                            `totalkills++;`
-                        }
-                        if has(me, MF.countitem) {
-                            `totalitems++;`
-                        }
-                        map_angle(s)
-                        if `:boolean MT->options & MTF_AMBUSH` {
-                            objs.set_flags(s, MF.ambush)
-                        }
-                    }
-                }
+            val k = tb.KINDS[i]
+            ifs {
+                `:boolean deathmatch` && has(k, MF.notdmatch) => {}
+                `:boolean nomonsters` && ((i == MT.skull) || has(k, MF.countkill)) => {}
+                else => map_born(t, i)
             }
         }
     }
 }
 
-;; P_SpawnPlayer: the player of the start MT is born there (again, if it
+;; The thing `t` of the map, of the kind `i`, is born.
+func map_born (t, i) {
+    val z = if has(tb.KINDS[i], MF.spawnceiling) => ONCEILINGZ => ONFLOORZ
+    val s = thing(t.x * FRACUNIT, t.y * FRACUNIT, z, i)
+    val me = T[s]
+    val options = t.options
+    set me.spawnpoint = [x = t.x, y = t.y, angle = t.angle, type = t.kind, options = options]
+    if me.tics > 0 {
+        ;; the things of the map do not all move at once
+        set me.tics = 1 + (random() % me.tics)
+    }
+    if has(me, MF.countkill) {
+        `totalkills++;`
+    }
+    if has(me, MF.countitem) {
+        `totalitems++;`
+    }
+    set me.angle = eighth(t.angle)
+    if `:boolean $options:int & MTF_AMBUSH` {
+        objs.set_flags(s, MF.ambush)
+    }
+}
+
+;; Keeps the thing `t` of the map at the pointer `p`, a start of C.
+func keep (p, t) {
+    val x = t.x
+    val y = t.y
+    val angle = t.angle
+    val kind = t.kind
+    val options = t.options
+    `{ mapthing_t* m = $p:pointer; m->x = $x:int; m->y = $y:int; m->angle = $angle:int; m->type = $kind:int; m->options = $options:int; }`
+}
+
+;; P_SpawnPlayer: the player of the start `mt` is born there (again, if it
 ;; is reborn), with its weapons up, and its status bar and messages
 ;; started if it is the one of this machine.
-func spawn_player () {
-    val t = `:number.integer MT->type`
+func player (mt) {
+    val t = `:number.integer MTP($mt:pointer)->type`
     if (t != 0) && `:boolean playeringame[$t:int - 1]` {
         val p = t - 1
         if PL[p].playerstate == :reborn {
-            `G_PlayerReborn($p:int);`
+            pls.reborn(p)
         }
-        val s = thing(`:number.integer MT->x << FRACBITS`, `:number.integer MT->y << FRACBITS`, ONFLOORZ, MT.player)
+        val s = thing(`:number.integer MTP($mt:pointer)->x << FRACBITS`, `:number.integer MTP($mt:pointer)->y << FRACBITS`, ONFLOORZ, MT.player)
         ;; the colors of the other players
         if t > 1 {
             objs.set_flags(s, `:number.integer ($t:int - 1) << MF_TRANSSHIFT`)
         }
-        map_angle(s)
+        set T[s].angle = eighth(`:number.integer MTP($mt:pointer)->angle`)
         val pl = PL[p]                      ;; the new life
         `MO($s:int)->player = &players[$p:int];`
         set T[s].player = p
@@ -269,8 +266,6 @@ func blood (x, y, z, damage) {
     }
 }
 
-`SP_MOBJ     = $thing;           a_inc(SP_MOBJ);`
-`SP_MAPTHING = $spawn_map_thing; a_inc(SP_MAPTHING);`
-`SP_PLAYER   = $spawn_player;    a_inc(SP_PLAYER);`
+`SP_MOBJ = $thing; a_inc(SP_MOBJ);`
 
-[ thing = thing, puff = puff, blood = blood ]
+[ thing = thing, map_thing = map_thing, player = player, eighth = eighth, puff = puff, blood = blood ]

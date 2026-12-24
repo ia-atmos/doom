@@ -18,6 +18,8 @@ val pls = import "players.atm"
 val objs = import "objs.atm"
 val world = import "world.atm"
 val things = import "things.atm"
+val birth = import "spawn.atm"
+val lives = import "lives.atm"
 val player = import "player.atm"
 val lines = import "specials/lines.atm"
 val switches = import "specials/switches.atm"
@@ -43,9 +45,8 @@ static int lv_lump (int episode, int map) {
     return W_GetNumForName(name);
 }
 
-// The lump of the things being read, and a thing of the map to spawn.
+// The lump of the things being read.
 static mapthing_t* LV_MT;
-static mapthing_t LV_SPAWN;
 ```
 
 val MAXPLAYERS = `:number.integer MAXPLAYERS`
@@ -83,14 +84,7 @@ func spawn_things (lump) {
         if !doom2 && (DOOM2[t.kind] != nil) {
             break
         }
-        val x = t.x
-        val y = t.y
-        val angle = t.angle
-        val kind = t.kind
-        val options = t.options
-        `LV_SPAWN.x = $x:int; LV_SPAWN.y = $y:int; LV_SPAWN.angle = $angle:int;`
-        `LV_SPAWN.type = $kind:int; LV_SPAWN.options = $options:int;`
-        `P_SpawnMapThing(&LV_SPAWN);`
+        birth.map_thing(t)
     }
     if !`:boolean deathmatch` {
         loop i in MAXPLAYERS {
@@ -115,7 +109,7 @@ func setup (episode, map) {
     set pls.me().viewz = 1     ;; the player's think sets it
     sounds.start()                          ;; before the memory goes
     `Z_FreeTags(PU_LEVEL, PU_PURGELEVEL-1);`
-    `P_InitThinkers();`
+    thinkers.init()
     `W_Reload();`                           ;; a map in development
 
     val lump = `:number.integer lv_lump($episode:int, $map:int)`
@@ -144,7 +138,7 @@ func setup (episode, map) {
             if `:boolean playeringame[$i:int]` {
                 `players[$i:int].mo = NULL;`
                 set pls.PL[i].mo = nil
-                `G_DeathMatchSpawnPlayer($i:int);`
+                lives.dm_spawn(i)
             }
         }
     }
