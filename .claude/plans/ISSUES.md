@@ -122,4 +122,4 @@ no decision needed), **done**, **closed** (settled with no change),
 | 121 | The monsters of Doom 2 as tasks (`doc/doom2-labels.md`) | done 2026-12-23 |
 | 122 | A monster that is being raised ignored a hit (test `fd-vile`) | done 2026-12-23 |
 | 123 | The state in Atmos (`doc/state-proposal.md`) | proposal 2026-12-23; slice 1, the players (+1% of instructions), and the slices 2 and 3, the things (+14%, +10%), done 2026-12-23; slice 4, the sectors and the lines (+2%), done 2026-12-24; slice 5, what C still makes of the save, is the author's to decide |
-| 124 | `data.load` gives the least integer (-2147483648) as a float; worked around in `game/save.atm` (the angle of a thing) | reported to `atmos` 2026-12-23 |
+| 124 | `data.load` gives the least integer (-2147483648) as a float; worked around in `game/save.atm` (the angle of a thing) | reported to `atmos` 2026-12-23; fixed there (lang main f7e059b2): the workaround goes when the pin moves (read MIGRATE 9m) |
