@@ -6,6 +6,7 @@
 val thinkers = import "../thinkers.atm"
 val pls = import "../players.atm"
 val objs = import "../objs.atm"
+val tb = import "../table.atm"
 
 ```:prelude.c
 #include "doomstat.h"
@@ -15,12 +16,6 @@ val objs = import "../objs.atm"
 #include "s_sound.h"
 #include "sounds.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
-
-static AVal DT_BLAST = A_NIL_INIT, DT_SCREAM = A_NIL_INIT, DT_BOSS = A_NIL_INIT;
-
-void A_Explode (mobj_t* mo)      { doom_fn(DT_BLAST, 1, th_find(mo)); }
-void A_PlayerScream (mobj_t* mo) { doom_fn(DT_SCREAM, 1, th_find(mo)); }
-void A_BossDeath (mobj_t* mo)    { doom_fn(DT_BOSS, 1, th_find(mo)); }
 
 // The end of a boss acts on a tag, with a line that is not of the map.
 static void dt_floor (int tag, int kind) {
@@ -108,8 +103,6 @@ func boss_death (s) {
     }
 }
 
-`DT_BLAST  = $explode;       a_inc(DT_BLAST);`
-`DT_SCREAM = $player_scream; a_inc(DT_SCREAM);`
-`DT_BOSS   = $boss_death;    a_inc(DT_BOSS);`
+tb.acts([ explode = explode, player_scream = player_scream, boss_death = boss_death ])
 
 [ boss_death = boss_death ]

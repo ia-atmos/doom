@@ -2,9 +2,9 @@
 ;;
 ;; game/info.atm is the source of the table of the things (I4.1): the
 ;; sprites, the rows, the kinds. C still reads the table in its arrays
-;; (the renderer: the sprites, the rows of the weapons; the actions of
-;; Doom 2 still in C; g_game.c, ...): the program fills them, once, at
-;; P_Init, before the sprites load; info.c leaves the build.
+;; (the renderer: the sprites, the rows of the weapons; the device of the
+;; sound): the program fills them, once, at P_Init, before the sprites
+;; load; info.c leaves the build.
 ;;
 ;; Two forms of patch change it: one of Atmos data (-patch file.atm, which
 ;; tools/convert-deh.py makes from a .deh), and over it, those of DeHackEd
@@ -12,14 +12,13 @@
 ;; itself), whose readers in C tell each field that they change
 ;; (DEH_Changed).
 
-import to, data, io
+import iter, to, data, io
 import "thinkers.atm"
 val info = import "info.atm"
 
 val objs = import "objs.atm"
 
 ```:prelude.c
-#include <ctype.h>
 #include <ctype.h>
 #include <string.h>
 #include "deh_defs.h"
@@ -30,116 +29,12 @@ val objs = import "objs.atm"
 #include "i_system.h"
 #include "m_argv.h"
 #include "m_misc.h"
-#define MO(s) ((mobj_t*) th_ptr(s))
 
 state_t states[NUMSTATES];
 mobjinfo_t mobjinfo[NUMMOBJTYPES];
 weaponinfo_t weaponinfo[NUMWEAPONS];
 sfxinfo_t S_sfx[NUMSFX];        // for the device (i_sound.c)
 const char *sprnames[NUMSPRITES+1];
-
-// the actions that the rows name (C or the program)
-void A_Light0(); void A_WeaponReady(); void A_Lower(); void A_Raise();
-void A_Punch(); void A_ReFire(); void A_FirePistol(); void A_Light1();
-void A_FireShotgun(); void A_Light2(); void A_FireShotgun2();
-void A_CheckReload(); void A_OpenShotgun2(); void A_LoadShotgun2();
-void A_CloseShotgun2(); void A_FireCGun(); void A_GunFlash();
-void A_FireMissile(); void A_Saw(); void A_FirePlasma(); void A_BFGsound();
-void A_FireBFG(); void A_BFGSpray(); void A_Explode(); void A_Pain();
-void A_PlayerScream(); void A_Fall(); void A_XScream(); void A_Look();
-void A_Chase(); void A_FaceTarget(); void A_PosAttack(); void A_Scream();
-void A_SPosAttack(); void A_VileChase(); void A_VileStart();
-void A_VileTarget(); void A_VileAttack(); void A_StartFire();
-void A_Fire(); void A_FireCrackle(); void A_Tracer(); void A_SkelWhoosh();
-void A_SkelFist(); void A_SkelMissile(); void A_FatRaise();
-void A_FatAttack1(); void A_FatAttack2(); void A_FatAttack3();
-void A_BossDeath(); void A_CPosAttack(); void A_CPosRefire();
-void A_TroopAttack(); void A_SargAttack(); void A_HeadAttack();
-void A_BruisAttack(); void A_SkullAttack(); void A_Metal();
-void A_SpidRefire(); void A_BabyMetal(); void A_BspiAttack();
-void A_Hoof(); void A_CyberAttack(); void A_PainAttack(); void A_PainDie();
-void A_KeenDie(); void A_BrainPain(); void A_BrainScream();
-void A_BrainDie(); void A_BrainAwake(); void A_BrainSpit();
-void A_SpawnSound(); void A_SpawnFly(); void A_BrainExplode();
-
-
-// The actions of the rows, by the names of their tags.
-static const struct { const char* name; void (*f)(); } TB_ACTS[] = {
-    {"light0", A_Light0},
-    {"weapon_ready", A_WeaponReady},
-    {"lower", A_Lower},
-    {"raise", A_Raise},
-    {"punch", A_Punch},
-    {"re_fire", A_ReFire},
-    {"fire_pistol", A_FirePistol},
-    {"light1", A_Light1},
-    {"fire_shotgun", A_FireShotgun},
-    {"light2", A_Light2},
-    {"fire_shotgun2", A_FireShotgun2},
-    {"check_reload", A_CheckReload},
-    {"open_shotgun2", A_OpenShotgun2},
-    {"load_shotgun2", A_LoadShotgun2},
-    {"close_shotgun2", A_CloseShotgun2},
-    {"fire_c_gun", A_FireCGun},
-    {"gun_flash", A_GunFlash},
-    {"fire_missile", A_FireMissile},
-    {"saw", A_Saw},
-    {"fire_plasma", A_FirePlasma},
-    {"bfg_sound", A_BFGsound},
-    {"fire_bfg", A_FireBFG},
-    {"bfg_spray", A_BFGSpray},
-    {"explode", A_Explode},
-    {"pain", A_Pain},
-    {"player_scream", A_PlayerScream},
-    {"fall", A_Fall},
-    {"x_scream", A_XScream},
-    {"look", A_Look},
-    {"chase", A_Chase},
-    {"face_target", A_FaceTarget},
-    {"pos_attack", A_PosAttack},
-    {"scream", A_Scream},
-    {"s_pos_attack", A_SPosAttack},
-    {"vile_chase", A_VileChase},
-    {"vile_start", A_VileStart},
-    {"vile_target", A_VileTarget},
-    {"vile_attack", A_VileAttack},
-    {"start_fire", A_StartFire},
-    {"fire", A_Fire},
-    {"fire_crackle", A_FireCrackle},
-    {"tracer", A_Tracer},
-    {"skel_whoosh", A_SkelWhoosh},
-    {"skel_fist", A_SkelFist},
-    {"skel_missile", A_SkelMissile},
-    {"fat_raise", A_FatRaise},
-    {"fat_attack1", A_FatAttack1},
-    {"fat_attack2", A_FatAttack2},
-    {"fat_attack3", A_FatAttack3},
-    {"boss_death", A_BossDeath},
-    {"c_pos_attack", A_CPosAttack},
-    {"c_pos_refire", A_CPosRefire},
-    {"troop_attack", A_TroopAttack},
-    {"sarg_attack", A_SargAttack},
-    {"head_attack", A_HeadAttack},
-    {"bruis_attack", A_BruisAttack},
-    {"skull_attack", A_SkullAttack},
-    {"metal", A_Metal},
-    {"spid_refire", A_SpidRefire},
-    {"baby_metal", A_BabyMetal},
-    {"bspi_attack", A_BspiAttack},
-    {"hoof", A_Hoof},
-    {"cyber_attack", A_CyberAttack},
-    {"pain_attack", A_PainAttack},
-    {"pain_die", A_PainDie},
-    {"keen_die", A_KeenDie},
-    {"brain_pain", A_BrainPain},
-    {"brain_scream", A_BrainScream},
-    {"brain_die", A_BrainDie},
-    {"brain_awake", A_BrainAwake},
-    {"brain_spit", A_BrainSpit},
-    {"spawn_sound", A_SpawnSound},
-    {"spawn_fly", A_SpawnFly},
-    {"brain_explode", A_BrainExplode}
-};
 
 // The flags of the kinds, by the names of their tags.
 static const struct { const char* name; int bit; } TB_FLAGS[] = {
@@ -179,19 +74,11 @@ static void tb_sprite (int i, const char* name) {
     sprnames[i] = s;
 }
 
-static void tb_row (int i, int spr, int frame, int tics, const char* act, int next, int m1, int m2) {
+static void tb_row (int i, int spr, int frame, int tics, int next, int m1, int m2) {
     state_t* st = &states[i];
     st->sprite = spr;
     st->frame = frame;
     st->tics = tics;
-    st->action.acv = NULL;
-    if (act[0] != 0) {
-        int n = sizeof(TB_ACTS) / sizeof(TB_ACTS[0]);
-        int a = 0;
-        while (a < n && strcmp(TB_ACTS[a].name, act) != 0) a++;
-        if (a == n) I_Error("game/table.atm: no action %s", act);
-        st->action.acv = (actionf_v) TB_ACTS[a].f;
-    }
     st->nextstate = next;
     st->misc1 = m1;
     st->misc2 = m2;
@@ -334,14 +221,24 @@ func kind (s) {
     KINDS[T[s].kind]
 }
 
-;; The action of the row `st` on the thing `s`: a function of C (or of
-;; the program, by its name in C).
-func act (st, s) {
-    `if (states[$st:int].action.acp1) states[$st:int].action.acp1(MO($s:int));`
+;; The actions of the rows of the things, by their tags: f(s), which the
+;; modules of the monsters and of the weapons give (`acts`).
+val ACTS = []
+func acts (t) {
+    loop k, f in iter.kv(t) {
+        set ACTS[k] = f
+    }
 }
 
-;; Fills the table for the program and the arrays of C: the names of the
-;; sprites, the rows, the kinds.
+;; Does the action of the row `st` on the thing `s`; none for one of a
+;; weapon, which a patch may put there (the original crashes).
+func act (st, s) {
+    val a = (ROWS[st]).act
+    if a && ACTS[a] {
+        ACTS[a](s)
+    }
+}
+
 ;; THE PATCH: the fields that it changes, of rows (by their tags) and of
 ;; kinds (by their names), [rows=[.[:row]=[...]], kinds=[name=[...]]].
 func patch () {
@@ -460,6 +357,8 @@ func field (p, k, v) {
     if (p != nil) && (p[k] != nil) => p[k] => v
 }
 
+;; Fills the table for the program, and the arrays of C: the names of the
+;; sprites, the rows, the kinds, the weapons, the sounds.
 func fill () {
     val pt = patch()
     loop i, s in info.sprites {
@@ -536,8 +435,7 @@ func fill () {
         val next = x.next
         val m1 = x.misc1
         val m2 = x.misc2
-        val a = if x.act => name(x.act) => ""
-        `tb_row($i:int, $sp:int, $frame:int, $tics:int, $a:text, $next:int, $m1:int, $m2:int);`
+        `tb_row($i:int, $sp:int, $frame:int, $tics:int, $next:int, $m1:int, $m2:int);`
     }
     loop i, x in SOUNDS {
         val n = name(x.name)
@@ -573,4 +471,8 @@ func fill () {
 
 `TB_FILL = $fill; a_inc(TB_FILL);`
 
-[ROWS=ROWS, KINDS=KINDS, WEAPONS=WEAPONS, SOUNDS=SOUNDS, DOOMED=DOOMED, at=at, state=state, kind=kind, act=act, CHANGED=CHANGED, name=name, MUSICS=info.musics]
+[
+    ROWS = ROWS, KINDS = KINDS, WEAPONS = WEAPONS, SOUNDS = SOUNDS, DOOMED = DOOMED,
+    CHANGED = CHANGED, MUSICS = info.musics,
+    at = at, state = state, kind = kind, acts = acts, act = act, name = name,
+]

@@ -31,32 +31,6 @@ val ai = import "ai.atm"
 #include "sounds.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-// The actions, by their names in the table of states: X(<name of C>,
-// <function of the program>).
-#define D2_ACTS \
-    X(A_CPosAttack, cpos_attack)    X(A_CPosRefire, cpos_refire_row) \
-    X(A_SpidRefire, spid_refire_row) X(A_BspiAttack, bspi_attack) \
-    X(A_CyberAttack, cyber_attack)  X(A_SkelWhoosh, skel_whoosh) \
-    X(A_SkelFist, skel_fist)        X(A_SkelMissile, skel_missile) \
-    X(A_Tracer, tracer_turn)        X(A_VileChase, vile_chase_row) \
-    X(A_VileStart, vile_start)      X(A_VileTarget, vile_target) \
-    X(A_VileAttack, vile_attack)    X(A_StartFire, fire_start) \
-    X(A_Fire, fire)                 X(A_FireCrackle, fire_crackle) \
-    X(A_FatRaise, fat_raise)        X(A_FatAttack1, fat_attack1) \
-    X(A_FatAttack2, fat_attack2)    X(A_FatAttack3, fat_attack3) \
-    X(A_SkullAttack, skull_attack)  X(A_PainAttack, pain_attack) \
-    X(A_PainDie, pain_die)          X(A_KeenDie, keen_die) \
-    X(A_Hoof, hoof_row)             X(A_Metal, metal_row) \
-    X(A_BabyMetal, baby_metal_row)  X(A_BrainAwake, brain_awake) \
-    X(A_BrainPain, brain_pain)      X(A_BrainScream, brain_scream) \
-    X(A_BrainExplode, brain_explode) X(A_BrainDie, brain_die) \
-    X(A_BrainSpit, brain_spit)      X(A_SpawnSound, cube_sound_row) \
-    X(A_SpawnFly, cube_fly_row)
-
-#define X(c, f) static AVal D2_##f = A_NIL_INIT; void c (mobj_t* mo) { doom_fn(D2_##f, 1, th_find(mo)); }
-D2_ACTS
-#undef X
-
 static void d2_door (int tag, int kind) {       // a line that is not of the map
     line_t junk;
     junk.tag = tag;
@@ -645,41 +619,25 @@ func cube_opens (s) {
 func cube_fly_row (s)   { if cube_fly(s)   { cube_opens(s) } }
 func cube_sound_row (s) { if cube_sound(s) { cube_opens(s) } }
 
-`D2_cpos_attack = $cpos_attack; a_inc(D2_cpos_attack);`
-`D2_cpos_refire_row = $cpos_refire_row; a_inc(D2_cpos_refire_row);`
-`D2_spid_refire_row = $spid_refire_row; a_inc(D2_spid_refire_row);`
-`D2_bspi_attack = $bspi_attack; a_inc(D2_bspi_attack);`
-`D2_cyber_attack = $cyber_attack; a_inc(D2_cyber_attack);`
-`D2_skel_whoosh = $skel_whoosh; a_inc(D2_skel_whoosh);`
-`D2_skel_fist = $skel_fist; a_inc(D2_skel_fist);`
-`D2_skel_missile = $skel_missile; a_inc(D2_skel_missile);`
-`D2_tracer_turn = $tracer_turn; a_inc(D2_tracer_turn);`
-`D2_vile_chase_row = $vile_chase_row; a_inc(D2_vile_chase_row);`
-`D2_vile_start = $vile_start; a_inc(D2_vile_start);`
-`D2_vile_target = $vile_target; a_inc(D2_vile_target);`
-`D2_vile_attack = $vile_attack; a_inc(D2_vile_attack);`
-`D2_fire_start = $fire_start; a_inc(D2_fire_start);`
-`D2_fire = $fire; a_inc(D2_fire);`
-`D2_fire_crackle = $fire_crackle; a_inc(D2_fire_crackle);`
-`D2_fat_raise = $fat_raise; a_inc(D2_fat_raise);`
-`D2_fat_attack1 = $fat_attack1; a_inc(D2_fat_attack1);`
-`D2_fat_attack2 = $fat_attack2; a_inc(D2_fat_attack2);`
-`D2_fat_attack3 = $fat_attack3; a_inc(D2_fat_attack3);`
-`D2_skull_attack = $skull_attack; a_inc(D2_skull_attack);`
-`D2_pain_attack = $pain_attack; a_inc(D2_pain_attack);`
-`D2_pain_die = $pain_die; a_inc(D2_pain_die);`
-`D2_keen_die = $keen_die; a_inc(D2_keen_die);`
-`D2_hoof_row = $hoof_row; a_inc(D2_hoof_row);`
-`D2_metal_row = $metal_row; a_inc(D2_metal_row);`
-`D2_baby_metal_row = $baby_metal_row; a_inc(D2_baby_metal_row);`
-`D2_brain_awake = $brain_awake; a_inc(D2_brain_awake);`
-`D2_brain_pain = $brain_pain; a_inc(D2_brain_pain);`
-`D2_brain_scream = $brain_scream; a_inc(D2_brain_scream);`
-`D2_brain_explode = $brain_explode; a_inc(D2_brain_explode);`
-`D2_brain_die = $brain_die; a_inc(D2_brain_die);`
-`D2_brain_spit = $brain_spit; a_inc(D2_brain_spit);`
-`D2_cube_sound_row = $cube_sound_row; a_inc(D2_cube_sound_row);`
-`D2_cube_fly_row = $cube_fly_row; a_inc(D2_cube_fly_row);`
+;; The actions of the rows, for the table.
+tb.acts([
+    c_pos_attack = cpos_attack, c_pos_refire = cpos_refire_row,
+    spid_refire = spid_refire_row, bspi_attack = bspi_attack,
+    cyber_attack = cyber_attack, skel_whoosh = skel_whoosh,
+    skel_fist = skel_fist, skel_missile = skel_missile,
+    tracer = tracer_turn, vile_chase = vile_chase_row,
+    vile_start = vile_start, vile_target = vile_target,
+    vile_attack = vile_attack, start_fire = fire_start, fire = fire,
+    fire_crackle = fire_crackle, fat_raise = fat_raise,
+    fat_attack1 = fat_attack1, fat_attack2 = fat_attack2,
+    fat_attack3 = fat_attack3, skull_attack = skull_attack,
+    pain_attack = pain_attack, pain_die = pain_die, keen_die = keen_die,
+    hoof = hoof_row, metal = metal_row, baby_metal = baby_metal_row,
+    brain_awake = brain_awake, brain_pain = brain_pain,
+    brain_scream = brain_scream, brain_explode = brain_explode,
+    brain_die = brain_die, brain_spit = brain_spit,
+    spawn_sound = cube_sound_row, spawn_fly = cube_fly_row,
+])
 
 [
     cpos_attack  = cpos_attack,

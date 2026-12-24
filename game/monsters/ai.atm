@@ -9,9 +9,8 @@
 ;; of all: A_Pain, A_Scream, A_XScream, A_Fall.
 ;;
 ;; A thing is its slot, and a record by it (objs.atm); a sector, its
-;; index. The table of states calls the actions by their names in C,
-;; which call these by doom_fn. p_enemy.c leaves the build: its attacks are
-;; in attacks.atm and in doom2.atm, its deaths in deaths.atm.
+;; index. The attacks are in attacks.atm and in doom2.atm, the deaths that
+;; do more in deaths.atm.
 
 import bit
 val fx = import "../../fx.atm"
@@ -34,29 +33,11 @@ val tb = import "../table.atm"
 
 #define MO(s) ((mobj_t*) th_ptr(s))
 
-static AVal EN_NOISE = A_NIL_INIT, EN_LOOK = A_NIL_INIT, EN_CHASE = A_NIL_INIT, EN_FACE = A_NIL_INIT;
-static AVal EN_PAIN = A_NIL_INIT, EN_SCREAM = A_NIL_INIT, EN_XSCREAM = A_NIL_INIT, EN_FALL = A_NIL_INIT;
+static AVal EN_NOISE = A_NIL_INIT;
 
 void P_NoiseAlert (mobj_t* target, mobj_t* emitter) {
     doom_fn(EN_NOISE, 2, th_find(target), th_find(emitter));
 }
-
-void A_Look (mobj_t* actor) {
-    doom_fn(EN_LOOK, 1, th_find(actor));
-}
-
-void A_Chase (mobj_t* actor) {
-    doom_fn(EN_CHASE, 1, th_find(actor));
-}
-
-void A_FaceTarget (mobj_t* actor) {
-    doom_fn(EN_FACE, 1, th_find(actor));
-}
-
-void A_Pain (mobj_t* actor)    { doom_fn(EN_PAIN, 1, th_find(actor)); }
-void A_Scream (mobj_t* actor)  { doom_fn(EN_SCREAM, 1, th_find(actor)); }
-void A_XScream (mobj_t* actor) { doom_fn(EN_XSCREAM, 1, th_find(actor)); }
-void A_Fall (mobj_t* actor)    { doom_fn(EN_FALL, 1, th_find(actor)); }
 
 ```
 
@@ -557,14 +538,12 @@ func fall (s) {
     set_flags(s, bit.and(flags(s), bit.not(`:number.integer MF_SOLID`)))
 }
 
-`EN_PAIN    = $pain;    a_inc(EN_PAIN);`
-`EN_SCREAM  = $scream;  a_inc(EN_SCREAM);`
-`EN_XSCREAM = $xscream; a_inc(EN_XSCREAM);`
-`EN_FALL    = $fall;    a_inc(EN_FALL);`
-`EN_NOISE = $noise_alert;  a_inc(EN_NOISE);`
-`EN_LOOK  = $look;         a_inc(EN_LOOK);`
-`EN_CHASE = $chase;        a_inc(EN_CHASE);`
-`EN_FACE  = $face_target;  a_inc(EN_FACE);`
+`EN_NOISE = $noise_alert; a_inc(EN_NOISE);`
+
+tb.acts([
+    look = look, chase = chase, face_target = face_target, pain = pain,
+    scream = scream, x_scream = xscream, fall = fall,
+])
 
 [
     noise_alert         = noise_alert,

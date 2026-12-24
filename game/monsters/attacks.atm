@@ -3,15 +3,14 @@
 ;; The actions of the rows of attack (p_enemy.c): a shot of hitscan (the
 ;; zombieman, the shotgun guy), a claw or a bite in reach, else a missile
 ;; (the imp, the cacodemon, the baron), a bite (the demon). The table of
-;; states still names them, for a row out of a phase:
-;; each a call by doom_fn.
+;; states names them too, for a monster that a patch changed.
 
 import "../thinkers.atm"
 val rnd = import "../random.atm"
 val collide = import "../collide.atm"
-val ai = import "ai.atm"
-
 val objs = import "../objs.atm"
+val tb = import "../table.atm"
+val ai = import "ai.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -19,15 +18,6 @@ val objs = import "../objs.atm"
 #include "m_random.h"
 #include "doomstat.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
-
-static AVal AT_POS = A_NIL_INIT, AT_SPOS = A_NIL_INIT, AT_TROOP = A_NIL_INIT, AT_SARG = A_NIL_INIT, AT_HEAD = A_NIL_INIT, AT_BRUIS = A_NIL_INIT;
-
-void A_PosAttack (mobj_t* a)   { doom_fn(AT_POS, 1, th_find(a)); }
-void A_SPosAttack (mobj_t* a)  { doom_fn(AT_SPOS, 1, th_find(a)); }
-void A_TroopAttack (mobj_t* a) { doom_fn(AT_TROOP, 1, th_find(a)); }
-void A_SargAttack (mobj_t* a)  { doom_fn(AT_SARG, 1, th_find(a)); }
-void A_HeadAttack (mobj_t* a)  { doom_fn(AT_HEAD, 1, th_find(a)); }
-void A_BruisAttack (mobj_t* a) { doom_fn(AT_BRUIS, 1, th_find(a)); }
 ```
 
 val T = objs.T
@@ -135,12 +125,10 @@ func bruis_attack (s) {
     }
 }
 
-`AT_POS   = $pos_attack;   a_inc(AT_POS);`
-`AT_SPOS  = $spos_attack;  a_inc(AT_SPOS);`
-`AT_TROOP = $troop_attack; a_inc(AT_TROOP);`
-`AT_SARG  = $sarg_attack;  a_inc(AT_SARG);`
-`AT_HEAD  = $head_attack;  a_inc(AT_HEAD);`
-`AT_BRUIS = $bruis_attack; a_inc(AT_BRUIS);`
+tb.acts([
+    pos_attack = pos_attack, s_pos_attack = spos_attack, troop_attack = troop_attack,
+    sarg_attack = sarg_attack, head_attack = head_attack, bruis_attack = bruis_attack,
+])
 
 [
     pos_attack   = pos_attack,
