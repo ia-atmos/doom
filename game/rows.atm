@@ -12,12 +12,13 @@
 ;; its rows here, and does not step through the table: the row that
 ;; something sets on it (`show`) is an event of its life.
 
-import bit, vector
+import bit, vector, is
+
 import "thinkers.atm"
-val objs = import "objs.atm"
-val rnd = import "random.atm"
-val map = import "map.atm"
-val tb = import "table.atm"
+val objs   = import "objs.atm"
+val rnd    = import "random.atm"
+val map    = import "map.atm"
+val tb     = import "table.atm"
 val sounds = import "sound.atm"
 
 ```:prelude.c
@@ -27,17 +28,13 @@ val sounds = import "sound.atm"
 #define MO(s) ((mobj_t*) th_ptr(s))
 ```
 
-val T = objs.T
-val MF = objs.MF
-val MT = tb.MT
-val ITEMS = objs.ITEMS
 val NULL = tb.at(:null)       ;; the row that removes a thing
 
 ;; Enters the row `st` of the thing `s` (game/info.atm): what the
 ;; renderer and the engine read.
 func enter (s, st) {
     val r = tb.ROWS[st]
-    val me = T[s]
+    val me = objs.T[s]
     set me.row = st
     set me.tics = r.tics
     set me.sprite = r.sprite
@@ -48,7 +45,7 @@ func enter (s, st) {
 ;; with its action, on while a row has no time; false if it went (the
 ;; row :null, or an action removed it).
 func table (s, st0) {
-    val me = T[s]
+    val me = objs.T[s]
     var st = st0
     var n = 0
     var alive = true
@@ -66,7 +63,7 @@ func table (s, st0) {
                 `I_Error("P_SetMobjState: Infinite state cycle detected!");`
             }
         }
-        until !alive || (me.tics != 0)
+        until (!alive || (me.tics != 0))
     }
     alive
 }
@@ -75,20 +72,20 @@ func table (s, st0) {
 
 ;; Their slots: :resume until the first phase starts at the row that is on
 ;; (a birth, a load), then :on.
-val PLAYED = []
+pin PLAYED = []
 
 ;; The event `e` to the task of the monster `s`.
 func tell (s, e) { `{ a_inc($e); th_emit_v($s:int, $e); }` }
 
 ;; How many actions of each monster run (one may hurt another monster, whose
 ;; own may hurt the first), and if one of them set a row on it.
-val ACTING = []
-val MOVED  = []
+pin ACTING = []
+pin MOVED  = []
 
 ;; Calls the action `f` of the monster `s`: its result. If a row was set on
 ;; it while it ran, its life goes on from the row that is on.
 func act (s, f) {
-    val me = T[s]
+    val me = objs.T[s]
     set ACTING[s] = (ACTING[s] || 0) + 1
     val r = f(s)
     set ACTING[s] -= 1
@@ -109,7 +106,7 @@ func event (s, st) {
     val r = tb.kind(s).rows
     ifs {
         st == r.pain => :mo.pain
-        (st == r.death) || (st == r.xdeath) => :mo.die
+        is.in(st, &[r.death, r.xdeath]) => :mo.die
         st == r.raise => :mo.raise
         st == tb.at(:gibs.1) => :mo.gibs
         st == r.see => :mo.wake
@@ -126,7 +123,7 @@ func show (s, st) {
     if PLAYED[s] {
         if (ACTING[s] || 0) == 0 {
             tell(s, event(s, st))
-            return(true)
+            return true
         }
         set MOVED[s] = true
     }
@@ -139,7 +136,7 @@ func explode (s) {
     objs.stop(s)
     show(s, tb.kind(s).rows.death)
     objs.shorter(s, bit.and(rnd.play(), 3))
-    objs.clear_flags(s, MF.missile)
+    objs.clear_flags(s, objs.MF.missile)
     sounds.thing(s, tb.kind(s).sounds.death)
 }
 
@@ -151,13 +148,13 @@ func leave (s) {
 ;; P_RemoveMobj: the thing `s` goes; an item that was not dropped (but
 ;; the invisibility and the soul sphere) waits to come back.
 func remove (s) {
-    val me = T[s]
-    if objs.has(s, MF.special) && !objs.has(s, MF.dropped)
-        && (me.kind != MT.inv) && (me.kind != MT.ins) {
-        if #ITEMS == 127 {              ;; the queue of C is full: the oldest goes
-            vector.remove(ITEMS, 0)
+    val me = objs.T[s]
+    if objs.has(s, objs.MF.special) && !objs.has(s, objs.MF.dropped)
+        && (me.kind != tb.MT.inv) && (me.kind != tb.MT.ins) {
+        if #objs.ITEMS == 127 {              ;; the queue of C is full: the oldest goes
+            vector.remove(objs.ITEMS, 0)
         }
-        set ITEMS[+] = [spot = me.spawnpoint, time = `:number.integer leveltime`]
+        set objs.ITEMS[+] = [spot = me.spawnpoint, time = `:number.integer leveltime`]
     }
     map.unset_position(me, `:atmos a_ptr(MO($s:int))`)
     sounds.stop(s)

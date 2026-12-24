@@ -11,27 +11,26 @@
 ;; (world.atm): one at a time.
 
 import iter, data
+
 import "../thinkers.atm"
 val world = import "../world.atm"
 
-val S = world.S
-
 pin pool = tasks()
-var RECS  = []                          ;; slot -> record
-var TASKS = []                          ;; slot -> task
+pin var RECS  = []                          ;; slot -> record
+pin var TASKS = []                          ;; slot -> task
 
 ;; The task of each kind, by the tag of its record, which its module gives.
-val KINDS = []
+pin KINDS = []
 
 ;; The kinds that move their sector: the lights do not.
-val MOVE = &[Door = true, Plat = true, Ceiling = true, Floor = true]
+pin MOVE = &[Door = true, Plat = true, Ceiling = true, Floor = true]
 
 ;; The special of the record `r` starts.
 func new (r) {
     val s = `:number.integer th_new()`
     set r.slot = s
     if MOVE[tag(r)] {
-        set S[r.sector].mover = r
+        set world.S[r.sector].mover = r
     }
     set RECS[s] = r
     val t = spawn @pool KINDS[tag(r)](r)
@@ -42,7 +41,7 @@ func new (r) {
 ;; It is over, and its sector is free. Its task ends by itself.
 func finish (r) {
     val s = r.slot
-    set S[r.sector].mover = nil
+    set world.S[r.sector].mover = nil
     set RECS[s] = nil
     set TASKS[s] = nil
     `th_end($s:int);`

@@ -201,9 +201,9 @@ static void fi_cast_sprite (int st) {
 }
 ```
 
-val patch = import "patch.atm"
-val pls = import "game/players.atm"
-val tb = import "game/table.atm"
+val patch  = import "patch.atm"
+val pls    = import "game/players.atm"
+val tb     = import "game/table.atm"
 val sounds = import "game/sound.atm"
 
 ;; THE TEXT
@@ -315,7 +315,7 @@ func tics_of (st) {
 }
 
 ;; The sound of a row of the cast, when it enters it (nil: none).
-val CAST_SOUNDS = [
+pin CAST_SOUNDS = &[
     .[tb.at(:play.atk.1)] = :dshtgn,
     .[tb.at(:poss.atk.2)] = :pistol,
     .[tb.at(:spos.atk.2)] = :shotgn,
@@ -396,17 +396,19 @@ task FI_Cast () {
         } else {
             var stop = false    ;; the attack of the player has one row ("gross hack")
 
-            if (tics_of(st) == -1) || ((tb.ROWS[st]).next == 0) {
-                ;; the last row of a death: the next monster
-                set num   = (num + 1) % (`:number arrlen(FI_ORDER)`)
-                set dying = false
-                sounds.all(cast_kind(num).sounds.see)
-                set st     = fi_cast_see(num)
-                set frames = 0
-            } else {
-                if st == tb.at(:play.atk.1) {
+            ifs {
+                (tics_of(st) == -1) || ((tb.ROWS[st]).next == 0) => {
+                    ;; the last row of a death: the next monster
+                    set num   = (num + 1) % (`:number arrlen(FI_ORDER)`)
+                    set dying = false
+                    sounds.all(cast_kind(num).sounds.see)
+                    set st     = fi_cast_see(num)
+                    set frames = 0
+                }
+                st == tb.at(:play.atk.1) => {
                     set stop = true
-                } else {
+                }
+                else => {
                     set st = (tb.ROWS[st]).next
                     set frames += 1
                     sounds.all(CAST_SOUNDS[st])

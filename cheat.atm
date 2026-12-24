@@ -25,7 +25,7 @@ func new (word, size, digits) {
 ;; in Doom.
 func key (c, k) {
     if (c.digits > 0) && (#c.word < c.size) {
-        return(false)
+        return false
     }
     ifs {
         c.n < #c.word => {
@@ -38,12 +38,12 @@ func key (c, k) {
         else => nil
     }
     if (c.n < #c.word) || (#c.typed < c.digits) {
-        return(false)
+        return false
     }
     set c.got = c.typed
     set c.typed = []
     set c.n = 0
-    return(true)
+    return true
 }
 
 [ new = new, key = key ]

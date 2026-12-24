@@ -6,14 +6,14 @@
 ;; states names them too, for a monster that a patch changed.
 
 import "../thinkers.atm"
-val rnd = import "../random.atm"
-val collide = import "../collide.atm"
-val objs = import "../objs.atm"
-val tb = import "../table.atm"
-val harm = import "../damage.atm"
+val rnd      = import "../random.atm"
+val collide  = import "../collide.atm"
+val objs     = import "../objs.atm"
+val tb       = import "../table.atm"
+val harm     = import "../damage.atm"
 val missiles = import "../missiles.atm"
-val ai = import "ai.atm"
-val sounds = import "../sound.atm"
+val ai       = import "ai.atm"
+val sounds   = import "../sound.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -22,8 +22,6 @@ val sounds = import "../sound.atm"
 #include "doomstat.h"
 ```
 
-val T = objs.T
-val MT = tb.MT
 val MISSILERANGE = `:number.integer MISSILERANGE`
 val MELEERANGE   = `:number.integer MELEERANGE`
 
@@ -50,7 +48,7 @@ func missile (s, kind) {
 func pos_attack (s) {
     if ai.target(s) != nil {
         ai.face_target(s)
-        val angle = T[s].angle
+        val angle = objs.T[s].angle
         val slope = collide.aim_line_attack(s, angle, MISSILERANGE)
         sounds.thing(s, :pistol)
         val a = spread(angle)
@@ -63,7 +61,7 @@ func spos_attack (s) {
     if ai.target(s) != nil {
         sounds.thing(s, :shotgn)
         ai.face_target(s)
-        val angle = T[s].angle
+        val angle = objs.T[s].angle
         val slope = collide.aim_line_attack(s, angle, MISSILERANGE)
         loop i in 3 {
             val a = spread(angle)
@@ -80,7 +78,7 @@ func troop_attack (s) {
             sounds.thing(s, :claw)
             hurt(s, ((random() % 8) + 1) * 3)
         } else {
-            missile(s, MT.troopshot)
+            missile(s, tb.MT.troopshot)
         }
     }
 }
@@ -93,7 +91,7 @@ func sarg_attack (s) {
         if `:boolean gameversion < exe_doom_1_5` || ai.check_melee_range(s) {
             val damage = ((random() % 10) + 1) * 4
             if `:boolean gameversion <= exe_doom_1_2` {
-                collide.line_attack(s, T[s].angle, MELEERANGE, 0, damage)
+                collide.line_attack(s, objs.T[s].angle, MELEERANGE, 0, damage)
             } else {
                 hurt(s, damage)
             }
@@ -108,7 +106,7 @@ func head_attack (s) {
         if ai.check_melee_range(s) {
             hurt(s, ((random() % 6) + 1) * 10)
         } else {
-            missile(s, MT.headshot)
+            missile(s, tb.MT.headshot)
         }
     }
 }
@@ -121,7 +119,7 @@ func bruis_attack (s) {
             sounds.thing(s, :claw)
             hurt(s, ((random() % 8) + 1) * 10)
         } else {
-            missile(s, MT.bruisershot)
+            missile(s, tb.MT.bruisershot)
         }
     }
 }

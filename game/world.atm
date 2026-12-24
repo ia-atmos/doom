@@ -34,14 +34,14 @@ void TST_Special (int line, int sector, int special) {
 ;; last, `traversed` and `seen`, of the flood of a noise (ai.atm);
 ;; `mover`, the record of the door, the lift, the ceiling or the floor that
 ;; moves it, or nil.
-val S = []
+pin S = []
 
 ;; The lines: the special, and the sectors (their records) of the front
 ;; and of the back (nil: one side).
-val L = []
+pin L = []
 
 ;; The lines whose walls scroll (lines.atm finds them when a level starts).
-val SCROLL = []
+pin SCROLL = []
 
 ;; The level that the loaders of C have just made; the last one goes.
 func empty (t) {

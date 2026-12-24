@@ -8,15 +8,16 @@
 ;; g_game.c is included, with all of this left out of it (G_GAME_ATM): its
 ;; variables stay, which the engine reads.
 
-import bit, math, to, io
-val fx = import "../fx.atm"
+import bit, math, to, io, is
+
+val fx     = import "../fx.atm"
 import "thinkers.atm"
-val pls = import "players.atm"
-val objs = import "objs.atm"
-val saves = import "save.atm"
-val rnd = import "random.atm"
-val tb = import "table.atm"
-val lives = import "lives.atm"
+val pls    = import "players.atm"
+val objs   = import "objs.atm"
+val saves  = import "save.atm"
+val rnd    = import "random.atm"
+val tb     = import "table.atm"
+val lives  = import "lives.atm"
 val levels = import "level.atm"
 val sounds = import "sound.atm"
 
@@ -25,9 +26,6 @@ val sounds = import "sound.atm"
 // g_game.c calls them too (G_Ticker, G_DoCompleted, ...)
 #define G_GAME_ATM
 #include "g_game.c"
-
-
-
 
 // THE COMMANDS. The task of the commands (Commands, below) gets :cmd,
 // one at each call of G_BuildTiccmd (d_net.c), with the command to fill
@@ -100,13 +98,6 @@ static int gg_par33 (void) {
 }
 ```
 
-val T = objs.T
-val MF = objs.MF
-val MT = tb.MT
-val PL = pls.PL
-val WP = pls.WP
-val FRACBITS = 16
-val FRACUNIT = fx.unit
 val MAXPLAYERS = `:number.integer MAXPLAYERS`
 val BODYQUESIZE = `:number.integer BODYQUESIZE`
 
@@ -117,23 +108,23 @@ func random () { rnd.play() }
 ;; The par times, in seconds: of Doom, by episode and map (from 1); of
 ;; Doom 2, by map from 0 (the fourth episode of Doom reads these, by its
 ;; map from 1, as the original); of Chex Quest.
-val PARS = [
+pin PARS = &[
     [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     [0, 30, 75, 120, 90, 165, 180, 180, 30, 165],
     [0, 90, 90, 90, 120, 90, 360, 240, 30, 170],
     [0, 90, 45, 90, 150, 90, 90, 165, 30, 135],
 ]
-val CPARS = [
+pin CPARS = &[
     30, 90, 120, 120, 90, 150, 120, 120, 270, 90,
     210, 150, 150, 150, 210, 150, 420, 150, 210, 150,
     240, 150, 180, 150, 150, 300, 330, 420, 300, 180,
     120, 30,
 ]
-val CHEXPARS = [0, 120, 360, 480, 200, 360]
+pin CHEXPARS = &[0, 120, 360, 480, 200, 360]
 
 ;; The level after the secret level (E?M9) of Doom, by episode (from 1),
 ;; from 0: E1M4, E2M6, E3M7, E4M3.
-val AFTER9 = [nil, 3, 5, 6, 2]
+pin AFTER9 = &[nil, 3, 5, 6, 2]
 
 func commercial () { `:boolean gamemode == commercial` }
 func gamemap ()    { `:number.integer gamemap` }
@@ -149,7 +140,7 @@ func next_level (map, secret, old) {
                 else => old
             }
         } else {
-            if (map == 31) || (map == 32) => 15 => map
+            if is.in(map, &[31, 32]) => 15 => map
         }
     } else {
         ifs {
@@ -205,10 +196,10 @@ func completed () {
     if !commercial() {
         if (chex && (map == 5)) || (map == 8) {
             `gameaction = ga_victory;`
-            return(nil)
+            return nil
         }
         if map == 9 {
-            loop _, pl in PL {
+            loop _, pl in pls.PL {
                 set pl.didsecret = true
             }
         }
@@ -224,7 +215,7 @@ func completed () {
     `wminfo.pnum = consoleplayer;`
     loop i in MAXPLAYERS {
         `wminfo.plyr[$i:int].in = playeringame[$i:int];`
-        val pl = PL[i]
+        val pl = pls.PL[i]
         val kills = pl.killcount
         val items = pl.itemcount
         val secrets = pl.secretcount
@@ -251,8 +242,8 @@ func world_done () {
     if commercial() {
         val map = gamemap()
         val text = ifs {
-            (map == 15) || (map == 31) => secret
-            (map == 6) || (map == 11) || (map == 20) || (map == 30) => true
+            is.in(map, &[15, 31]) => secret
+            is.in(map, &[6, 11, 20, 30]) => true
             else => false
         }
         if text {
@@ -268,7 +259,6 @@ func do_world_done () {
     `gameaction = ga_nothing; viewactive = true;`
 }
 
-
 ;; THE COMMANDS OF THE PLAYER (G_BuildTiccmd), and what the keys do in
 ;; the game (G_Responder). See doc/ticcmd-labels.md, which the author
 ;; reviewed (rule 3A): the turn that speeds up, the double click that
@@ -283,7 +273,7 @@ func ticdup () { `:number.integer ticdup` }
 ;; The stick: its axes (the turn, the move, the strafe), which last until
 ;; its next event; and the weapon asked: the one after (1), the one before
 ;; (-1), or 0.
-val STICK = [x = 0, y = 0, strafe = 0]
+pin STICK = [x = 0, y = 0, strafe = 0]
 var asked = 0
 
 ;; The part of the axis `k` in a move of `amount`: all of it, by a digital
@@ -295,7 +285,7 @@ func stick (k, amount) {
     ifs {
         v == 0 => 0
         `:boolean use_analog` => {
-            set STICK[k] = math.max(-FRACUNIT, math.min(FRACUNIT, (v * sens) // 10))
+            set STICK[k] = math.max(-fx.unit, math.min(fx.unit, (v * sens) // 10))
             fx.mul(amount, STICK[k])
         }
         sens == 0 => 0
@@ -347,10 +337,10 @@ func set_buttons (bits, mouse) {
 
 ;; The order of the weapons for the keys of the next and of the previous
 ;; one: the weapon, and the number of its key.
-val WP_ORDER = [
-    [WP.fist, WP.fist], [WP.chainsaw, WP.fist], [WP.pistol, WP.pistol],
-    [WP.shotgun, WP.shotgun], [WP.super, WP.shotgun], [WP.chaingun, WP.chaingun],
-    [WP.missile, WP.missile], [WP.plasma, WP.plasma], [WP.bfg, WP.bfg],
+pin WP_ORDER = &[
+    [pls.WP.fist, pls.WP.fist], [pls.WP.chainsaw, pls.WP.fist], [pls.WP.pistol, pls.WP.pistol],
+    [pls.WP.shotgun, pls.WP.shotgun], [pls.WP.super, pls.WP.shotgun], [pls.WP.chaingun, pls.WP.chaingun],
+    [pls.WP.missile, pls.WP.missile], [pls.WP.plasma, pls.WP.plasma], [pls.WP.bfg, pls.WP.bfg],
 ]
 
 ;; WeaponSelectable: a weapon of this game, that the player has; not the
@@ -358,10 +348,10 @@ val WP_ORDER = [
 func selectable (w) {
     val pl = pls.me()
     ifs {
-        (w == WP.super) && `:boolean logical_gamemission == doom` => false
-        ((w == WP.plasma) || (w == WP.bfg)) && `:boolean gamemission == doom && gamemode == shareware` => false
+        (w == pls.WP.super) && `:boolean logical_gamemission == doom` => false
+        is.in(w, &[pls.WP.plasma, pls.WP.bfg]) && `:boolean gamemission == doom && gamemode == shareware` => false
         !pl.weaponowned[w] => false
-        (w == WP.fist) && pl.weaponowned[WP.chainsaw] && (pl.powers.strength == 0) => false
+        (w == pls.WP.fist) && pl.weaponowned[pls.WP.chainsaw] && (pl.powers.strength == 0) => false
         else => true
     }
 }
@@ -388,7 +378,7 @@ func next_weapon (dir) {
 }
 
 ;; The number of the key of a weapon that is down, or nil.
-val WP_KEYS = [
+pin WP_KEYS = &[
     `:number.integer key_weapon1`, `:number.integer key_weapon2`, `:number.integer key_weapon3`,
     `:number.integer key_weapon4`, `:number.integer key_weapon5`, `:number.integer key_weapon6`,
     `:number.integer key_weapon7`, `:number.integer key_weapon8`,
@@ -396,10 +386,10 @@ val WP_KEYS = [
 func weapon_key () {
     loop i, key in WP_KEYS {
         if `:boolean gamekeydown[$key:int]` {
-            return(i)
+            return i
         }
     }
-    return(nil)
+    return nil
 }
 
 ;; If a turn is held: the keys, the mouse buttons, the stick.
@@ -645,12 +635,14 @@ func load_level () {
     `skyflatnum = R_FlatNumForName(DEH_String(SKYFLATNAME));`
     if commercial() && `:boolean gameversion == exe_final2 || gameversion == exe_chex` {
         val map = gamemap()
-        if map < 12 {
-            `skytexture = R_TextureNumForName(DEH_String("SKY1"));`
-        } else {
-            if map < 21 {
+        ifs {
+            map < 12 => {
+                `skytexture = R_TextureNumForName(DEH_String("SKY1"));`
+            }
+            map < 21 => {
                 `skytexture = R_TextureNumForName(DEH_String("SKY2"));`
-            } else {
+            }
+            else => {
                 `skytexture = R_TextureNumForName(DEH_String("SKY3"));`
             }
         }
@@ -660,10 +652,10 @@ func load_level () {
     `gamestate = GS_LEVEL;`
     loop i in MAXPLAYERS {
         `turbodetected[$i:int] = false;`
-        if `:boolean playeringame[$i:int]` && (PL[i].playerstate == :dead) {
-            set PL[i].playerstate = :reborn
+        if `:boolean playeringame[$i:int]` && (pls.PL[i].playerstate == :dead) {
+            set pls.PL[i].playerstate = :reborn
         }
-        set PL[i].frags = [0, 0, 0, 0]
+        set pls.PL[i].frags = [0, 0, 0, 0]
     }
     levels.setup(`:number.integer gameepisode`, gamemap())
     `displayplayer = consoleplayer;`        ;; the view of the player
@@ -695,39 +687,41 @@ func responder (ev) {
     val level = `:boolean gamestate == GS_LEVEL`
     if level && keydown && (data1 == `:number.integer key_spy`) && `:boolean singledemo || !deathmatch` {
         `do { displayplayer++; if (displayplayer == MAXPLAYERS) displayplayer = 0; } while (!playeringame[displayplayer] && displayplayer != consoleplayer);`
-        return(true)
+        return true
     }
     if `:boolean gameaction == ga_nothing && !singledemo && (demoplayback || gamestate == GS_DEMOSCREEN)` {
         if keydown || `:boolean (GG_EV->type == ev_mouse && GG_EV->data1) || (GG_EV->type == ev_joystick && GG_EV->data1)` {
             `M_StartControlPanel(); joywait = I_GetTime() + 5;`
-            return(true)
+            return true
         }
-        return(false)
+        return false
     }
     if level {
-        if `:boolean HU_Responder(GG_EV)` => return(true)       ;; the chat
-        if `:boolean ST_Responder(GG_EV)` => return(true)       ;; the status bar
-        if `:boolean AM_Responder(GG_EV)` => return(true)       ;; the map
+        if `:boolean HU_Responder(GG_EV)` => return true       ;; the chat
+        if `:boolean ST_Responder(GG_EV)` => return true       ;; the status bar
+        if `:boolean AM_Responder(GG_EV)` => return true       ;; the map
     }
     if `:boolean gamestate == GS_FINALE` && `:boolean F_Responder(GG_EV)` {
-        return(true)
+        return true
     }
     if `:boolean testcontrols && GG_EV->type == ev_mouse` {
         `testcontrols_mousespeed = abs(GG_EV->data2);`
     }
-    if keydown && (data1 == `:number.integer key_prevweapon`) {
-        set asked = -1
-    } else {
-        if keydown && (data1 == `:number.integer key_nextweapon`) {
+    ifs {
+        keydown && (data1 == `:number.integer key_prevweapon`) => {
+            set asked = -1
+        }
+        keydown && (data1 == `:number.integer key_nextweapon`) => {
             set asked = 1
         }
     }
     ifs {
         keydown => {
-            if data1 == `:number.integer key_pause` {
-                `gg_cmd_emit("send.pause");`
-            } else {
-                if data1 < `:number.integer NUMKEYS` {
+            ifs {
+                data1 == `:number.integer key_pause` => {
+                    `gg_cmd_emit("send.pause");`
+                }
+                data1 < `:number.integer NUMKEYS` => {
                     `gamekeydown[GG_EV->data1] = true;`
                 }
             }
@@ -755,7 +749,6 @@ func responder (ev) {
     }
 }
 
-
 ;; 4. THE PLAYBACK OF A DEMO (doc/ticcmd-labels.md, 4, approved): its
 ;; header read and its game started (G_DoPlayDemo); then a task that
 ;; reads, at each tic, the command of each player in game, until the
@@ -771,7 +764,7 @@ var demo_n = 0
 val DEMOMARKER = 0x80
 
 ;; The name of the version of a demo, for a message.
-val VERSIONS = &[
+pin VERSIONS = &[
     .[104] = "v1.4", .[105] = "v1.5", .[106] = "v1.6/v1.666",
     .[107] = "v1.7/v1.7a", .[108] = "v1.8", .[109] = "v1.9", .[111] = "v1.91 hack demo?",
 ]
@@ -790,9 +783,9 @@ func version_name (v) {
 func read_command (i) {
     if `:boolean *demo_p == DEMOMARKER` {
         demo_status()
-        return(nil)
+        return nil
     }
-    val byte = \{ `:number.integer gg_demo_byte()` }
+    pin byte = \{ `:number.integer gg_demo_byte()` }
     val forward = byte()
     val side = byte()
     val angle = if `:boolean longtics` {
@@ -802,7 +795,7 @@ func read_command (i) {
         bit.shl(byte(), 8)
     }
     val buttons = byte()
-    val cmd = PL[i].cmd
+    val cmd = pls.PL[i].cmd
     set cmd.forwardmove = `:number.integer (signed char) $forward:int`
     set cmd.sidemove = `:number.integer (signed char) $side:int`
     set cmd.angleturn = `:number.integer (short) $angle:int`
@@ -819,10 +812,11 @@ func play_demo () {
         `demo_p--;`
     }
     `longtics = false;`
-    if `:boolean D_NonVanillaPlayback($version:int == DOOM_191_VERSION, W_GetNumForName(defdemoname), "Doom 1.91 demo format")` {
-        `longtics = true;`
-    } else {
-        if (version != `:number.integer G_VanillaVersionCode()`) && !(`:boolean gameversion <= exe_doom_1_2` && old) {
+    ifs {
+        `:boolean D_NonVanillaPlayback($version:int == DOOM_191_VERSION, W_GetNumForName(defdemoname), "Doom 1.91 demo format")` => {
+            `longtics = true;`
+        }
+        (version != `:number.integer G_VanillaVersionCode()`) && !(`:boolean gameversion <= exe_doom_1_2` && old) => {
             val what = version_name(version)
             `I_Error("Demo is from a different game version!\n(read %i, should be %i)\n\n*** You may need to upgrade your version of Doom to v1.9. ***\n    See: https://www.doomworld.com/classicdoom/info/patches.php\n    This appears to be %s.", $version:int, G_VanillaVersionCode(), $what:text);`
         }
@@ -868,7 +862,7 @@ task Playback (n) {
 
 ;; The command of the player `i` for this tic, from the net (d_loop.c).
 func net_command (i) {
-    val cmd = PL[i].cmd
+    val cmd = pls.PL[i].cmd
     set cmd.forwardmove = `:number.integer netcmds[$i:int].forwardmove`
     set cmd.sidemove    = `:number.integer netcmds[$i:int].sidemove`
     set cmd.angleturn   = `:number.integer netcmds[$i:int].angleturn`
@@ -879,7 +873,7 @@ func net_command (i) {
 
 ;; The actions that something asked for (gameaction), each an event to the
 ;; task that does it (flow.atm).
-val ACTIONS = [
+pin ACTIONS = &[
     .[`:number.integer ga_loadlevel`]  = :g.loadlevel,
     .[`:number.integer ga_newgame`]    = :g.newgame,
     .[`:number.integer ga_loadgame`]   = :g.loadgame,
@@ -907,7 +901,7 @@ func actions () {
 ;; that a command sends; then the tic of the screen of the game.
 func ticker () {
     loop i in MAXPLAYERS {
-        if `:boolean playeringame[$i:int]` && (PL[i].playerstate == :reborn) {
+        if `:boolean playeringame[$i:int]` && (pls.PL[i].playerstate == :reborn) {
             lives.do_reborn(i)
         }
     }
@@ -926,18 +920,18 @@ func ticker () {
             if `:boolean demorecording` {
                 emit @recordings :demo.write [player = i]
             }
-            if PL[i].cmd.forwardmove > `:number.integer TURBOTHRESHOLD` {
+            if pls.PL[i].cmd.forwardmove > `:number.integer TURBOTHRESHOLD` {
                 `turbodetected[$i:int] = true;`
             }
             if `:boolean (gametic & 31) == 0 && ((gametic >> 5) % MAXPLAYERS) == $i:int && turbodetected[$i:int]` {
                 `{ static char turbomessage[80]; M_snprintf(turbomessage, sizeof(turbomessage), "%s is turbo!", player_names[$i:int]); pl_say(turbomessage); turbodetected[$i:int] = false; }`
             }
             if `:boolean netgame && !netdemo && !(gametic % ticdup)` {
-                val c = PL[i].cmd.consistancy
+                val c = pls.PL[i].cmd.consistancy
                 if `:boolean gametic > BACKUPTICS && consistancy[$i:int][$buf:int] != $c:int` {
                     `I_Error("consistency failure (%i should be %i)", $c:int, consistancy[$i:int][$buf:int]);`
                 }
-                val it = PL[i].mo && T[PL[i].mo]
+                val it = pls.PL[i].mo && objs.T[pls.PL[i].mo]
                 val x = if it => it.x => `:number.integer rndindex`
                 `consistancy[$i:int][$buf:int] = $x:int;`
             }
@@ -945,7 +939,7 @@ func ticker () {
     }
     ;; a pause or a save, that a command sends
     loop i in MAXPLAYERS {
-        val buttons = PL[i].cmd.buttons
+        val buttons = pls.PL[i].cmd.buttons
         if `:boolean playeringame[$i:int] && ($buttons:int & BT_SPECIAL)` {
             val what = `:number.integer $buttons:int & BT_SPECIALMASK`
             ifs {
@@ -975,14 +969,12 @@ func ticker () {
     }
 }
 
-
 ;; 5. THE RECORDING OF A DEMO (doc/ticcmd-labels.md, 5, approved): the
 ;; header at the start (G_BeginRecording), the command of each player in
 ;; game at each tic (:demo.write, from the tic), the marker and the file
 ;; at the end (:demo.stop, from G_CheckDemoStatus: the quit, the key of
 ;; the end, a full buffer). The bytes are the original's: a command is
 ;; written, then read back, so that the game plays what the demo keeps.
-
 
 ;; A byte to the demo.
 func put (b) {
@@ -997,10 +989,11 @@ func begin_recording () {
     `lowres_turn = !longtics;`                  ;; a turn is a byte (Vanilla)
     val longtics = `:boolean longtics`
     val newer = `:boolean gameversion > exe_doom_1_2`
-    if longtics {
-        put(`:number.integer DOOM_191_VERSION`)
-    } else {
-        if newer {
+    ifs {
+        longtics => {
+            put(`:number.integer DOOM_191_VERSION`)
+        }
+        newer => {
             put(`:number.integer G_VanillaVersionCode()`)
         }
     }
@@ -1035,7 +1028,7 @@ task Record () {
                 demo_status()                  ;; q: the end
             }
             val i = e.player
-            val cmd = PL[i].cmd
+            val cmd = pls.PL[i].cmd
             val angle = cmd.angleturn
             val from = `:atmos a_ptr(demo_p)`
             put(cmd.forwardmove)
@@ -1076,7 +1069,7 @@ func demo_status () {
         } else {
             `D_AdvanceDemo();`
         }
-        return(true)
+        return true
     }
     if `:boolean demorecording` {
         emit @recordings :demo.stop
@@ -1084,7 +1077,6 @@ func demo_status () {
     }
     false
 }
-
 
 ;; A NEW GAME, A LOAD, A SAVE
 
@@ -1129,7 +1121,7 @@ func init_new (skill0, episode0, map0) {
         (skill != nightmare) && (was == nightmare) => fast(false)
         else => nil
     }
-    loop _, pl in PL {
+    loop _, pl in pls.PL {
         set pl.playerstate = :reborn
     }
     `usergame = true; paused = false; demoplayback = false; automapactive = false; viewactive = true;`
@@ -1164,11 +1156,8 @@ func fast (faster) {
         val tics = r.tics
         `states[$st:int].tics = $tics:int;`
     }
-    val shots = [
-        MT.bruisershot, MT.headshot,
-        MT.troopshot,
-    ]
-    val speeds = if faster => [20, 20, 20] => [15, 10, 10]
+    pin shots  = &[tb.MT.bruisershot, tb.MT.headshot, tb.MT.troopshot]
+    pin speeds = if faster => &[20, 20, 20] => &[15, 10, 10]
     loop j, k in shots {
         val speed = speeds[j] * `:number.integer FRACUNIT`
         set tb.KINDS[k].speed = speed

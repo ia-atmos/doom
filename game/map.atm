@@ -15,9 +15,10 @@
 ;; intercepts, which writes over variables of C.
 
 import bit
-val fx = import "../fx.atm"
+
+val fx    = import "../fx.atm"
 import "thinkers.atm"
-val objs = import "objs.atm"
+val objs  = import "objs.atm"
 val world = import "world.atm"
 
 ```:prelude.c
@@ -96,11 +97,7 @@ static void mp_overrun (int n, int frac, int isaline, int ref) {
 }
 ```
 
-val L = world.L
-val T = objs.T
-val MF = objs.MF
 val FRACBITS = 16
-val FRACUNIT = fx.unit
 
 ;; P_AproxDistance: the distance that the game estimates for a delta.
 func aprox_distance (dx, dy) {
@@ -150,7 +147,7 @@ func box_on_line_side (top, bottom, left, right, l) {
     val ldy = `:number.integer LN($l:int)->dy`
     val vx  = `:number.integer LN($l:int)->v1->x`
     val vy  = `:number.integer LN($l:int)->v1->y`
-    val b = \(c) { if c => 1 => 0 }
+    pin b = \(c) { if c => 1 => 0 }
     var p1 = 0
     var p2 = 0
     val st = `:number.integer LN($l:int)->slopetype`
@@ -226,8 +223,8 @@ func line_opening (l) {
     if `:boolean LN($l:int)->sidenum[1] == -1` {
         `openrange = 0;`                ;; one side
     } else {
-        val front = L[l].front
-        val back = L[l].back
+        val front = world.L[l].front
+        val back = world.L[l].back
         val fc = front.ceiling
         val bc = back.ceiling
         val ff = front.floor
@@ -266,10 +263,10 @@ func set_position (me, mo) {
     val y = me.y
     `TG($mo:pointer)->subsector = R_PointInSubsector($x:int, $y:int);`
     set me.sector = `:number.integer TG($mo:pointer)->subsector->sector - sectors`
-    if bit.and(me.flags, MF.nosector) == 0 {
+    if bit.and(me.flags, objs.MF.nosector) == 0 {
         `mp_sector_link(TG($mo:pointer));`
     }
-    if bit.and(me.flags, MF.noblockmap) == 0 {
+    if bit.and(me.flags, objs.MF.noblockmap) == 0 {
         val b = block_at(x, y)
         `mp_block_link(TG($mo:pointer), $b:int);`
     }
@@ -277,10 +274,10 @@ func set_position (me, mo) {
 
 ;; P_UnsetThingPosition: it leaves them, before it moves or goes.
 func unset_position (me, mo) {
-    if bit.and(me.flags, MF.nosector) == 0 {
+    if bit.and(me.flags, objs.MF.nosector) == 0 {
         `mp_sector_unlink(TG($mo:pointer));`
     }
-    if bit.and(me.flags, MF.noblockmap) == 0 {
+    if bit.and(me.flags, objs.MF.noblockmap) == 0 {
         val b = block_at(me.x, me.y)
         `mp_block_unlink(TG($mo:pointer), $b:int);`
     }
@@ -357,7 +354,7 @@ var tr_y  = 0
 var tr_dx = 0
 var tr_dy = 0
 var earlyout = false
-var ics = []                            ;; [frac, line] or [frac, thing]
+pin var ics = []                            ;; [frac, line] or [frac, thing]
 
 func add_intercept (frac, line, thing) {
     val n = #ics
@@ -377,7 +374,7 @@ func add_line_intercepts (l) {
     val y1 = `:number.integer lines[$l:int].v1->y`
     val x2 = `:number.integer lines[$l:int].v2->x`
     val y2 = `:number.integer lines[$l:int].v2->y`
-    val big = 16 * FRACUNIT
+    val big = 16 * fx.unit
     var s1 = 0
     var s2 = 0
     if (tr_dx > big) || (tr_dy > big) || (tr_dx < -big) || (tr_dy < -big) {
@@ -394,7 +391,7 @@ func add_line_intercepts (l) {
                 x1, y1, `:number.integer lines[$l:int].dx`, `:number.integer lines[$l:int].dy`)
             ifs {
                 frac < 0 => true        ;; behind the source
-                earlyout && (frac < FRACUNIT) && !L[l].back => false
+                earlyout && (frac < fx.unit) && !world.L[l].back => false
                 else => {
                     add_intercept(frac, l, nil)
                     true
@@ -419,7 +416,7 @@ func compat_add_line_intercepts (l) {
             == point_on_divline_side(tr_x + tr_dx, tr_y + tr_dy, x1, y1, ldx, ldy) => true
         else => {
             val frac = intercept_vector(tr_x, tr_y, tr_dx, tr_dy, x1, y1, ldx, ldy)
-            if !L[l].back {
+            if !world.L[l].back {
                 false
             } else {
                 add_intercept(frac, l, nil)
@@ -432,7 +429,7 @@ func compat_add_line_intercepts (l) {
 ;; PIT_AddThingIntercepts: a thing is crossed by its diagonal that faces
 ;; the trace.
 func add_thing_intercepts (s) {
-    val me = T[s]
+    val me = objs.T[s]
     val x = me.x
     val y = me.y
     val r = me.radius
@@ -488,8 +485,8 @@ func path_traverse (x1, y1, x2, y2, flags, f) {
     val oy = `:number.integer bmaporgy`
     var ax = x1
     var ay = y1
-    if bit.and(ax - ox, MAPBMASK) == 0 { set ax = ax + FRACUNIT }   ;; not on a line
-    if bit.and(ay - oy, MAPBMASK) == 0 { set ay = ay + FRACUNIT }
+    if bit.and(ax - ox, MAPBMASK) == 0 { set ax = ax + fx.unit }   ;; not on a line
+    if bit.and(ay - oy, MAPBMASK) == 0 { set ay = ay + fx.unit }
     set tr_x = ax
     set tr_y = ay
     set tr_dx = x2 - ax
@@ -504,24 +501,24 @@ func path_traverse (x1, y1, x2, y2, flags, f) {
     val yt1 = bit.shr(by1, MAPBLOCKSHIFT)
     val xt2 = bit.shr(bx2, MAPBLOCKSHIFT)
     val yt2 = bit.shr(by2, MAPBLOCKSHIFT)
-    val abs = \(v) { if v < 0 => -v => v }
-    val frac = \(v) { bit.and(bit.shr(v, MAPBTOFRAC), FRACUNIT - 1) }
+    pin abs = \(v) { if v < 0 => -v => v }
+    pin frac = \(v) { bit.and(bit.shr(v, MAPBTOFRAC), fx.unit - 1) }
 
     val mapxstep = ifs { xt2 > xt1 => 1 ; xt2 < xt1 => -1 ; else => 0 }
     val xpartial = ifs {
-        mapxstep ==  1 => FRACUNIT - frac(bx1)
+        mapxstep ==  1 => fx.unit - frac(bx1)
         mapxstep == -1 => frac(bx1)
-        else           => FRACUNIT
+        else           => fx.unit
     }
-    val ystep = if mapxstep == 0 => 256 * FRACUNIT => fx.div(by2 - by1, abs(bx2 - bx1))
+    val ystep = if mapxstep == 0 => 256 * fx.unit => fx.div(by2 - by1, abs(bx2 - bx1))
     var yintercept = bit.shr(by1, MAPBTOFRAC) + fx.mul(xpartial, ystep)
     val mapystep = ifs { yt2 > yt1 => 1 ; yt2 < yt1 => -1 ; else => 0 }
     val ypartial = ifs {
-        mapystep ==  1 => FRACUNIT - frac(by1)
+        mapystep ==  1 => fx.unit - frac(by1)
         mapystep == -1 => frac(by1)
-        else           => FRACUNIT
+        else           => fx.unit
     }
-    val xstep = if mapystep == 0 => 256 * FRACUNIT => fx.div(bx2 - bx1, abs(by2 - by1))
+    val xstep = if mapystep == 0 => 256 * fx.unit => fx.div(bx2 - bx1, abs(by2 - by1))
     var xintercept = bit.shr(bx1, MAPBTOFRAC) + fx.mul(ypartial, xstep)
 
     ;; through the blocks; the count stops a rounding that would miss
@@ -554,9 +551,8 @@ func path_traverse (x1, y1, x2, y2, flags, f) {
             }
         }
     }
-    ok && traverse_intercepts(f, FRACUNIT)
+    ok && traverse_intercepts(f, fx.unit)
 }
-
 
 [
     aprox_distance        = aprox_distance,

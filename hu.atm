@@ -18,7 +18,7 @@
 ;;      :hu.key         a key goes down, in a level (HU_Responder); it is
 ;;                      in `hu_ev`, and a task that takes it sets `hu_eat`
 
-val pls = import "game/players.atm"
+val pls    = import "game/players.atm"
 val sounds = import "game/sound.atm"
 
 ```:prelude.c
@@ -294,7 +294,7 @@ func incoming () {
 ;; The names of the maps, as tables, once the version of the game is
 ;; known.
 func hu_maps () {
-    val from = \(n, f) {
+    pin from = \(n, f) {
         val t = []
         loop i in n {
             set t[+] = f(i)

@@ -14,16 +14,16 @@
 ;; defines it). And the tic of the level.
 
 val thinkers = import "thinkers.atm"
-val pls = import "players.atm"
-val objs = import "objs.atm"
-val world = import "world.atm"
-val things = import "things.atm"
-val birth = import "spawn.atm"
-val lives = import "lives.atm"
-val player = import "player.atm"
-val lines = import "specials/lines.atm"
+val pls      = import "players.atm"
+val objs     = import "objs.atm"
+val world    = import "world.atm"
+val things   = import "things.atm"
+val birth    = import "spawn.atm"
+val lives    = import "lives.atm"
+val player   = import "player.atm"
+val lines    = import "specials/lines.atm"
 val switches = import "specials/switches.atm"
-val sounds = import "sound.atm"
+val sounds   = import "sound.atm"
 
 ```:prelude.c
 #define P_SETUP_ATM
@@ -55,7 +55,7 @@ val MAXPLAYERS = `:number.integer MAXPLAYERS`
 ;; arachnotron, the arch-vile, the boss brain and its shooter, the hell
 ;; knight, the mancubus, the pain elemental, the commando, the revenant,
 ;; the SS.
-val DOOM2 = [.[68]=true, .[64]=true, .[88]=true, .[89]=true, .[69]=true, .[67]=true, .[71]=true, .[65]=true, .[66]=true, .[84]=true]
+pin DOOM2 = &[.[68]=true, .[64]=true, .[88]=true, .[89]=true, .[69]=true, .[67]=true, .[71]=true, .[65]=true, .[66]=true, .[84]=true]
 
 ;; The things of the lump `lump`: a vector of [x, y, angle, kind, options].
 func read_things (lump) {
@@ -156,10 +156,10 @@ func setup (episode, map) {
 ;; items that come back; the time of the level (for the par times).
 func ticker () {
     if `:boolean paused` {
-        return(nil)
+        return nil
     }
     if `:boolean !netgame && menuactive && !demoplayback` && (pls.me().viewz != 1) {
-        return(nil)
+        return nil
     }
     loop i in `:number.integer MAXPLAYERS` {
         if `:boolean playeringame[$i:int]` {

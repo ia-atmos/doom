@@ -12,13 +12,14 @@
 ;; array activeplats of C). A door line used in its sector changes it
 ;; (doors.atm).
 
-import bit, math
+import bit, math, is
+
 import "../thinkers.atm"
-val rnd = import "../random.atm"
+val rnd     = import "../random.atm"
 val sectors = import "sectors.atm"
-val movers = import "movers.atm"
-val world = import "../world.atm"
-val sounds = import "../sound.atm"
+val movers  = import "movers.atm"
+val world   = import "../world.atm"
+val sounds  = import "../sound.atm"
 
 ```:prelude.c
 #include "i_system.h"
@@ -30,16 +31,14 @@ val sounds = import "../sound.atm"
 
 ;; The types of lifts, in the order of C (plattype_e); where one that goes for
 ;; ever starts, by chance.
-val KINDS  = &[:perpetualRaise, :downWaitUpStay, :raiseAndChange,
+pin KINDS  = &[:perpetualRaise, :downWaitUpStay, :raiseAndChange,
                :raiseToNearestAndChange, :blazeDWUS]
-val STATUS = &[::up::, ::down::]
+pin STATUS = &[::up::, ::down::]
 
 val FRACUNIT = `:number.integer FRACUNIT`
 val SPEED = `:number.integer PLATSPEED`
 val WAIT  = 35 * `:number.integer PLATWAIT`
-val S = world.S
-func floor (s)       { S[s].floor }
-val sound = sounds.sector
+func floor (s)       { world.S[s].floor }
 func random ()       { rnd.play() }
 
 ;; The lift goes to the height `dest`: :ok, :crushed or :pastdest.
@@ -57,20 +56,20 @@ task Plat (r) {
         val res = plane(r, r.high, r.crush, 1)
         val change = (r.kind == :raiseAndChange) || (r.kind == :raiseToNearestAndChange)
         if change && (bit.and(`:number.integer leveltime`, 7) == 0) {
-            sound(r.sector, :stnmov)
+            sounds.sector(r.sector, :stnmov)
         }
         ifs {
             (res == :crushed) && !r.crush => {
                 set r.count = r.wait
-                sound(r.sector, :pstart)
+                sounds.sector(r.sector, :pstart)
                 goto ::down::
             }
             res == :pastdest => {
                 set r.count = r.wait
-                sound(r.sector, :pstop)
+                sounds.sector(r.sector, :pstop)
                 val k = r.kind
                 val old = `:boolean gameversion > exe_doom_1_2`
-                if (k == :blazeDWUS) || (k == :downWaitUpStay) || (k == :raiseAndChange) || ((k == :raiseToNearestAndChange) && old) {
+                if is.in(k, &[:blazeDWUS, :downWaitUpStay, :raiseAndChange]) || ((k == :raiseToNearestAndChange) && old) {
                     movers.finish(r)
                     goto ::ended::
                 }
@@ -85,7 +84,7 @@ task Plat (r) {
         await :tic
         if plane(r, r.low, false, -1) == :pastdest {
             set r.count = r.wait
-            sound(r.sector, :pstop)
+            sounds.sector(r.sector, :pstop)
             goto ::waiting::
         }
     }
@@ -96,7 +95,7 @@ task Plat (r) {
         set r.count = r.count - 1
         if r.count == 0 {
             val up = floor(r.sector) == r.low
-            sound(r.sector, :pstart)
+            sounds.sector(r.sector, :pstart)
             if up {
                 goto ::up::
             } else {
@@ -143,22 +142,22 @@ func tagged (l, k, amount) {
                 set r.high = sectors.next_floor(s)
                 set r.at = ::up::
                 world.set_special(s, 0)
-                sound(s, :stnmov)
+                sounds.sector(s, :stnmov)
             }
             k == :raiseAndChange => {
                 set r.speed = SPEED // 2
                 world.set_flat(s, world.L[l].front.flat)
                 set r.high = floor(s) + (amount * FRACUNIT)
                 set r.at = ::up::
-                sound(s, :stnmov)
+                sounds.sector(s, :stnmov)
             }
-            (k == :downWaitUpStay) || (k == :blazeDWUS) => {
+            is.in(k, &[:downWaitUpStay, :blazeDWUS]) => {
                 set r.speed = if k == :blazeDWUS => SPEED * 8 => SPEED * 4
                 set r.low = math.min(sectors.lowest_floor(s), floor(s))
                 set r.high = floor(s)
                 set r.wait = WAIT
                 set r.at = ::down::
-                sound(s, :pstart)
+                sounds.sector(s, :pstart)
             }
             k == :perpetualRaise => {
                 set r.speed = SPEED
@@ -166,7 +165,7 @@ func tagged (l, k, amount) {
                 set r.high = math.max(sectors.highest_floor(s), floor(s))
                 set r.wait = WAIT
                 set r.at = STATUS[bit.and(random(), 1)]
-                sound(s, :pstart)
+                sounds.sector(s, :pstart)
             }
         }
         movers.new(r)

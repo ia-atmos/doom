@@ -12,27 +12,17 @@
 ;; another task of body.atm. A death whose last row ends leaves no corpse.
 
 import "../thinkers.atm"
-val ai = import "ai.atm"
-val at = import "attacks.atm"
+val ai     = import "ai.atm"
+val at     = import "attacks.atm"
 val deaths = import "deaths.atm"
-val d2 = import "doom2.atm"
-val tb = import "../table.atm"
-
-val objs = import "../objs.atm"
+val d2     = import "doom2.atm"
+val tb     = import "../table.atm"
+val objs   = import "../objs.atm"
 
 ```:prelude.c
 #include "p_local.h"
 ```
 
-val T = objs.T
-val MT = tb.MT
-val look   = ai.sees
-val chase  = ai.hunt
-val face   = ai.face_target
-val pain   = ai.pain
-val scream = ai.scream
-val xscr   = ai.xscream
-val fall   = ai.fall
 val no     = false
 
 ;; `n` times the action `f`.
@@ -46,230 +36,230 @@ func times (f, n) {
 
 ;; THE ZOMBIEMAN: it stands and looks, chases (8 rows), aims and fires
 ;; its pistol, feels pain, dies (or in pieces), is raised.
-val ZOMBIEMAN = [
-    stand   = [first=tb.at(:poss.stnd.1), acts=[look, look]],
-    chase   = [first=tb.at(:poss.run.1), acts=times(chase, 8)],
-    missile = [first=tb.at(:poss.atk.1), acts=[face, at.pos_attack, no]],
-    pain    = [first=tb.at(:poss.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:poss.die.1), acts=[no, scream, fall, no, no]],
-    xdeath  = [first=tb.at(:poss.xdie.1), acts=[no, xscr, fall, no, no, no, no, no, no]],
+pin ZOMBIEMAN = [
+    stand   = [first=tb.at(:poss.stnd.1), acts=[ai.sees, ai.sees]],
+    chase   = [first=tb.at(:poss.run.1), acts=times(ai.hunt, 8)],
+    missile = [first=tb.at(:poss.atk.1), acts=[ai.face_target, at.pos_attack, no]],
+    pain    = [first=tb.at(:poss.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:poss.die.1), acts=[no, ai.scream, ai.fall, no, no]],
+    xdeath  = [first=tb.at(:poss.xdie.1), acts=[no, ai.xscream, ai.fall, no, no, no, no, no, no]],
     raise   = [first=tb.at(:poss.raise.1), acts=times(no, 4)],
 ]
 
 ;; THE SHOTGUN GUY: the zombieman's, faster, with a shotgun.
-val SHOTGUY = [
-    stand   = [first=tb.at(:spos.stnd.1), acts=[look, look]],
-    chase   = [first=tb.at(:spos.run.1), acts=times(chase, 8)],
-    missile = [first=tb.at(:spos.atk.1), acts=[face, at.spos_attack, no]],
-    pain    = [first=tb.at(:spos.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:spos.die.1), acts=[no, scream, fall, no, no]],
-    xdeath  = [first=tb.at(:spos.xdie.1), acts=[no, xscr, fall, no, no, no, no, no, no]],
+pin SHOTGUY = [
+    stand   = [first=tb.at(:spos.stnd.1), acts=[ai.sees, ai.sees]],
+    chase   = [first=tb.at(:spos.run.1), acts=times(ai.hunt, 8)],
+    missile = [first=tb.at(:spos.atk.1), acts=[ai.face_target, at.spos_attack, no]],
+    pain    = [first=tb.at(:spos.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:spos.die.1), acts=[no, ai.scream, ai.fall, no, no]],
+    xdeath  = [first=tb.at(:spos.xdie.1), acts=[no, ai.xscream, ai.fall, no, no, no, no, no, no]],
     raise   = [first=tb.at(:spos.raise.1), acts=times(no, 5)],
 ]
 
 ;; THE IMP: it claws in reach, else throws a fireball.
-val IMP = [
-    stand   = [first=tb.at(:troo.stnd.1), acts=[look, look]],
-    chase   = [first=tb.at(:troo.run.1), acts=times(chase, 8)],
-    missile = [first=tb.at(:troo.atk.1), acts=[face, face, at.troop_attack]],
-    melee   = [first=tb.at(:troo.atk.1), acts=[face, face, at.troop_attack]],
-    pain    = [first=tb.at(:troo.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:troo.die.1), acts=[no, scream, no, fall, no]],
-    xdeath  = [first=tb.at(:troo.xdie.1), acts=[no, xscr, no, fall, no, no, no, no]],
+pin IMP = [
+    stand   = [first=tb.at(:troo.stnd.1), acts=[ai.sees, ai.sees]],
+    chase   = [first=tb.at(:troo.run.1), acts=times(ai.hunt, 8)],
+    missile = [first=tb.at(:troo.atk.1), acts=[ai.face_target, ai.face_target, at.troop_attack]],
+    melee   = [first=tb.at(:troo.atk.1), acts=[ai.face_target, ai.face_target, at.troop_attack]],
+    pain    = [first=tb.at(:troo.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:troo.die.1), acts=[no, ai.scream, no, ai.fall, no]],
+    xdeath  = [first=tb.at(:troo.xdie.1), acts=[no, ai.xscream, no, ai.fall, no, no, no, no]],
     raise   = [first=tb.at(:troo.raise.1), acts=times(no, 5)],
 ]
 
 ;; THE DEMON (and the spectre, its rows in shadow): it bites.
-val DEMON = [
-    stand   = [first=tb.at(:sarg.stnd.1), acts=[look, look]],
-    chase   = [first=tb.at(:sarg.run.1), acts=times(chase, 8)],
-    melee   = [first=tb.at(:sarg.atk.1), acts=[face, face, at.sarg_attack]],
-    pain    = [first=tb.at(:sarg.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:sarg.die.1), acts=[no, scream, no, fall, no, no]],
+pin DEMON = [
+    stand   = [first=tb.at(:sarg.stnd.1), acts=[ai.sees, ai.sees]],
+    chase   = [first=tb.at(:sarg.run.1), acts=times(ai.hunt, 8)],
+    melee   = [first=tb.at(:sarg.atk.1), acts=[ai.face_target, ai.face_target, at.sarg_attack]],
+    pain    = [first=tb.at(:sarg.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:sarg.die.1), acts=[no, ai.scream, no, ai.fall, no, no]],
     raise   = [first=tb.at(:sarg.raise.1), acts=times(no, 6)],
 ]
 
 ;; THE BARON OF HELL: it claws in reach, else throws a ball; its death
 ;; may end the level (A_BossDeath).
-val BARON = [
-    stand   = [first=tb.at(:boss.stnd.1), acts=[look, look]],
-    chase   = [first=tb.at(:boss.run.1), acts=times(chase, 8)],
-    missile = [first=tb.at(:boss.atk.1), acts=[face, face, at.bruis_attack]],
-    melee   = [first=tb.at(:boss.atk.1), acts=[face, face, at.bruis_attack]],
-    pain    = [first=tb.at(:boss.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:boss.die.1), acts=[no, scream, no, fall, no, no, deaths.boss_death]],
+pin BARON = [
+    stand   = [first=tb.at(:boss.stnd.1), acts=[ai.sees, ai.sees]],
+    chase   = [first=tb.at(:boss.run.1), acts=times(ai.hunt, 8)],
+    missile = [first=tb.at(:boss.atk.1), acts=[ai.face_target, ai.face_target, at.bruis_attack]],
+    melee   = [first=tb.at(:boss.atk.1), acts=[ai.face_target, ai.face_target, at.bruis_attack]],
+    pain    = [first=tb.at(:boss.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:boss.die.1), acts=[no, ai.scream, no, ai.fall, no, no, deaths.boss_death]],
     raise   = [first=tb.at(:boss.raise.1), acts=times(no, 7)],
 ]
 
 ;; THE CHAINGUNNER: it aims once, then fires until it loses its target.
-val CHAINGUY = [
-    stand   = [first=tb.at(:cpos.stnd.1), acts=[look, look]],
-    chase   = [first=tb.at(:cpos.run.1), acts=times(chase, 8)],
-    missile = [first=tb.at(:cpos.atk.1), acts=[face]],
+pin CHAINGUY = [
+    stand   = [first=tb.at(:cpos.stnd.1), acts=[ai.sees, ai.sees]],
+    chase   = [first=tb.at(:cpos.run.1), acts=times(ai.hunt, 8)],
+    missile = [first=tb.at(:cpos.atk.1), acts=[ai.face_target]],
     burst   = [first=tb.at(:cpos.atk.2), acts=[d2.cpos_attack, d2.cpos_attack, d2.cpos_refire]],
-    pain    = [first=tb.at(:cpos.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:cpos.die.1), acts=[no, scream, fall, no, no, no, no]],
-    xdeath  = [first=tb.at(:cpos.xdie.1), acts=[no, xscr, fall, no, no, no]],
+    pain    = [first=tb.at(:cpos.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:cpos.die.1), acts=[no, ai.scream, ai.fall, no, no, no, no]],
+    xdeath  = [first=tb.at(:cpos.xdie.1), acts=[no, ai.xscream, ai.fall, no, no, no]],
     raise   = [first=tb.at(:cpos.raise.1), acts=times(no, 7)],
 ]
 
 ;; THE SS: as the chaingunner, but it aims again at each burst.
-val WOLFSS = [
-    stand   = [first=tb.at(:sswv.stnd.1), acts=[look, look]],
-    chase   = [first=tb.at(:sswv.run.1), acts=times(chase, 8)],
-    missile = [first=tb.at(:sswv.atk.1), acts=[face]],
+pin WOLFSS = [
+    stand   = [first=tb.at(:sswv.stnd.1), acts=[ai.sees, ai.sees]],
+    chase   = [first=tb.at(:sswv.run.1), acts=times(ai.hunt, 8)],
+    missile = [first=tb.at(:sswv.atk.1), acts=[ai.face_target]],
     burst   = [first=tb.at(:sswv.atk.2), acts=[
-        face, d2.cpos_attack, face, d2.cpos_attack, d2.cpos_refire,
+        ai.face_target, d2.cpos_attack, ai.face_target, d2.cpos_attack, d2.cpos_refire,
     ]],
-    pain    = [first=tb.at(:sswv.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:sswv.die.1), acts=[no, scream, fall, no, no]],
-    xdeath  = [first=tb.at(:sswv.xdie.1), acts=[no, xscr, fall, no, no, no, no, no, no]],
+    pain    = [first=tb.at(:sswv.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:sswv.die.1), acts=[no, ai.scream, ai.fall, no, no]],
+    xdeath  = [first=tb.at(:sswv.xdie.1), acts=[no, ai.xscream, ai.fall, no, no, no, no, no, no]],
     raise   = [first=tb.at(:sswv.raise.1), acts=times(no, 5)],
 ]
 
 ;; THE CACODEMON: it flies, bites in reach, else spits a ball.
-val CACODEMON = [
-    stand   = [first=tb.at(:head.stnd.1), acts=[look]],
-    chase   = [first=tb.at(:head.run.1), acts=[chase]],
-    missile = [first=tb.at(:head.atk.1), acts=[face, face, at.head_attack]],
-    pain    = [first=tb.at(:head.pain.1), acts=[no, pain, no]],
-    death   = [first=tb.at(:head.die.1), acts=[no, scream, no, no, fall, no]],
+pin CACODEMON = [
+    stand   = [first=tb.at(:head.stnd.1), acts=[ai.sees]],
+    chase   = [first=tb.at(:head.run.1), acts=[ai.hunt]],
+    missile = [first=tb.at(:head.atk.1), acts=[ai.face_target, ai.face_target, at.head_attack]],
+    pain    = [first=tb.at(:head.pain.1), acts=[no, ai.pain, no]],
+    death   = [first=tb.at(:head.die.1), acts=[no, ai.scream, no, no, ai.fall, no]],
     raise   = [first=tb.at(:head.raise.1), acts=times(no, 6)],
 ]
 
 ;; THE HELL KNIGHT: a baron whose death ends nothing.
-val KNIGHT = [
-    stand   = [first=tb.at(:bos2.stnd.1), acts=[look, look]],
-    chase   = [first=tb.at(:bos2.run.1), acts=times(chase, 8)],
-    missile = [first=tb.at(:bos2.atk.1), acts=[face, face, at.bruis_attack]],
-    melee   = [first=tb.at(:bos2.atk.1), acts=[face, face, at.bruis_attack]],
-    pain    = [first=tb.at(:bos2.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:bos2.die.1), acts=[no, scream, no, fall, no, no, no]],
+pin KNIGHT = [
+    stand   = [first=tb.at(:bos2.stnd.1), acts=[ai.sees, ai.sees]],
+    chase   = [first=tb.at(:bos2.run.1), acts=times(ai.hunt, 8)],
+    missile = [first=tb.at(:bos2.atk.1), acts=[ai.face_target, ai.face_target, at.bruis_attack]],
+    melee   = [first=tb.at(:bos2.atk.1), acts=[ai.face_target, ai.face_target, at.bruis_attack]],
+    pain    = [first=tb.at(:bos2.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:bos2.die.1), acts=[no, ai.scream, no, ai.fall, no, no, no]],
     raise   = [first=tb.at(:bos2.raise.1), acts=times(no, 7)],
 ]
 
 ;; THE REVENANT: its fist in reach, else a missile that follows.
-val REVENANT = [
-    stand   = [first=tb.at(:skel.stnd.1), acts=[look, look]],
-    chase   = [first=tb.at(:skel.run.1), acts=times(chase, 12)],
-    melee   = [first=tb.at(:skel.fist.1), acts=[face, d2.skel_whoosh, face, d2.skel_fist]],
-    missile = [first=tb.at(:skel.miss.1), acts=[face, face, d2.skel_missile, face]],
-    pain    = [first=tb.at(:skel.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:skel.die.1), acts=[no, no, scream, fall, no, no]],
+pin REVENANT = [
+    stand   = [first=tb.at(:skel.stnd.1), acts=[ai.sees, ai.sees]],
+    chase   = [first=tb.at(:skel.run.1), acts=times(ai.hunt, 12)],
+    melee   = [first=tb.at(:skel.fist.1), acts=[ai.face_target, d2.skel_whoosh, ai.face_target, d2.skel_fist]],
+    missile = [first=tb.at(:skel.miss.1), acts=[ai.face_target, ai.face_target, d2.skel_missile, ai.face_target]],
+    pain    = [first=tb.at(:skel.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:skel.die.1), acts=[no, no, ai.scream, ai.fall, no, no]],
     raise   = [first=tb.at(:skel.raise.1), acts=times(no, 6)],
 ]
 
 ;; THE MANCUBUS: three times two balls; its death may move a floor.
-val MANCUBUS = [
-    stand   = [first=tb.at(:fatt.stnd.1), acts=[look, look]],
-    chase   = [first=tb.at(:fatt.run.1), acts=times(chase, 12)],
+pin MANCUBUS = [
+    stand   = [first=tb.at(:fatt.stnd.1), acts=[ai.sees, ai.sees]],
+    chase   = [first=tb.at(:fatt.run.1), acts=times(ai.hunt, 12)],
     missile = [first=tb.at(:fatt.atk.1), acts=[
-        d2.fat_raise, d2.fat_attack1, face, face, d2.fat_attack2, face, face,
-        d2.fat_attack3, face, face,
+        d2.fat_raise, d2.fat_attack1, ai.face_target, ai.face_target, d2.fat_attack2, ai.face_target, ai.face_target,
+        d2.fat_attack3, ai.face_target, ai.face_target,
     ]],
-    pain    = [first=tb.at(:fatt.pain.1), acts=[no, pain]],
+    pain    = [first=tb.at(:fatt.pain.1), acts=[no, ai.pain]],
     death   = [first=tb.at(:fatt.die.1), acts=[
-        no, scream, fall, no, no, no, no, no, no, deaths.boss_death,
+        no, ai.scream, ai.fall, no, no, no, no, no, no, deaths.boss_death,
     ]],
     raise   = [first=tb.at(:fatt.raise.1), acts=times(no, 8)],
 ]
 
 ;; THE ARACHNOTRON: it takes its time when it sees a player (`sight`),
 ;; then fires as the chaingunner.
-val ARACHNOTRON = [
-    stand   = [first=tb.at(:bspi.stnd.1), acts=[look, look]],
+pin ARACHNOTRON = [
+    stand   = [first=tb.at(:bspi.stnd.1), acts=[ai.sees, ai.sees]],
     sight   = [first=tb.at(:bspi.sight.1), acts=[no]],
     chase   = [first=tb.at(:bspi.run.1), acts=[
-        d2.baby_metal, chase, chase, chase, chase, chase, d2.baby_metal,
-        chase, chase, chase, chase, chase,
+        d2.baby_metal, ai.hunt, ai.hunt, ai.hunt, ai.hunt, ai.hunt, d2.baby_metal,
+        ai.hunt, ai.hunt, ai.hunt, ai.hunt, ai.hunt,
     ]],
-    missile = [first=tb.at(:bspi.atk.1), acts=[face]],
+    missile = [first=tb.at(:bspi.atk.1), acts=[ai.face_target]],
     burst   = [first=tb.at(:bspi.atk.2), acts=[d2.bspi_attack, no, d2.spid_refire]],
-    pain    = [first=tb.at(:bspi.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:bspi.die.1), acts=[scream, fall, no, no, no, no, deaths.boss_death]],
+    pain    = [first=tb.at(:bspi.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:bspi.die.1), acts=[ai.scream, ai.fall, no, no, no, no, deaths.boss_death]],
     raise   = [first=tb.at(:bspi.raise.1), acts=times(no, 7)],
 ]
 
 ;; THE SPIDER MASTERMIND: the shotgun of a shotgun guy, without end.
-val SPIDER = [
-    stand   = [first=tb.at(:spid.stnd.1), acts=[look, look]],
+pin SPIDER = [
+    stand   = [first=tb.at(:spid.stnd.1), acts=[ai.sees, ai.sees]],
     chase   = [first=tb.at(:spid.run.1), acts=[
-        d2.metal, chase, chase, chase, d2.metal, chase, chase, chase,
-        d2.metal, chase, chase, chase,
+        d2.metal, ai.hunt, ai.hunt, ai.hunt, d2.metal, ai.hunt, ai.hunt, ai.hunt,
+        d2.metal, ai.hunt, ai.hunt, ai.hunt,
     ]],
-    missile = [first=tb.at(:spid.atk.1), acts=[face]],
+    missile = [first=tb.at(:spid.atk.1), acts=[ai.face_target]],
     burst   = [first=tb.at(:spid.atk.2), acts=[at.spos_attack, at.spos_attack, d2.spid_refire]],
-    pain    = [first=tb.at(:spid.pain.1), acts=[no, pain]],
+    pain    = [first=tb.at(:spid.pain.1), acts=[no, ai.pain]],
     death   = [first=tb.at(:spid.die.1), acts=[
-        scream, fall, no, no, no, no, no, no, no, no, deaths.boss_death,
+        ai.scream, ai.fall, no, no, no, no, no, no, no, no, deaths.boss_death,
     ]],
 ]
 
 ;; THE CYBERDEMON: three rockets.
-val CYBERDEMON = [
-    stand   = [first=tb.at(:cyber.stnd.1), acts=[look, look]],
+pin CYBERDEMON = [
+    stand   = [first=tb.at(:cyber.stnd.1), acts=[ai.sees, ai.sees]],
     chase   = [first=tb.at(:cyber.run.1), acts=[
-        d2.hoof, chase, chase, chase, chase, chase, d2.metal, chase,
+        d2.hoof, ai.hunt, ai.hunt, ai.hunt, ai.hunt, ai.hunt, d2.metal, ai.hunt,
     ]],
     missile = [first=tb.at(:cyber.atk.1), acts=[
-        face, d2.cyber_attack, face, d2.cyber_attack, face, d2.cyber_attack,
+        ai.face_target, d2.cyber_attack, ai.face_target, d2.cyber_attack, ai.face_target, d2.cyber_attack,
     ]],
-    pain    = [first=tb.at(:cyber.pain.1), acts=[pain]],
+    pain    = [first=tb.at(:cyber.pain.1), acts=[ai.pain]],
     death   = [first=tb.at(:cyber.die.1), acts=[
-        no, scream, no, no, no, fall, no, no, no, deaths.boss_death,
+        no, ai.scream, no, no, no, ai.fall, no, no, no, deaths.boss_death,
     ]],
 ]
 
 ;; THE ARCH-VILE: it raises the corpses that it meets (`heal`), and burns
 ;; its target.
-val ARCHVILE = [
-    stand   = [first=tb.at(:vile.stnd.1), acts=[look, look]],
+pin ARCHVILE = [
+    stand   = [first=tb.at(:vile.stnd.1), acts=[ai.sees, ai.sees]],
     chase   = [first=tb.at(:vile.run.1), acts=times(d2.vile_chase, 12)],
     missile = [first=tb.at(:vile.atk.1), acts=[
-        d2.vile_start, face, d2.vile_target, face, face, face, face, face,
-        face, d2.vile_attack, no,
+        d2.vile_start, ai.face_target, d2.vile_target, ai.face_target, ai.face_target, ai.face_target, ai.face_target, ai.face_target,
+        ai.face_target, d2.vile_attack, no,
     ]],
     heal    = [first=tb.at(:vile.heal.1), acts=[no, no, no]],
-    pain    = [first=tb.at(:vile.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:vile.die.1), acts=[no, scream, fall, no, no, no, no, no, no, no]],
+    pain    = [first=tb.at(:vile.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:vile.die.1), acts=[no, ai.scream, ai.fall, no, no, no, no, no, no, no]],
 ]
 
 ;; THE LOST SOUL: its attack is to fly until it hits something; it leaves
 ;; no corpse.
-val SOUL = [
-    stand   = [first=tb.at(:skull.stnd.1), acts=[look, look]],
-    chase   = [first=tb.at(:skull.run.1), acts=[chase, chase]],
-    missile = [first=tb.at(:skull.atk.1), acts=[face, d2.skull_attack]],
+pin SOUL = [
+    stand   = [first=tb.at(:skull.stnd.1), acts=[ai.sees, ai.sees]],
+    chase   = [first=tb.at(:skull.run.1), acts=[ai.hunt, ai.hunt]],
+    missile = [first=tb.at(:skull.atk.1), acts=[ai.face_target, d2.skull_attack]],
     fly     = [first=tb.at(:skull.atk.3), acts=[no, no]],
-    pain    = [first=tb.at(:skull.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:skull.die.1), acts=[no, scream, no, fall, no, no]],
+    pain    = [first=tb.at(:skull.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:skull.die.1), acts=[no, ai.scream, no, ai.fall, no, no]],
 ]
 
 ;; THE PAIN ELEMENTAL: it spits lost souls, and three when it dies; no
 ;; corpse either.
-val ELEMENTAL = [
-    stand   = [first=tb.at(:pain.stnd.1), acts=[look]],
-    chase   = [first=tb.at(:pain.run.1), acts=times(chase, 6)],
-    missile = [first=tb.at(:pain.atk.1), acts=[face, face, face, d2.pain_attack]],
-    pain    = [first=tb.at(:pain.pain.1), acts=[no, pain]],
-    death   = [first=tb.at(:pain.die.1), acts=[no, scream, no, no, d2.pain_die, no]],
+pin ELEMENTAL = [
+    stand   = [first=tb.at(:pain.stnd.1), acts=[ai.sees]],
+    chase   = [first=tb.at(:pain.run.1), acts=times(ai.hunt, 6)],
+    missile = [first=tb.at(:pain.atk.1), acts=[ai.face_target, ai.face_target, ai.face_target, d2.pain_attack]],
+    pain    = [first=tb.at(:pain.pain.1), acts=[no, ai.pain]],
+    death   = [first=tb.at(:pain.die.1), acts=[no, ai.scream, no, no, d2.pain_die, no]],
     raise   = [first=tb.at(:pain.raise.1), acts=times(no, 6)],
 ]
 
 ;; THE THINGS THAT ONLY WAIT (`Still`): a hurt and a death.
 
 ;; COMMANDER KEEN, who hangs: the last one to die opens a door.
-val KEEN = [
+pin KEEN = [
     life    = :still,
     stand   = [first=tb.at(:keen.1), acts=[no]],
-    pain    = [first=tb.at(:keen.2), acts=[no, pain]],
+    pain    = [first=tb.at(:keen.2), acts=[no, ai.pain]],
     death   = [first=tb.at(:commkeen.1), acts=[
-        no, no, scream, no, no, no, no, no, no, no, d2.keen_die, no,
+        no, no, ai.scream, no, no, no, no, no, no, no, d2.keen_die, no,
     ]],
 ]
 
 ;; THE BRAIN, THE LAST BOSS: its death ends the game.
-val BRAIN = [
+pin BRAIN = [
     life    = :still,
     stand   = [first=tb.at(:brain.1), acts=[no]],
     pain    = [first=tb.at(:brain.pain.1), acts=[d2.brain_pain]],
@@ -277,15 +267,15 @@ val BRAIN = [
 ]
 
 ;; THE EYE OF THE BRAIN (`Eye`): it wakes, and spits cubes (`fly`) for ever.
-val EYE = [
+pin EYE = [
     life    = :eye,
-    stand   = [first=tb.at(:braineye.1), acts=[look]],
+    stand   = [first=tb.at(:braineye.1), acts=[ai.sees]],
     sight   = [first=tb.at(:braineyesee.1), acts=[d2.brain_awake]],
     fly     = [first=tb.at(:braineye.2), acts=[d2.brain_spit]],
 ]
 
 ;; A CUBE (`Cube`): it flies to its spot, and turns into a monster.
-val CUBE = [
+pin CUBE = [
     life    = :cube,
     fly     = [first=tb.at(:spawn.1), acts=[
         d2.cube_sound, d2.cube_fly, d2.cube_fly, d2.cube_fly,
@@ -294,11 +284,11 @@ val CUBE = [
 
 ;; The phases that start at a row of the kind in the table (the chase of
 ;; one with a `sight` starts there), and the other ones.
-val PHASES = [
+pin PHASES = &[
     stand = :spawn, melee = :melee, missile = :missile,
     pain = :pain, death = :death, xdeath = :xdeath, raise = :raise,
 ]
-val INNER = &[:chase, :sight, :burst, :heal, :fly]
+pin INNER = &[:chase, :sight, :burst, :heal, :fly]
 
 ;; If no patch gave another next row, or another action, to a row of the
 ;; phase `p` (nil: none).
@@ -306,11 +296,11 @@ func intact (p) {
     if p != nil {
         loop i in #p.acts {
             if tb.CHANGED[p.first + i] {
-                return(false)
+                return false
             }
         }
     }
-    return(true)
+    return true
 }
 
 ;; If the kind `k`, of the type `t`, is still the one of info.atm: no patch
@@ -318,56 +308,56 @@ func intact (p) {
 ;; rows.
 func same (k, t) {
     val first = (tb.KINDS[t]).rows
-    val start = \(p) { if p => p.first => 0 }
+    pin start = \(p) { if p => p.first => 0 }
     if k.life == :cube {
-        return((first.spawn == k.fly.first) && intact(k.fly))
+        return (first.spawn == k.fly.first) && intact(k.fly)
     }
     if first.see != start(k.sight || k.chase) {
-        return(false)
+        return false
     }
     loop ph, row in PHASES {
         if (first[row] != start(k[ph])) || !intact(k[ph]) {
-            return(false)
+            return false
         }
     }
     loop _, ph in INNER {
         if !intact(k[ph]) {
-            return(false)
+            return false
         }
     }
-    return(true)
+    return true
 }
-val SAME = []                           ;; type -> `same`, once asked
+pin SAME = []                           ;; type -> `same`, once asked
 
 ;; The kinds, by their types (mobjtype_t).
-val TYPES = [
-    .[MT.possessed] = ZOMBIEMAN,
-    .[MT.shotguy  ] = SHOTGUY,
-    .[MT.troop    ] = IMP,
-    .[MT.sergeant ] = DEMON,
-    .[MT.shadows  ] = DEMON,
-    .[MT.bruiser  ] = BARON,
-    .[MT.chainguy ] = CHAINGUY,
-    .[MT.wolfss   ] = WOLFSS,
-    .[MT.head     ] = CACODEMON,
-    .[MT.knight   ] = KNIGHT,
-    .[MT.undead   ] = REVENANT,
-    .[MT.fatso    ] = MANCUBUS,
-    .[MT.baby     ] = ARACHNOTRON,
-    .[MT.spider   ] = SPIDER,
-    .[MT.cyborg   ] = CYBERDEMON,
-    .[MT.vile     ] = ARCHVILE,
-    .[MT.skull    ] = SOUL,
-    .[MT.pain     ] = ELEMENTAL,
-    .[MT.keen     ] = KEEN,
-    .[MT.bossbrain] = BRAIN,
-    .[MT.bossspit ] = EYE,
-    .[MT.spawnshot] = CUBE,
+pin TYPES = [
+    .[tb.MT.possessed] = ZOMBIEMAN,
+    .[tb.MT.shotguy  ] = SHOTGUY,
+    .[tb.MT.troop    ] = IMP,
+    .[tb.MT.sergeant ] = DEMON,
+    .[tb.MT.shadows  ] = DEMON,
+    .[tb.MT.bruiser  ] = BARON,
+    .[tb.MT.chainguy ] = CHAINGUY,
+    .[tb.MT.wolfss   ] = WOLFSS,
+    .[tb.MT.head     ] = CACODEMON,
+    .[tb.MT.knight   ] = KNIGHT,
+    .[tb.MT.undead   ] = REVENANT,
+    .[tb.MT.fatso    ] = MANCUBUS,
+    .[tb.MT.baby     ] = ARACHNOTRON,
+    .[tb.MT.spider   ] = SPIDER,
+    .[tb.MT.cyborg   ] = CYBERDEMON,
+    .[tb.MT.vile     ] = ARCHVILE,
+    .[tb.MT.skull    ] = SOUL,
+    .[tb.MT.pain     ] = ELEMENTAL,
+    .[tb.MT.keen     ] = KEEN,
+    .[tb.MT.bossbrain] = BRAIN,
+    .[tb.MT.bossspit ] = EYE,
+    .[tb.MT.spawnshot] = CUBE,
 ]
 
 ;; The kind of the thing `s`, or nil (the table plays it).
 func kind_of (s) {
-    val t = T[s].kind
+    val t = objs.T[s].kind
     val k = TYPES[t]
     if k && (SAME[t] == nil) {
         set SAME[t] = same(k, t)

@@ -13,12 +13,14 @@
 ;; A line of a tag opens or closes doors (`tagged`, `locked`), a thing uses
 ;; one (`vertical`), and a level starts with some (`close30`, `raise5`).
 
+import is
+
 import "../thinkers.atm"
-val pls = import "../players.atm"
+val pls     = import "../players.atm"
 val sectors = import "sectors.atm"
-val movers = import "movers.atm"
-val world = import "../world.atm"
-val sounds = import "../sound.atm"
+val movers  = import "movers.atm"
+val world   = import "../world.atm"
+val sounds  = import "../sound.atm"
 
 ```:prelude.c
 #include "deh_main.h"
@@ -30,7 +32,7 @@ val sounds = import "../sound.atm"
 ```
 
 ;; The types of doors, in the order of C (vldoor_e).
-val KINDS = &[:normal, :close30ThenOpen, :close, :open, :raiseIn5Mins,
+pin KINDS = &[:normal, :close30ThenOpen, :close, :open, :raiseIn5Mins,
               :blazeRaise, :blazeOpen, :blazeClose]
 
 val SPEED = `:number.integer VDOORSPEED`
@@ -39,14 +41,11 @@ val TICRATE = 35
 val FRACUNIT = `:number.integer FRACUNIT`
 
 ;; The sectors and the lines, by index.
-val S = world.S
-val L = world.L
-func ceiling (s)     { S[s].ceiling }
-val sound = sounds.sector
+func ceiling (s)     { world.S[s].ceiling }
 
 ;; The sector behind the line `l` (its index).
 func behind (l) {
-    val o = L[l].back
+    val o = world.L[l].back
     if !o {
         `I_Error("EV_VerticalDoor: DR special type on 1-sided linedef");`
     }
@@ -93,15 +92,15 @@ task Door (d) {
             if d.topcountdown == 0 {
                 match d.kind {
                     :blazeRaise => {
-                        sound(d.sector, :bdcls)
+                        sounds.sector(d.sector, :bdcls)
                         goto ::closing::
                     }
                     :normal => {
-                        sound(d.sector, :dorcls)
+                        sounds.sector(d.sector, :dorcls)
                         goto ::closing::
                     }
                     :close30ThenOpen => {
-                        sound(d.sector, :doropn)
+                        sounds.sector(d.sector, :doropn)
                         goto ::opening::
                     }
                     else => nil
@@ -118,16 +117,16 @@ task Door (d) {
         loop {
             await :tic
             val sec = d.sector
-            val floor = S[sec].floor
+            val floor = world.S[sec].floor
             val k = d.kind
             match plane(d, floor, -1) {
                 :pastdest => ifs {
-                    (k == :blazeRaise) || (k == :blazeClose) => {
+                    is.in(k, &[:blazeRaise, :blazeClose]) => {
                         movers.finish(d)
-                        sound(sec, :bdcls)
+                        sounds.sector(sec, :bdcls)
                         goto ::ended::
                     }
-                    (k == :normal) || (k == :close) => {
+                    is.in(k, &[:normal, :close]) => {
                         movers.finish(d)
                         goto ::ended::
                     }
@@ -138,8 +137,8 @@ task Door (d) {
                     else => nil
                 }
                 :crushed => {
-                    if (k != :blazeClose) && (k != :close) {    ;; else: do not go back up
-                        sound(sec, :doropn)
+                    if !is.in(k, &[:blazeClose, :close]) {    ;; else: do not go back up
+                        sounds.sector(sec, :doropn)
                         goto ::opening::
                     }
                 }
@@ -158,7 +157,7 @@ task Door (d) {
             set d.topcountdown = d.topcountdown - 1
             if (d.topcountdown == 0) && (d.kind == :raiseIn5Mins) {
                 set d.kind = :normal
-                sound(d.sector, :doropn)
+                sounds.sector(d.sector, :doropn)
                 goto ::opening::
             }
         }
@@ -203,11 +202,11 @@ func foreign (m, p) {
         :Floor   => (m.texture == -1) && m.high
     }
     if !down && !p {
-        return(nil)                     ;; a monster never closes a door
+        return nil                     ;; a monster never closes a door
     }
     if (tag(m) == :Plat) && !down && !movers.stopped(m) {
         set m.wait = -1                 ;; the original knew the lifts
-        return(nil)
+        return nil
     }
     if !down {
         `fprintf(stderr, "EV_VerticalDoor: Tried to close something that wasn't a door.\n");`
@@ -234,23 +233,23 @@ func tagged (tag_, k) {
         match k {
             :blazeClose => {
                 new(s, k, ::closing::, top, SPEED * 4)
-                sound(s, :bdcls)
+                sounds.sector(s, :bdcls)
             }
             :close => {
                 new(s, k, ::closing::, top, SPEED)
-                sound(s, :dorcls)
+                sounds.sector(s, :dorcls)
             }
             :close30ThenOpen => {
                 new(s, k, ::closing::, ceiling(s), SPEED)
-                sound(s, :dorcls)
+                sounds.sector(s, :dorcls)
             }
-            \{ (it == :blazeRaise) || (it == :blazeOpen) } => {
+            \{ is.in(it, &[:blazeRaise, :blazeOpen]) } => {
                 new(s, k, ::opening::, top, SPEED * 4)
-                if moves { sound(s, :bdopn) }
+                if moves { sounds.sector(s, :bdopn) }
             }
             else => {
                 new(s, k, ::opening::, top, SPEED)
-                if moves && (k != :raiseIn5Mins) { sound(s, :doropn) }
+                if moves && (k != :raiseIn5Mins) { sounds.sector(s, :doropn) }
             }
         }
     }
@@ -260,11 +259,11 @@ func tagged (tag_, k) {
 ;; EV_DoLockedDoor: the same, by a line whose special asks for a key of the
 ;; player `p` (nil: a monster).
 func locked (l, k, p) {
-    val sp = L[l].special
+    val sp = world.L[l].special
     val ok = p && ifs {
-        (sp == 99) || (sp == 133)  => key(p, 0, `:bytes PD_BLUEO`)
-        (sp == 134) || (sp == 135) => key(p, 2, `:bytes PD_REDO`)
-        (sp == 136) || (sp == 137) => key(p, 1, `:bytes PD_YELLOWO`)
+        is.in(sp, &[99, 133])  => key(p, 0, `:bytes PD_BLUEO`)
+        is.in(sp, &[134, 135]) => key(p, 2, `:bytes PD_REDO`)
+        is.in(sp, &[136, 137]) => key(p, 1, `:bytes PD_YELLOWO`)
         else => true
     }
     ok && tagged(sectors.tag_of(l), k)
@@ -273,7 +272,7 @@ func locked (l, k, p) {
 ;; EV_VerticalDoor: the door behind the line `l`, used by the player `p`
 ;; (nil: a monster), by the special of the line: what it opens (`k`),
 ;; its key (`key`: the color), and if one that moves is told.
-val VERTICAL = [
+pin VERTICAL = &[
     .[1]   = [k = :normal, again = true],
     .[26]  = [k = :normal, again = true, color = 0],
     .[27]  = [k = :normal, again = true, color = 1],
@@ -285,23 +284,23 @@ val VERTICAL = [
     .[117] = [k = :blazeRaise, again = true, fast = true],
     .[118] = [k = :blazeOpen, fast = true],
 ]
-val KEYS = [`:bytes PD_BLUEK`, `:bytes PD_YELLOWK`, `:bytes PD_REDK`]
+pin KEYS = [`:bytes PD_BLUEK`, `:bytes PD_YELLOWK`, `:bytes PD_REDK`]
 func vertical (l, p) {
-    val v = VERTICAL[L[l].special]
+    val v = VERTICAL[world.L[l].special]
     if v.color && !(p && key(p, v.color, KEYS[v.color])) {
-        return(nil)
+        return nil
     }
     val s = behind(l)
-    val m = S[s].mover
+    val m = world.S[s].mover
     if m && v.again {
         if tag(m) == :Door {
             movers.tell(m, if p => :use.player => :use.monster)
         } else {
             foreign(m, p)
         }
-        return(nil)
+        return nil
     }
-    sound(s, if v.fast => :bdopn => :doropn)
+    sounds.sector(s, if v.fast => :bdopn => :doropn)
     if !v.again {
         world.line_special(l, 0)
     }

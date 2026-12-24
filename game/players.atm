@@ -65,14 +65,14 @@ static void pl_sprite (int p, int k, int state, int tics, int sx, int sy) {
 val MAXPLAYERS = `:number.integer MAXPLAYERS`
 
 ;; The powers, by their number in C (powertype_t).
-val POWERS = &[:invulnerability, :strength, :invisibility, :ironfeet, :allmap, :infrared]
+pin POWERS = &[:invulnerability, :strength, :invisibility, :ironfeet, :allmap, :infrared]
 
 ;; The weapons and the ammunitions, by their numbers in C.
-val WP = &[
+pin WP = &[
     fist = 0, pistol = 1, shotgun = 2, chaingun = 3, missile = 4,
     plasma = 5, bfg = 6, chainsaw = 7, super = 8,
 ]
-val AM = &[ clip = 0, shell = 1, cell = 2, misl = 3, none = 5 ]
+pin AM = &[ clip = 0, shell = 1, cell = 2, misl = 3, none = 5 ]
 `if (wp_supershotgun != 8 || wp_chainsaw != 7 || am_misl != 3 || am_noammo != 5 || it_redskull != 5) I_Error("players.atm: the numbers of the weapons");`
 
 ;; A player with nothing. `pendingweapon` is nil when the weapon is not
@@ -103,7 +103,7 @@ func new () {
     ]
 }
 
-val PL = []
+pin PL = []
 loop p in MAXPLAYERS {
     set PL[p] = new()
 }
@@ -176,7 +176,7 @@ func view () {
 func int (b) { if b => 1 => 0 }
 
 ;; The rest of the players to C, for the tests (their hash).
-val STATES = &[live = `:number.integer PST_LIVE`, dead = `:number.integer PST_DEAD`, reborn = `:number.integer PST_REBORN`]
+pin STATES = &[live = `:number.integer PST_LIVE`, dead = `:number.integer PST_DEAD`, reborn = `:number.integer PST_REBORN`]
 func mirror () {
     view()
     loop p in MAXPLAYERS {

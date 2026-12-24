@@ -19,7 +19,7 @@ static AVal AN_INIT = A_NIL_INIT;
 void P_InitPicAnims (void) { doom_fn(AN_INIT, 0); }
 ```
 
-val DEFS = &[
+pin DEFS = &[
     [wall=false, first="NUKAGE1", last="NUKAGE3", speed=8],
     [wall=false, first="FWATER1", last="FWATER4", speed=8],
     [wall=false, first="SWATER1", last="SWATER4", speed=8],
@@ -46,7 +46,7 @@ val DEFS = &[
 
 ;; The animations of this WAD: [wall, base, n, speed], `base` the first of
 ;; the range and `n` how many.
-val ANIMS = []
+pin ANIMS = []
 
 ;; P_InitPicAnims: the ones whose first texture or flat the WAD has.
 func init () {

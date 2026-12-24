@@ -12,23 +12,24 @@
 ;; and in switches.atm) left out by a guard, P_SPEC_ATM: what stays of it
 ;; is the emulation of the overrun of the donut.
 
-import vector
+import vector, is
+
 import "../thinkers.atm"
-val pls = import "../players.atm"
-val objs = import "../objs.atm"
-val rnd = import "../random.atm"
-val harm = import "../damage.atm"
-val collide = import "../collide.atm"
-val world = import "../world.atm"
-val sectors = import "sectors.atm"
-val lights = import "lights.atm"
-val doors = import "doors.atm"
-val plats = import "plats.atm"
+val pls      = import "../players.atm"
+val objs     = import "../objs.atm"
+val rnd      = import "../random.atm"
+val harm     = import "../damage.atm"
+val collide  = import "../collide.atm"
+val world    = import "../world.atm"
+val sectors  = import "sectors.atm"
+val lights   = import "lights.atm"
+val doors    = import "doors.atm"
+val plats    = import "plats.atm"
 val ceilings = import "ceilings.atm"
-val floors = import "floors.atm"
+val floors   = import "floors.atm"
 val switches = import "switches.atm"
 val teleport = import "teleport.atm"
-val tb = import "../table.atm"
+val tb       = import "../table.atm"
 
 ```:prelude.c
 #define P_SPEC_ATM
@@ -57,26 +58,21 @@ static void ln_donut_overrun (int l, int s1) {
 
 ```
 
-val S = world.S
-val L = world.L
-val T = objs.T
-val MT = tb.MT
-val tag_of = sectors.tag_of
-func special (l)    { L[l].special }
+func special (l)    { world.L[l].special }
 func unspecial (l)  { world.line_special(l, 0) }
 
 ;; What a line starts in the sectors of its tag, by the kinds of each module.
-func door (l, k)      { doors.tagged(tag_of(l), k) }
-func flr (l, k)       { floors.tagged(tag_of(l), k, l) }
-func stairs (l, fast) { floors.stairs(tag_of(l), fast) }
+func door (l, k)      { doors.tagged(sectors.tag_of(l), k) }
+func flr (l, k)       { floors.tagged(sectors.tag_of(l), k, l) }
+func stairs (l, fast) { floors.stairs(sectors.tag_of(l), fast) }
 func ceil (l, k)      { ceilings.tagged(l, k) }
 func plat (l, k)      { plats.tagged(l, k, 0) }
-func light (l, v)     { lights.bright(tag_of(l), v) }
+func light (l, v)     { lights.bright(sectors.tag_of(l), v) }
 ;; EV_StartLightStrobing: the free sectors of the tag flash.
 val SLOWDARK = `:number.integer SLOWDARK`
 val FASTDARK = `:number.integer FASTDARK`
 func strobe (l) {
-    loop _, s in sectors.free(tag_of(l)) {
+    loop _, s in sectors.free(sectors.tag_of(l)) {
         lights.strobe(s, SLOWDARK, false)
     }
 }
@@ -84,7 +80,7 @@ func strobe (l) {
 ;; What a line does when the thing `s` crosses it from the side `sd`:
 ;; special -> [once, action]. A line of `once` loses its special after its
 ;; action.
-val CROSS = [
+pin CROSS = [
     .[2]   = [true,  \(l, sd, s) { door(l, :open) }],
     .[3]   = [true,  \(l, sd, s) { door(l, :close) }],
     .[4]   = [true,  \(l, sd, s) { door(l, :normal) }],
@@ -112,12 +108,12 @@ val CROSS = [
     .[44]  = [true,  \(l, sd, s) { ceil(l, :lowerAndCrush) }],
     .[52]  = [false, \(l, sd, s) { world.exit(false) }],
     .[53]  = [true,  \(l, sd, s) { plat(l, :perpetualRaise) }],
-    .[54]  = [true,  \(l, sd, s) { plats.stop(tag_of(l), true) }],
+    .[54]  = [true,  \(l, sd, s) { plats.stop(sectors.tag_of(l), true) }],
     .[56]  = [true,  \(l, sd, s) { flr(l, :raiseFloorCrush) }],
-    .[57]  = [true,  \(l, sd, s) { ceilings.stop(tag_of(l), true) }],
+    .[57]  = [true,  \(l, sd, s) { ceilings.stop(sectors.tag_of(l), true) }],
     .[58]  = [true,  \(l, sd, s) { flr(l, :raiseFloor24) }],
     .[59]  = [true,  \(l, sd, s) { flr(l, :raiseFloor24AndChange) }],
-    .[104] = [true,  \(l, sd, s) { lights.off(tag_of(l)) }],
+    .[104] = [true,  \(l, sd, s) { lights.off(sectors.tag_of(l)) }],
     .[108] = [true,  \(l, sd, s) { door(l, :blazeRaise) }],
     .[109] = [true,  \(l, sd, s) { door(l, :blazeOpen) }],
     .[100] = [true,  \(l, sd, s) { stairs(l, true) }],
@@ -129,7 +125,7 @@ val CROSS = [
     .[141] = [true,  \(l, sd, s) { ceil(l, :silentCrushAndRaise) }],
     .[72]  = [false, \(l, sd, s) { ceil(l, :lowerAndCrush) }],
     .[73]  = [false, \(l, sd, s) { ceil(l, :crushAndRaise) }],
-    .[74]  = [false, \(l, sd, s) { ceilings.stop(tag_of(l), true) }],
+    .[74]  = [false, \(l, sd, s) { ceilings.stop(sectors.tag_of(l), true) }],
     .[75]  = [false, \(l, sd, s) { door(l, :close) }],
     .[76]  = [false, \(l, sd, s) { door(l, :close30ThenOpen) }],
     .[77]  = [false, \(l, sd, s) { ceil(l, :fastCrushAndRaise) }],
@@ -142,7 +138,7 @@ val CROSS = [
     .[86]  = [false, \(l, sd, s) { door(l, :open) }],
     .[87]  = [false, \(l, sd, s) { plat(l, :perpetualRaise) }],
     .[88]  = [false, \(l, sd, s) { plat(l, :downWaitUpStay) }],
-    .[89]  = [false, \(l, sd, s) { plats.stop(tag_of(l), true) }],
+    .[89]  = [false, \(l, sd, s) { plats.stop(sectors.tag_of(l), true) }],
     .[90]  = [false, \(l, sd, s) { door(l, :normal) }],
     .[91]  = [false, \(l, sd, s) { flr(l, :raiseFloor) }],
     .[92]  = [false, \(l, sd, s) { flr(l, :raiseFloor24) }],
@@ -162,28 +158,28 @@ val CROSS = [
 
 ;; The specials that a monster may cross; the projectiles that cross
 ;; none.
-val MONSTER = &[.[39]=true, .[97]=true, .[125]=true, .[126]=true, .[4]=true, .[10]=true, .[88]=true]
-val SHOTS = &[MT.rocket, MT.plasma, MT.bfg,
-              MT.troopshot, MT.headshot, MT.bruisershot]
+pin MONSTER = &[.[39]=true, .[97]=true, .[125]=true, .[126]=true, .[4]=true, .[10]=true, .[88]=true]
+pin SHOTS = &[tb.MT.rocket, tb.MT.plasma, tb.MT.bfg,
+              tb.MT.troopshot, tb.MT.headshot, tb.MT.bruisershot]
 
 ;; P_CrossSpecialLine: the thing `s` crosses the line `l` from `sd`.
 func cross (l, sd, s) {
     val sp = special(l)
-    val player = T[s].player != nil
-    val kind = T[s].kind
+    val player = objs.T[s].player != nil
+    val kind = objs.T[s].kind
     val old = `:boolean gameversion <= exe_doom_1_2`
     if old && (sp > 98) && (sp != 104) {
-        return(nil)
+        return nil
     }
     if !old && !player {
         loop i in #SHOTS {
             if SHOTS[i] == kind {
-                return(nil)
+                return nil
             }
         }
     }
     if !player && !MONSTER[sp] {
-        return(nil)
+        return nil
     }
     ifs {
         sp == 125 => {
@@ -212,9 +208,9 @@ func cross (l, sd, s) {
 ;; P_ShootSpecialLine: a shot of the thing `s` hits the line `l`.
 func shoot (l, s) {
     val sp = special(l)
-    val player = T[s].player != nil
+    val player = objs.T[s].player != nil
     if !player && (sp != 46) {
-        return(nil)
+        return nil
     }
     ifs {
         sp == 24 => {
@@ -243,10 +239,10 @@ func damage (p, n) {
 func sector (p) {
     val me = objs.T[pls.PL[p].mo]
     val s = me.sector
-    if me.z != S[s].floor {
-        return(nil)
+    if me.z != world.S[s].floor {
+        return nil
     }
-    val sp = S[s].special
+    val sp = world.S[s].special
     val pl = pls.PL[p]
     val suit = pl.powers.ironfeet != 0
     val every = `:boolean !(leveltime & 0x1f)`
@@ -257,7 +253,7 @@ func sector (p) {
         sp == 7 => {
             if !suit && every { damage(p, 5) }
         }
-        (sp == 16) || (sp == 4) => {
+        is.in(sp, &[16, 4]) => {
             if (!suit || (rnd.play() < 5)) && every {
                 damage(p, 20)
             }
@@ -285,7 +281,7 @@ func spawn_specials () {
         `levelTimer = false;`
     }
     loop i in `:number.integer numsectors` {
-        val sp = S[i].special
+        val sp = world.S[i].special
         ifs {
             sp == 1  => lights.flash(i)
             sp == 2  => lights.strobe(i, FASTDARK, false)
@@ -327,10 +323,10 @@ func spawn_specials () {
 ;; and the hole goes down to it; true if one started.
 func donut (l) {
     var some = false
-    var s1 = sectors.tagged(tag_of(l), -1)
+    var s1 = sectors.tagged(sectors.tag_of(l), -1)
     loop {
         until s1 < 0
-        if !S[s1].mover {
+        if !world.S[s1].mover {
             set some = true
             val ring = sectors.across(s1, 0)
             if !ring {
@@ -339,8 +335,8 @@ func donut (l) {
             }
             val s2 = ring.i
             loop i in sectors.count(s2) {
-                val out = L[sectors.line(s2, i)].back
-                if out != S[s1] {
+                val out = world.L[sectors.line(s2, i)].back
+                if out != world.S[s1] {
                     if !out {
                         `fprintf(stderr, "EV_DoDonut: WARNING: emulating buffer overrun due to NULL back sector. Unexpected behavior may occur in Vanilla Doom.\n");`
                         `ln_donut_overrun($l:int, $s1:int);`
@@ -353,7 +349,7 @@ func donut (l) {
                 }
             }
         }
-        set s1 = sectors.tagged(tag_of(l), s1)
+        set s1 = sectors.tagged(sectors.tag_of(l), s1)
     }
     some
 }
@@ -363,9 +359,9 @@ func donut (l) {
 func test_start (f, l, n) {
     match f {
         :ceiling  => ceil(l, ceilings.KINDS[n])
-        :ceilstop => ceilings.stop(tag_of(l), true)
+        :ceilstop => ceilings.stop(sectors.tag_of(l), true)
         :plat     => plat(l, plats.KINDS[n])
-        :platstop => plats.stop(tag_of(l), true)
+        :platstop => plats.stop(sectors.tag_of(l), true)
         :door     => door(l, doors.KINDS[n])
         :floor    => flr(l, floors.KINDS[n])
         :stairs   => stairs(l, n == 1)

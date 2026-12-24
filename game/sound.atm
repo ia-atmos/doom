@@ -13,10 +13,11 @@
 ;; A source is a pointer (`:native.pointer`, nil for none).
 
 import bit
+
 import "thinkers.atm"
 val objs = import "objs.atm"
-val rnd = import "random.atm"
-val tb = import "table.atm"
+val rnd  = import "random.atm"
+val tb   = import "table.atm"
 
 ```:prelude.c
 #include <stdlib.h>
@@ -79,7 +80,7 @@ val NORM_PITCH = `:number.integer NORM_PITCH`
 val NORM_SEP = 128
 
 ;; The number of each music in C (musicenum_t), from 1.
-val MUSIC = do {
+pin MUSIC = do {
     val ix = []
     loop i, x in tb.MUSICS {
         set ix[x] = i + 1
@@ -90,7 +91,7 @@ val MUSIC = do {
 ;; The channels: each [sfx (0: free), origin (a pointer, or nil), handle,
 ;; pitch]; the volume of the sounds; the music that plays (its number,
 ;; or nil), and if paused.
-val channels = []
+pin channels = []
 var volume = 0
 var playing = nil
 var paused = false
@@ -130,7 +131,7 @@ func stop_channel (i) {
 ;; S_Start: a level starts: its sounds stop, and its music plays (of the
 ;; map in Doom 2; of the episode and map, and some of the first three for
 ;; the fourth episode, else).
-val E4 = &[:e3m4, :e3m2, :e3m3, :e1m5, :e2m7, :e2m4, :e2m6, :e2m5, :e1m9]
+pin E4 = &[:e3m4, :e3m2, :e3m3, :e1m5, :e2m7, :e2m4, :e2m6, :e2m5, :e1m9]
 func start () {
     loop i in #channels {
         if channels[i].sfx != 0 {
@@ -182,7 +183,7 @@ func get_channel (o, s) {
             set i = i + 1
         }
         if i == n {
-            return(nil)
+            return nil
         }
         stop_channel(i)
     }
@@ -213,7 +214,7 @@ func adjust (l, src) {
     var dist = `:number.integer $adx:int + $ady:int - (($adx:int < $ady:int ? $adx:int : $ady:int) >> 1)`
     val map8 = `:boolean gamemap == 8`
     if !map8 && (dist > CLIPPING) {
-        return(nil)
+        return nil
     }
     val sep = `:number.integer ({ angle_t a = R_PointToAngle2($lx:int, $ly:int, $sx:int, $sy:int); angle_t b = $la:int; if (a > b) a = a - b; else a = a + (0xffffffff - b); a >>= ANGLETOFINESHIFT; 128 - (FixedMul($SWING:int, finesine[a]) >> FRACBITS); })`
     val v = ifs {
@@ -243,7 +244,7 @@ func start_sound (o, s) {
         set vol = vol + x.volume
         set pitch = x.pitch
         if vol < 1 {
-            return(nil)
+            return nil
         }
         if vol > volume {
             set vol = volume
@@ -255,15 +256,16 @@ func start_sound (o, s) {
         val from = place(o)
         val to = place(me)
         val a = adjust(to, from)
-        if (from.x == to.x) && (from.y == to.y) {
-            set sep = NORM_SEP
-        } else {
-            if a != nil {
+        ifs {
+            (from.x == to.x) && (from.y == to.y) => {
+                set sep = NORM_SEP
+            }
+            a != nil => {
                 set sep = a[1]
             }
         }
         if a == nil {
-            return(nil)
+            return nil
         }
         set vol = a[0]
     }
@@ -280,7 +282,7 @@ func start_sound (o, s) {
     stop_sound(o)
     val i = get_channel(o, s)
     if i == nil {
-        return(nil)
+        return nil
     }
     `if (S_sfx[$s:int].lumpnum < 0) S_sfx[$s:int].lumpnum = I_GetSfxLumpNum(&S_sfx[$s:int]);`
     set channels[i].pitch = pitch
@@ -317,11 +319,12 @@ func update () {
                 var stopped = false
                 if (tb.SOUNDS[s]).link {
                     set vol = vol + (tb.SOUNDS[s]).volume
-                    if vol < 1 {
-                        stop_channel(i)
-                        set stopped = true
-                    } else {
-                        if vol > volume {
+                    ifs {
+                        vol < 1 => {
+                            stop_channel(i)
+                            set stopped = true
+                        }
+                        vol > volume => {
                             set vol = volume
                         }
                     }
@@ -354,7 +357,7 @@ func change_music (m0, looping) {
         `I_Error("Bad music number %d", $m:int);`
     }
     if playing == m {
-        return(nil)
+        return nil
     }
     stop_music()
     val lump = tb.name(tb.MUSICS[m - 1])

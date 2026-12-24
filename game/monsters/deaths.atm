@@ -3,15 +3,17 @@
 ;; The blast of a barrel or of a rocket, the scream of a player, and the
 ;; end of a level when the last of its bosses dies.
 
+import is
+
 val thinkers = import "../thinkers.atm"
-val pls = import "../players.atm"
-val objs = import "../objs.atm"
-val world = import "../world.atm"
-val collide = import "../collide.atm"
-val doors = import "../specials/doors.atm"
-val floors = import "../specials/floors.atm"
-val tb = import "../table.atm"
-val sounds = import "../sound.atm"
+val pls      = import "../players.atm"
+val objs     = import "../objs.atm"
+val world    = import "../world.atm"
+val collide  = import "../collide.atm"
+val doors    = import "../specials/doors.atm"
+val floors   = import "../specials/floors.atm"
+val tb       = import "../table.atm"
+val sounds   = import "../sound.atm"
 
 ```:prelude.c
 #include "doomstat.h"
@@ -23,9 +25,6 @@ val sounds = import "../sound.atm"
 
 ```
 
-val T = objs.T
-val MT = tb.MT
-
 ;; A_Explode: the blast of the thing `s`, caused by its target.
 func explode (s) {
     collide.radius_attack(s, objs.target(s), 128)
@@ -34,27 +33,21 @@ func explode (s) {
 ;; A_PlayerScream: louder in Doom 2, for one that died by little less than
 ;; to go in pieces.
 func player_scream (s) {
-    val loud = `:boolean gamemode == commercial` && (T[s].health < -50)
+    val loud = `:boolean gamemode == commercial` && (objs.T[s].health < -50)
     sounds.thing(s, if loud => :pdiehi => :pldeth)
 }
-
-val FATSO   = MT.fatso
-val BABY    = MT.baby
-val BRUISER = MT.bruiser
-val CYBORG  = MT.cyborg
-val SPIDER  = MT.spider
 
 ;; If the death of the last one of the kind `k` ends the level (or opens
 ;; its end). Before Ultimate Doom (CheckBossEnd), any kind did in the map
 ;; 8, but a baron after the first episode.
 func ends (k, episode, level) {
     ifs {
-        `:boolean gamemode == commercial` => (level == 7) && ((k == FATSO) || (k == BABY))
-        `:boolean gameversion < exe_ultimate` => (level == 8) && ((k != BRUISER) || (episode == 1))
-        episode == 1 => (level == 8) && (k == BRUISER)
-        episode == 2 => (level == 8) && (k == CYBORG)
-        episode == 3 => (level == 8) && (k == SPIDER)
-        episode == 4 => ((level == 6) && (k == CYBORG)) || ((level == 8) && (k == SPIDER))
+        `:boolean gamemode == commercial` => (level == 7) && is.in(k, &[tb.MT.fatso, tb.MT.baby])
+        `:boolean gameversion < exe_ultimate` => (level == 8) && ((k != tb.MT.bruiser) || (episode == 1))
+        episode == 1 => (level == 8) && (k == tb.MT.bruiser)
+        episode == 2 => (level == 8) && (k == tb.MT.cyborg)
+        episode == 3 => (level == 8) && (k == tb.MT.spider)
+        episode == 4 => ((level == 6) && (k == tb.MT.cyborg)) || ((level == 8) && (k == tb.MT.spider))
         else => level == 8
     }
 }
@@ -63,27 +56,27 @@ func ends (k, episode, level) {
 ;; alive, a floor or a door of the tag 666 (or 667) moves, or the level
 ;; ends.
 func boss_death (s) {
-    val k = T[s].kind
+    val k = objs.T[s].kind
     val episode = `:number.integer gameepisode`
     val level = `:number.integer gamemap`
     if !ends(k, episode, level) {
-        return(nil)
+        return nil
     }
     val player = loop i in `:number.integer MAXPLAYERS` {
-        until `:boolean playeringame[$i:int]` && (pls.PL[i].health > 0)
+        until (`:boolean playeringame[$i:int]` && (pls.PL[i].health > 0))
     }
     if !player {
-        return(nil)
+        return nil
     }
     val other = thinkers.find_thing(\(o) {
-        (o != s) && (T[o].kind == k) && (T[o].health > 0)
+        (o != s) && (objs.T[o].kind == k) && (objs.T[o].health > 0)
     })
     if other {
-        return(nil)
+        return nil
     }
     ifs {
         `:boolean gamemode == commercial` => {
-            if k == FATSO {
+            if k == tb.MT.fatso {
                 floors.tagged(666, :lowerFloorToLowest, nil)
             } else {
                 floors.tagged(667, :raiseToTexture, nil)

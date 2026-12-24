@@ -20,12 +20,13 @@
 ;; ";; <description>\n:Save [...]".
 
 import iter, data, io
+
 val thinkers = import "thinkers.atm"
-val pls = import "players.atm"
-val objs = import "objs.atm"
-val world = import "world.atm"
-val map = import "map.atm"
-val movers = import "specials/movers.atm"
+val pls      = import "players.atm"
+val objs     = import "objs.atm"
+val world    = import "world.atm"
+val map      = import "map.atm"
+val movers   = import "specials/movers.atm"
 val switches = import "specials/switches.atm"
 
 ```:prelude.c
@@ -72,10 +73,6 @@ void TST_Dump (const char* file) {
 ;; The shape of the table: a file of another one is not read.
 val VERSION = 2
 
-val T = objs.T
-val S = world.S
-val L = world.L
-
 ;; A copy of the table `t`, not of what is in it.
 func copy (t) {
     val c = []
@@ -90,14 +87,14 @@ func copy (t) {
 
 ;; The level as a table. `index`: slot -> the index of the thinker.
 func save () {
-    val index = []
+    pin index = []
     val order = thinkers.slots()
     loop i, slot in order {
         set index[slot] = i
     }
     ;; of a slot (nil: none), and of a record (it may have gone)
-    val ref = \(slot) { if slot == nil => -1 => index[slot] }
-    val who = \(r) { ref(r && r.slot) }
+    pin ref = \(slot) { if slot == nil => -1 => index[slot] }
+    pin who = \(r) { ref(r && r.slot) }
 
     val s = :Save [
         version = VERSION,
@@ -119,7 +116,7 @@ func save () {
     loop _, r in objs.BODIES {
         set s.level.bodies[+] = who(r)
     }
-    loop i, r in S {
+    loop i, r in world.S {
         val things = []
         map.sector_things(i, \(o) {
             set things[+] = ref(o)
@@ -139,7 +136,7 @@ func save () {
             bottom = `:number.integer sides[$i:int].bottomtexture`,
         ]
     }
-    loop i, r in L {
+    loop i, r in world.L {
         set s.lines[i] = [special = r.special, flags = `:number.integer lines[$i:int].flags`]
     }
     loop y in `:number.integer bmapheight` {
@@ -155,8 +152,8 @@ func save () {
         }
     }
     loop i, slot in order {
-        if T[slot] {
-            val t = copy(T[slot])
+        if objs.T[slot] {
+            val t = copy(objs.T[slot])
             tag(t, :Mobj)
             set t.slot = nil
             set t.target = ref(objs.target(slot))
@@ -216,7 +213,7 @@ func load (s) {
         world.set_flat(i, t.flat)
         world.set_light(i, t.light)
         world.set_special(i, t.special)
-        set S[i].traversed = t.traversed
+        set world.S[i].traversed = t.traversed
     }
     loop i, t in s.sides {
         val x = t.x
@@ -233,7 +230,7 @@ func load (s) {
         `lines[$i:int].flags = $flags:int;`
     }
 
-    val slots = []                      ;; the index of a thing -> its slot
+    pin slots = []                      ;; the index of a thing -> its slot
     val specials = []                   ;; of a special -> its record
     loop i, t in s.thinkers {
         if tag(t) == :Mobj {
@@ -242,16 +239,16 @@ func load (s) {
             set specials[i] = movers.load(t)
         }
     }
-    val by = \(i) { if i < 0 => nil => T[slots[i]] }
+    pin by = \(i) { if i < 0 => nil => objs.T[slots[i]] }
     loop i, slot in iter.kv(slots) {
-        set T[slot].target = by(s.thinkers[i].target)
-        set T[slot].tracer = by(s.thinkers[i].tracer)
+        set objs.T[slot].target = by(s.thinkers[i].target)
+        set objs.T[slot].tracer = by(s.thinkers[i].tracer)
     }
 
     ;; the lists of the map: a thing enters at the head, so from the last
     loop i, t in s.sectors {
-        set S[i].heard = by(t.heard)
-        set S[i].mover = specials[t.mover]  ;; a donut may have moved it from another
+        set world.S[i].heard = by(t.heard)
+        set world.S[i].mover = specials[t.mover]  ;; a donut may have moved it from another
         loop k in #t.things {
             map.sector_link(slots[t.things[#t.things - 1 - k]])
         }

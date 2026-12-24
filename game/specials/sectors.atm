@@ -8,9 +8,10 @@
 ;; A sector is its index, and a record by it (world.atm).
 
 import bit, math
+
 import "../thinkers.atm"
 val collide = import "../collide.atm"
-val world = import "../world.atm"
+val world   = import "../world.atm"
 
 ```:prelude.c
 #include <limits.h>
@@ -21,18 +22,15 @@ val world = import "../world.atm"
 
 val FRACUNIT = `:number.integer FRACUNIT`
 
-val S = world.S
-val L = world.L
-
 ;; P_FindSectorFromLineTag: the next sector of the tag after `s` (-1: the
 ;; first), or -1.
 func tagged (t, s) {
     loop i in (s + 1, `:number.integer numsectors`) {
         if `:number.integer sectors[$i:int].tag` == t {
-            return(i)
+            return i
         }
     }
-    return(-1)
+    return -1
 }
 
 ;; The sectors of the tag `t` that no special moves.
@@ -41,7 +39,7 @@ func free (t) {
     var s = tagged(t, -1)
     loop {
         until s < 0
-        if !S[s].mover {
+        if !world.S[s].mover {
             set v[+] = s
         }
         set s = tagged(t, s)
@@ -62,8 +60,8 @@ func across (s, i) {
     val l = line(s, i)
     ifs {
         `:boolean !(lines[$l:int].flags & ML_TWOSIDED)` => nil
-        L[l].front != S[s] => L[l].front
-        else => L[l].back
+        world.L[l].front != world.S[s] => world.L[l].front
+        else => world.L[l].back
     }
 }
 
@@ -89,18 +87,18 @@ func fold (vs, v, f) {
 }
 
 ;; P_Find*Surrounding: the floors, the ceilings and the lights around.
-func lowest_floor (s)    { fold(around(s, :floor), S[s].floor, math.min) }
+func lowest_floor (s)    { fold(around(s, :floor), world.S[s].floor, math.min) }
 func highest_floor (s)   { fold(around(s, :floor), -500 * FRACUNIT, math.max) }
 func lowest_ceiling (s)  { fold(around(s, :ceiling), `:number.integer INT_MAX`, math.min) }
 func highest_ceiling (s) { fold(around(s, :ceiling), 0, math.max) }
-func lowest_light (s)    { fold(around(s, :light), S[s].light, math.min) }
+func lowest_light (s)    { fold(around(s, :light), world.S[s].light, math.min) }
 
 ;; P_FindNextHighestFloor: the lowest floor around that is above the one
 ;; of `s`, or its own (before Doom 1.5, 0). The list of C had 20 heights:
 ;; the 22nd fell over the height to compare with, and one more ends the
 ;; game.
 func next_floor (s) {
-    var height = S[s].floor
+    var height = world.S[s].floor
     val hs = []
     loop _, h in around(s, :floor) {
         if h > height {
@@ -116,7 +114,7 @@ func next_floor (s) {
     ifs {
         #hs > 0 => fold(hs, hs[0], math.min)
         `:boolean gameversion < exe_doom_1_5` => 0
-        else => S[s].floor
+        else => world.S[s].floor
     }
 }
 
@@ -128,7 +126,7 @@ func next_floor (s) {
 ;; is 1; the stairs have 10, which does not count) while it closes. A
 ;; ceiling that rises is never blocked, but at its last step.
 func move_plane (s, plane, speed, dest, crush, dir) {
-    val last = S[s][plane]
+    val last = world.S[s][plane]
     val next = last + (speed * dir)
     val arrives = if dir == 1 => next > dest => next < dest
     world.raise(s, plane, if arrives => dest => next)

@@ -14,11 +14,12 @@
 ;; (`fire`, `flash`, `strobe`, `glow`), and a line makes others.
 
 import bit
+
 import "../thinkers.atm"
-val rnd = import "../random.atm"
+val rnd     = import "../random.atm"
 val sectors = import "sectors.atm"
-val movers = import "movers.atm"
-val world = import "../world.atm"
+val movers  = import "movers.atm"
+val world   = import "../world.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -27,7 +28,6 @@ val world = import "../world.atm"
 
 ;; The sectors, by index.
 func light (s)        { world.S[s].light }
-val set_light = world.set_light
 func stag (s)         { `:number.integer sectors[$s:int].tag` }
 func nsectors ()      { `:number.integer numsectors` }
 
@@ -47,9 +47,9 @@ task Fire (r) {
         await Tics(r)
         val amount = bit.and(random(), 3) * 16
         if (light(r.sector) - amount) < r.minlight {
-            set_light(r.sector, r.minlight)
+            world.set_light(r.sector, r.minlight)
         } else {
-            set_light(r.sector, r.maxlight - amount)
+            world.set_light(r.sector, r.maxlight - amount)
         }
         set r.count = 4
     }
@@ -59,10 +59,10 @@ task Flash (r) {
     loop {
         await Tics(r)
         if light(r.sector) == r.maxlight {
-            set_light(r.sector, r.minlight)
+            world.set_light(r.sector, r.minlight)
             set r.count = bit.and(random(), r.mintime) + 1
         } else {
-            set_light(r.sector, r.maxlight)
+            world.set_light(r.sector, r.maxlight)
             set r.count = bit.and(random(), r.maxtime) + 1
         }
     }
@@ -72,10 +72,10 @@ task Strobe (r) {
     loop {
         await Tics(r)
         if light(r.sector) == r.minlight {
-            set_light(r.sector, r.maxlight)
+            world.set_light(r.sector, r.maxlight)
             set r.count = r.brighttime
         } else {
-            set_light(r.sector, r.minlight)
+            world.set_light(r.sector, r.minlight)
             set r.count = r.darktime
         }
     }
@@ -87,18 +87,18 @@ task Glow (r) {
     ::dimming::
     loop {
         await :tic
-        set_light(r.sector, light(r.sector) - speed)
+        world.set_light(r.sector, light(r.sector) - speed)
         if light(r.sector) <= r.minlight {
-            set_light(r.sector, light(r.sector) + speed)
+            world.set_light(r.sector, light(r.sector) + speed)
             goto ::brightening::
         }
     }
     ::brightening::
     loop {
         await :tic
-        set_light(r.sector, light(r.sector) + speed)
+        world.set_light(r.sector, light(r.sector) + speed)
         if light(r.sector) >= r.maxlight {
-            set_light(r.sector, light(r.sector) - speed)
+            world.set_light(r.sector, light(r.sector) - speed)
             goto ::dimming::
         }
     }
@@ -146,7 +146,7 @@ func off (t) {
                     set v = o.light
                 }
             }
-            set_light(s, v)
+            world.set_light(s, v)
         }
     }
 }
@@ -166,7 +166,7 @@ func bright (t, level) {
                     }
                 }
             }
-            set_light(s, b)
+            world.set_light(s, b)
         }
     }
 }

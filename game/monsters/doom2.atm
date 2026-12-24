@@ -12,22 +12,23 @@
 ;; A thing is its slot, and a record by it (objs.atm).
 
 import bit
-val fx = import "../../fx.atm"
+
+val fx       = import "../../fx.atm"
 val thinkers = import "../thinkers.atm"
-val objs = import "../objs.atm"
-val world = import "../world.atm"
-val rnd = import "../random.atm"
-val map = import "../map.atm"
-val collide = import "../collide.atm"
-val sight = import "../sight.atm"
-val tb = import "../table.atm"
-val rows = import "../rows.atm"
-val birth = import "../spawn.atm"
+val objs     = import "../objs.atm"
+val world    = import "../world.atm"
+val rnd      = import "../random.atm"
+val map      = import "../map.atm"
+val collide  = import "../collide.atm"
+val sight    = import "../sight.atm"
+val tb       = import "../table.atm"
+val rows     = import "../rows.atm"
+val birth    = import "../spawn.atm"
 val missiles = import "../missiles.atm"
-val harm = import "../damage.atm"
-val doors = import "../specials/doors.atm"
-val ai = import "ai.atm"
-val sounds = import "../sound.atm"
+val harm     = import "../damage.atm"
+val doors    = import "../specials/doors.atm"
+val ai       = import "ai.atm"
+val sounds   = import "../sound.atm"
 
 ```:prelude.c
 #include "doomstat.h"
@@ -38,28 +39,22 @@ val sounds = import "../sound.atm"
 #define MO(s) ((mobj_t*) th_ptr(s))
 ```
 
-val T = objs.T
-val MF = objs.MF
-val MT = tb.MT
-val FRACUNIT     = fx.unit
 val ANG90        = `:number.integer ANG90`
 val MISSILERANGE = `:number.integer MISSILERANGE`
 
 func random () { rnd.play() }
 
-func x_of (s) { T[s].x }
-func y_of (s) { T[s].y }
-func z_of (s) { T[s].z }
-func angle (s) { T[s].angle }
+func x_of (s) { objs.T[s].x }
+func y_of (s) { objs.T[s].y }
+func z_of (s) { objs.T[s].z }
+func angle (s) { objs.T[s].angle }
 ;; The angle `a` turned by `b`, wrapping as the angles of C.
 func turn (a, b) { a + b }
-func set_angle (s, a) { set T[s].angle = a }
+func set_angle (s, a) { set objs.T[s].angle = a }
 
 ;; The target of `s`, or the dummy of P_SubstNullMobj, which is nowhere.
 func some_target (s) { ai.target(s) || objs.nowhere() }
-val tracer = objs.tracer
-func dead (s) { T[s].health <= 0 }
-
+func dead (s) { objs.T[s].health <= 0 }
 
 ;; `v` by the cosine and by the sine of the angle `a`.
 func along (v, a) {
@@ -70,7 +65,7 @@ func along (v, a) {
 ;; The momentum of `s` in the plane: `speed` in its angle.
 func set_speed (s, speed) {
     val m = along(speed, angle(s))
-    val me = T[s]
+    val me = objs.T[s]
     set me.momx = m.x
     set me.momy = m.y
 }
@@ -93,7 +88,7 @@ func hurt (who, s, damage) {
 ;; A_CPosAttack: the chaingunner fires a bullet, with an error.
 func cpos_attack (s) {
     if ai.target(s) == nil {
-        return(nil)
+        return nil
     }
     sounds.thing(s, :shotgn)
     ai.face_target(s)
@@ -108,7 +103,7 @@ func cpos_attack (s) {
 func refire (s, n) {
     ai.face_target(s)
     if random() < n {
-        return(nil)
+        return nil
     }
     val t = ai.target(s)
     if (t == nil) || dead(t) || !sight.check_sight(s, t) {
@@ -133,8 +128,8 @@ func shoot (s, k) {
         missiles.fire(s, t, k)
     }
 }
-func bspi_attack (s)  { shoot(s, MT.arachplaz) }
-func cyber_attack (s) { shoot(s, MT.rocket) }
+func bspi_attack (s)  { shoot(s, tb.MT.arachplaz) }
+func cyber_attack (s) { shoot(s, tb.MT.rocket) }
 
 ;; THE STEPS THAT ARE HEARD: a row of the chase with a sound.
 func hoof (s) {
@@ -179,13 +174,13 @@ func skel_missile (s) {
     val t = ai.target(s)
     if t != nil {
         ai.face_target(s)
-        set T[s].z += 16 * FRACUNIT
-        val m = missiles.fire(s, t, MT.tracer)
-        set T[s].z -= 16 * FRACUNIT
-        val it = T[m]
+        set objs.T[s].z += 16 * fx.unit
+        val m = missiles.fire(s, t, tb.MT.tracer)
+        set objs.T[s].z -= 16 * fx.unit
+        val it = objs.T[m]
         set it.x += it.momx
         set it.y += it.momy
-        set it.tracer = T[t]
+        set it.tracer = objs.T[t]
     }
 }
 
@@ -201,19 +196,19 @@ func right_of (a, b) {
 ;; turns a bit to its target, and up or down.
 func tracer_turn (s) {
     if `:boolean gametic & 3` {
-        return(nil)
+        return nil
     }
     birth.puff(x_of(s), y_of(s), z_of(s))
-    val me = T[s]
-    val smoke = birth.thing(x_of(s) - me.momx, y_of(s) - me.momy, z_of(s), MT.smoke)
-    set T[smoke].momz = FRACUNIT
+    val me = objs.T[s]
+    val smoke = birth.thing(x_of(s) - me.momx, y_of(s) - me.momy, z_of(s), tb.MT.smoke)
+    set objs.T[smoke].momz = fx.unit
     shorter(smoke, 3)
 
-    val t = tracer(s)
+    val t = objs.tracer(s)
     if (t == nil) || dead(t) {
-        return(nil)
+        return nil
     }
-    val to = map.toward(me, T[t])
+    val to = map.toward(me, objs.T[t])
     if to != angle(s) {
         val right = right_of(to, angle(s))
         set_angle(s, turn(angle(s), if right => -TURN => TURN))
@@ -225,12 +220,12 @@ func tracer_turn (s) {
     }
     val speed = tb.kind(s).speed
     set_speed(s, speed)
-    var dist = map.apart(T[s], T[t]) // speed
+    var dist = map.apart(objs.T[s], objs.T[t]) // speed
     if dist < 1 {
         set dist = 1
     }
-    val slope = (z_of(t) + (40 * FRACUNIT) - z_of(s)) // dist
-    set me.momz += if slope < me.momz => -(FRACUNIT // 8) => (FRACUNIT // 8)
+    val slope = (z_of(t) + (40 * fx.unit) - z_of(s)) // dist
+    set me.momz += if slope < me.momz => -(fx.unit // 8) => (fx.unit // 8)
 }
 
 ;; THE ARCH-VILE: it raises the dead, and burns its target.
@@ -238,19 +233,19 @@ func tracer_turn (s) {
 ;; PIT_VileCheck: if the corpse `t` lies still near (x, y), and there is
 ;; room for it alive.
 func raisable (t, x, y) {
-    val still = objs.has(t, MF.corpse) && (T[t].tics == -1)
+    val still = objs.has(t, objs.MF.corpse) && (objs.T[t].tics == -1)
     if !still || (tb.kind(t).rows.raise == 0) {
-        return(false)
+        return false
     }
-    val dist = tb.kind(t).radius + (tb.KINDS[MT.vile]).radius
+    val dist = tb.kind(t).radius + (tb.KINDS[tb.MT.vile]).radius
     if (abs(x_of(t) - x) > dist) || (abs(y_of(t) - y) > dist) {
-        return(false)
+        return false
     }
-    set T[t].momx = 0
-    set T[t].momy = 0
-    set T[t].height *= 4
+    set objs.T[t].momx = 0
+    set objs.T[t].momy = 0
+    set objs.T[t].height *= 4
     val fits = collide.check_position(t, x_of(t), y_of(t))
-    set T[t].height = bit.shr(T[t].height, 2)
+    set objs.T[t].height = bit.shr(objs.T[t].height, 2)
     fits
 }
 func abs (v) { if v < 0 => -v => v }
@@ -258,9 +253,9 @@ func abs (v) { if v < 0 => -v => v }
 ;; The first corpse to raise a step ahead of `s`, by the blocks around, or
 ;; nil.
 func corpse_ahead (s) {
-    val dir = T[s].movedir
+    val dir = objs.T[s].movedir
     if dir == ai.DI_NODIR {
-        return(nil)
+        return nil
     }
     val speed = tb.kind(s).speed
     val x = x_of(s) + (speed * ai.XSPEED[dir])
@@ -290,21 +285,21 @@ func corpse_ahead (s) {
 func vile_chase (s) {
     val t = corpse_ahead(s)
     if t == nil {
-        return(ai.hunt(s))
+        return ai.hunt(s)
     }
     ;; it turns to the corpse, and keeps its target
-    val me = T[s]
+    val me = objs.T[s]
     val old = me.target
-    set me.target = T[t]
+    set me.target = objs.T[t]
     ai.face_target(s)
     set me.target = old
     sounds.thing(t, :slop)
     val k = tb.kind(t)
     rows.show(t, k.rows.raise)
-    set T[t].height *= 4
-    set T[t].flags = k.flags
-    set T[t].health = k.health
-    set T[t].target = nil
+    set objs.T[t].height *= 4
+    set objs.T[t].flags = k.flags
+    set objs.T[t].health = k.health
+    set objs.T[t].target = nil
     :heal
 }
 func vile_chase_row (s) {
@@ -324,10 +319,10 @@ func vile_target (s) {
     val t = ai.target(s)
     if t != nil {
         ai.face_target(s)
-        val f = birth.thing(x_of(t), x_of(t), z_of(t), MT.fire)
-        set T[s].tracer = T[f]
-        set T[f].target = T[s]
-        set T[f].tracer = T[t]
+        val f = birth.thing(x_of(t), x_of(t), z_of(t), tb.MT.fire)
+        set objs.T[s].tracer = objs.T[f]
+        set objs.T[f].target = objs.T[s]
+        set objs.T[f].tracer = objs.T[t]
         fire(f)
     }
 }
@@ -335,15 +330,15 @@ func vile_target (s) {
 ;; A_Fire: the fire `f` stays ahead of who burns (its tracer), while the
 ;; arch-vile (its target) sees it.
 func fire (f) {
-    val t = tracer(f)
+    val t = objs.tracer(f)
     if (t == nil) || !sight.check_sight(some_target(f), t) {
-        return(nil)
+        return nil
     }
-    val d = along(24 * FRACUNIT, angle(t))
+    val d = along(24 * fx.unit, angle(t))
     val x = x_of(t) + d.x
     val y = y_of(t) + d.y
     val mo = `:atmos a_ptr(MO($f:int))`
-    val me = T[f]
+    val me = objs.T[f]
     map.unset_position(me, mo)
     set me.x = x
     set me.y = y
@@ -364,23 +359,23 @@ func fire_crackle (f) {
 func vile_attack (s) {
     val t = ai.target(s)
     if t == nil {
-        return(nil)
+        return nil
     }
     ai.face_target(s)
     if !sight.check_sight(s, t) {
-        return(nil)
+        return nil
     }
     sounds.thing(s, :barexp)
     hurt(t, s, 20)
     if ai.target(s) == nil {
-        return(nil)                     ;; the blow removed it
+        return nil                     ;; the blow removed it
     }
-    set T[t].momz = (1000 * FRACUNIT) // tb.kind(t).mass
-    val f = tracer(s)
+    set objs.T[t].momz = (1000 * fx.unit) // tb.kind(t).mass
+    val f = objs.tracer(s)
     if f != nil {
-        val d = along(24 * FRACUNIT, angle(s))
-        set T[f].x = x_of(t) - d.x
-        set T[f].y = y_of(t) - d.y
+        val d = along(24 * fx.unit, angle(s))
+        set objs.T[f].x = x_of(t) - d.x
+        set objs.T[f].y = y_of(t) - d.y
         collide.radius_attack(f, s, 70)
     }
 }
@@ -396,7 +391,7 @@ func fat_raise (s) {
 
 ;; A ball at the target, turned by `by` (nil: as it goes).
 func fat_shot (s, t, by) {
-    val m = missiles.fire(s, t, MT.fatshot)
+    val m = missiles.fire(s, t, tb.MT.fatshot)
     if by {
         set_angle(m, turn(angle(m), by))
         set_speed(m, tb.kind(m).speed)
@@ -425,30 +420,30 @@ func fat_attack3 (s) {
 
 ;; THE LOST SOUL, AND THE PAIN ELEMENTAL, WHICH SPITS IT
 
-val SKULLSPEED = 20 * FRACUNIT
+val SKULLSPEED = 20 * fx.unit
 
 ;; A_SkullAttack: the soul flies at its target as a missile.
 func skull_attack (s) {
     val t = ai.target(s)
     if t == nil {
-        return(nil)
+        return nil
     }
-    objs.set_flags(s, MF.skullfly)
+    objs.set_flags(s, objs.MF.skullfly)
     sounds.thing(s, tb.kind(s).sounds.attack)
     ai.face_target(s)
     set_speed(s, SKULLSPEED)
-    var dist = map.apart(T[s], T[t]) // SKULLSPEED
+    var dist = map.apart(objs.T[s], objs.T[t]) // SKULLSPEED
     if dist < 1 {
         set dist = 1
     }
-    set T[s].momz = (z_of(t) + bit.shr(T[t].height, 1) - z_of(s)) // dist
+    set objs.T[s].momz = (z_of(t) + bit.shr(objs.T[t].height, 1) - z_of(s)) // dist
 }
 
 ;; How many things of the kind `k` the level has.
 func count (k) {
     var n = 0
     thinkers.find_thing(\(s) {
-        if T[s].kind == k {
+        if objs.T[s].kind == k {
             set n = n + 1
         }
         false
@@ -459,18 +454,18 @@ func count (k) {
 ;; A_PainShootSkull: a soul, born ahead at the angle `a`, unless the level
 ;; has more than 20; it dies at once if it has no room.
 func spit_soul (s, a) {
-    val kind = MT.skull
+    val kind = tb.MT.skull
     if count(kind) > 20 {
-        return(nil)
+        return nil
     }
-    val far = (4 * FRACUNIT) + ((3 * (tb.kind(s).radius + (tb.KINDS[kind]).radius)) // 2)
+    val far = (4 * fx.unit) + ((3 * (tb.kind(s).radius + (tb.KINDS[kind]).radius)) // 2)
     val d = along(far, a)
-    val m = birth.thing(x_of(s) + d.x, y_of(s) + d.y, z_of(s) + (8 * FRACUNIT), kind)
+    val m = birth.thing(x_of(s) + d.x, y_of(s) + d.y, z_of(s) + (8 * fx.unit), kind)
     if !collide.try_move(m, x_of(m), y_of(m)) {
         hurt(m, s, 10000)
-        return(nil)
+        return nil
     }
-    set T[m].target = T[s].target
+    set objs.T[m].target = objs.T[s].target
     skull_attack(m)
 }
 func pain_attack (s) {
@@ -490,7 +485,7 @@ func pain_die (s) {
 func keen_die (s) {
     ai.fall(s)
     val other = thinkers.find_thing(\(o) {
-        (o != s) && (T[o].kind == T[s].kind) && !dead(o)
+        (o != s) && (objs.T[o].kind == objs.T[s].kind) && !dead(o)
     })
     if other == nil {
         doors.tagged(666, :open)
@@ -508,7 +503,7 @@ var held = false        ;; in the easy skills, every second cube only
 func spots () {
     val v = []
     thinkers.find_thing(\(s) {
-        if (T[s].kind == MT.bosstarget) {
+        if (objs.T[s].kind == tb.MT.bosstarget) {
             set v[+] = s
         }
         false
@@ -525,20 +520,20 @@ func brain_die (s) { world.exit(false) }
 
 ;; A blast of the death of the brain, at (x, y): a rocket that goes up.
 func blast (x, y) {
-    val z = 128 + (random() * 2 * FRACUNIT)
-    val m = birth.thing(x, y, z, MT.rocket)
-    set T[m].momz = random() * 512
+    val z = 128 + (random() * 2 * fx.unit)
+    val m = birth.thing(x, y, z, tb.MT.rocket)
+    set objs.T[m].momz = random() * 512
     to_row(m, :brainexplode.1)
     shorter(m, 7)
 }
 
 ;; A_BrainScream: a row of blasts along its wall.
 func brain_scream (s) {
-    var x = x_of(s) - (196 * FRACUNIT)
+    var x = x_of(s) - (196 * fx.unit)
     loop {
-        until x >= (x_of(s) + (320 * FRACUNIT))
-        blast(x, y_of(s) - (320 * FRACUNIT))
-        set x = x + (8 * FRACUNIT)
+        until x >= (x_of(s) + (320 * fx.unit))
+        blast(x, y_of(s) - (320 * fx.unit))
+        set x = x + (8 * fx.unit)
     }
     sounds.all(:bosdth)
 }
@@ -552,7 +547,7 @@ func brain_explode (s) {
 func brain_spit (s) {
     set held = !held
     if !held && `:boolean gameskill <= sk_easy` {
-        return(nil)
+        return nil
     }
     val v = spots()
     if #v == 0 {
@@ -560,34 +555,34 @@ func brain_spit (s) {
     }
     val t = v[next_spot]
     set next_spot = (next_spot + 1) % #v
-    val m = missiles.fire(s, t, MT.spawnshot)
-    val it = T[m]
-    set it.target = T[t]
+    val m = missiles.fire(s, t, tb.MT.spawnshot)
+    val it = objs.T[m]
+    set it.target = objs.T[t]
     set it.reactiontime = ((y_of(t) - y_of(s)) // it.momy) // (tb.ROWS[it.row]).tics
     sounds.all(:bospit)
 }
 
 ;; The monsters of a cube: up to which number of 256, by chance.
-val CUBE = [
-    [50,  MT.troop],  [90,  MT.sergeant],
-    [120, MT.shadows], [130, MT.pain],
-    [160, MT.head],   [162, MT.vile],
-    [172, MT.undead], [192, MT.baby],
-    [222, MT.fatso],  [246, MT.knight],
-    [256, MT.bruiser],
+pin CUBE = &[
+    [50,  tb.MT.troop],  [90,  tb.MT.sergeant],
+    [120, tb.MT.shadows], [130, tb.MT.pain],
+    [160, tb.MT.head],   [162, tb.MT.vile],
+    [172, tb.MT.undead], [192, tb.MT.baby],
+    [222, tb.MT.fatso],  [246, tb.MT.knight],
+    [256, tb.MT.bruiser],
 ]
 func cube_monster () {
     val r = random()
     loop _, c in CUBE {
         if r < c[0] {
-            return(c[1])
+            return c[1]
         }
     }
 }
 
 ;; A_SpawnFly: a row of the flight of a cube: :arrived, or nil.
 func cube_fly (s) {
-    val me = T[s]
+    val me = objs.T[s]
     set me.reactiontime -= 1
     if me.reactiontime != 0 => nil => :arrived
 }
@@ -603,7 +598,7 @@ func cube_opens (s) {
     val x = x_of(t)
     val y = y_of(t)
     val z = z_of(t)
-    val f = birth.thing(x, y, z, MT.spawnfire)
+    val f = birth.thing(x, y, z, tb.MT.spawnfire)
     sounds.thing(f, :telept)
     val m = birth.thing(x, y, z, cube_monster())
     if ai.look_for_players(m, true) {

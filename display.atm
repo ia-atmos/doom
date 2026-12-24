@@ -10,10 +10,12 @@
 ;; d_main.c is included, with these two left out by a guard (D_MAIN_ATM):
 ;; the start of the engine stays.
 
+import is
+
 import "game/thinkers.atm"
-val pls = import "game/players.atm"
+val pls  = import "game/players.atm"
 val objs = import "game/objs.atm"
-val bar = import "st.atm"
+val bar  = import "st.atm"
 val game = import "game/game.atm"
 
 ```:prelude.c
@@ -34,7 +36,7 @@ void D_ProcessEvents (void) {
 ;; stored.
 func events () {
     if `:boolean storedemo` {
-        return(nil)
+        return nil
     }
     loop {
         until `:boolean (DS_EV = D_PopEvent()) == NULL`
@@ -92,7 +94,7 @@ func display () {
         }
         `HU_Drawer();`
     }
-    if (state != LAST.state) && (state != LEVEL) {
+    if !is.in(state, &[LAST.state, LEVEL]) {
         `I_SetPalette(W_CacheLumpName(DEH_String("PLAYPAL"), PU_CACHE));`
     }
     if state == LEVEL {
@@ -124,7 +126,7 @@ func border (map) {
         `R_FillBackScreen();`
     }
     if map || `:boolean scaledviewwidth == SCREENWIDTH` {
-        return(nil)
+        return nil
     }
     if `:boolean menuactive` || LAST.menu || !LAST.view {
         set LAST.border = 3

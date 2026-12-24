@@ -30,7 +30,7 @@
 ;;      :thinkers.reset     the thinkers are emptied (a level starts, or a
 ;;                          game is loaded): every thing in Atmos ends
 
-val pls = import "players.atm"
+val pls  = import "players.atm"
 val objs = import "objs.atm"
 
 ```:prelude.h
@@ -356,7 +356,7 @@ static void th_reset (void) {
 ;; in C); a thinker removed (P_RemoveThinker) leaves the order, and its
 ;; memory goes, when the pass reaches it: its place is false until the
 ;; end of the pass, for the walks made in it.
-var order = []
+pin var order = []
 
 func add (th) {
     set order[+] = th
@@ -400,11 +400,11 @@ func find_thing (f) {
         if th && `:boolean ((thinker_t*) $th:pointer)->function.acp1 == (actionf_p1) P_MobjThinker` {
             val s = `:number.integer th_find($th:pointer)`
             if f(s) {
-                return(s)
+                return s
             }
         }
     }
-    return(nil)
+    return nil
 }
 
 ;; The slots of the thinkers, in the order (a removed one has none).

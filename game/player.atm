@@ -7,19 +7,20 @@
 ;;
 ;; The player is a record (players.atm), and so is its thing (objs.atm).
 
-import bit
-val fx = import "../fx.atm"
+import bit, is
+
+val fx       = import "../fx.atm"
 import "thinkers.atm"
-val pls = import "players.atm"
-val objs = import "objs.atm"
-val world = import "world.atm"
-val map = import "map.atm"
-val weapons = import "weapons.atm"
-val tb = import "table.atm"
-val rows = import "rows.atm"
-val lines = import "specials/lines.atm"
+val pls      = import "players.atm"
+val objs     = import "objs.atm"
+val world    = import "world.atm"
+val map      = import "map.atm"
+val weapons  = import "weapons.atm"
+val tb       = import "table.atm"
+val rows     = import "rows.atm"
+val lines    = import "specials/lines.atm"
 val switches = import "specials/switches.atm"
-val sounds = import "sound.atm"
+val sounds   = import "sound.atm"
 
 ```:prelude.c
 #include "d_event.h"
@@ -32,23 +33,15 @@ val sounds = import "sound.atm"
 #define INVERSECOLORMAP 32
 ```
 
-val S = world.S
-val L = world.L
-val T = objs.T
-val MF = objs.MF
-val PL = pls.PL
-val WP = pls.WP
-
 ;; The buttons of a command: the use, a change of weapon (and which), or
 ;; a special one (a pause, a save), whose other bits are not these.
-val BT_USE         = `:number.integer BT_USE`
-val BT_CHANGE      = `:number.integer BT_CHANGE`
-val BT_SPECIAL     = `:number.integer BT_SPECIAL`
-val BT_WEAPONMASK  = `:number.integer BT_WEAPONMASK`
-val BT_WEAPONSHIFT = `:number.integer BT_WEAPONSHIFT`
+pin BT = &[
+    use = `:number.integer BT_USE`, change = `:number.integer BT_CHANGE`,
+    special = `:number.integer BT_SPECIAL`, weapon = `:number.integer BT_WEAPONMASK`,
+    shift = `:number.integer BT_WEAPONSHIFT`,       ;; of the weapon in its mask
+]
 func pressed (pl, bt) { bit.and(pl.cmd.buttons, bt) != 0 }
 
-val FRACUNIT   = fx.unit
 val VIEWHEIGHT = `:number.integer VIEWHEIGHT`
 val MAXBOB     = 0x100000
 val ANG5       = `:number.integer (ANG90/18)`
@@ -62,7 +55,7 @@ func fine_cos (a) { `:number.integer finecosine[$a:int]` }
 ;; `grounded`: if it stands (onground of p_user.c): set when a player moves
 ;; or is dead, and read by the next player that moves not (its reaction
 ;; time), whoever set it.
-func thing (p) { T[PL[p].mo] }
+func thing (p) { objs.T[pls.PL[p].mo] }
 var grounded = false
 
 ;; P_Thrust: the momentum of the thing of `p` grows by `amount` at `angle`.
@@ -76,7 +69,7 @@ func thrust (p, angle, amount) {
 ;; P_CalcHeight: the height of the view, which bobs while the player
 ;; walks on the ground, and goes back up after a fall.
 func height (p, onground) {
-    val pl = PL[p]
+    val pl = pls.PL[p]
     val me = thing(p)
     var bob = bit.shr(fx.mul(me.momx, me.momx) + fx.mul(me.momy, me.momy), 2)
     if bob > MAXBOB {
@@ -84,11 +77,11 @@ func height (p, onground) {
     }
     set pl.bob = bob
     val z = me.z
-    val top = me.ceilingz - (4 * FRACUNIT)
+    val top = me.ceilingz - (4 * fx.unit)
     if !onground {
         ;; as C: the first value is lost
         set pl.viewz = z + pl.viewheight
-        return(nil)
+        return nil
     }
     val angle = bit.and((`:number.integer FINEANGLES` // 20) * `:number.integer leveltime`, `:number.integer FINEMASK`)
     val b = fx.mul(bob // 2, fine_sin(angle))
@@ -107,7 +100,7 @@ func height (p, onground) {
             }
         }
         if dh != 0 {
-            set dh = dh + (FRACUNIT // 4)
+            set dh = dh + (fx.unit // 4)
             if dh == 0 {
                 set dh = 1
             }
@@ -124,7 +117,7 @@ func height (p, onground) {
 
 ;; P_MovePlayer: it turns and, on the ground, moves by its command.
 func walk (p) {
-    val cmd = PL[p].cmd
+    val cmd = pls.PL[p].cmd
     val turn = cmd.angleturn
     val me = thing(p)
     set me.angle += bit.shl(turn, 16)
@@ -140,7 +133,7 @@ func walk (p) {
         thrust(p, angle - ANG90, side * 2048)
     }
     if ((fwd != 0) || (side != 0)) && (me.row == tb.at(:play.1)) {
-        rows.show(PL[p].mo, tb.at(:play.run.1))
+        rows.show(pls.PL[p].mo, tb.at(:play.run.1))
     }
     onground
 }
@@ -154,14 +147,14 @@ func fade (t, k) {
 
 ;; P_DeathThink: the view goes down, and turns to the killer.
 func death (p) {
-    val pl = PL[p]
+    val pl = pls.PL[p]
     weapons.move_psprites(p)
     var vh = pl.viewheight
-    if vh > (6 * FRACUNIT) {
-        set vh = vh - FRACUNIT
+    if vh > (6 * fx.unit) {
+        set vh = vh - fx.unit
     }
-    if vh < (6 * FRACUNIT) {
-        set vh = 6 * FRACUNIT
+    if vh < (6 * fx.unit) {
+        set vh = 6 * fx.unit
     }
     set pl.viewheight = vh
     set pl.deltaviewheight = 0
@@ -182,7 +175,7 @@ func death (p) {
     } else {
         fade(pl, :damagecount)
     }
-    if pressed(pl, BT_USE) {
+    if pressed(pl, BT.use) {
         set pl.playerstate = :reborn
     }
 }
@@ -191,7 +184,7 @@ func death (p) {
 func colormap (pl) {
     val inv = pl.powers.invulnerability
     val ir = pl.powers.infrared
-    val blink = \(n) { (n > (4 * 32)) || (bit.and(n, 8) != 0) }
+    pin blink = \(n) { (n > (4 * 32)) || (bit.and(n, 8) != 0) }
     set pl.fixedcolormap = ifs {
         inv != 0 => if blink(inv) => `:number.integer INVERSECOLORMAP` => 0
         ir != 0  => if blink(ir) => 1 => 0
@@ -202,12 +195,12 @@ func colormap (pl) {
 ;; The weapon that a command asks for, after the chainsaw and the super
 ;; shotgun take the place of the fist and of the shotgun.
 func new_weapon (pl) {
-    val w = bit.shr(bit.and(pl.cmd.buttons, BT_WEAPONMASK), BT_WEAPONSHIFT)
+    val w = bit.shr(bit.and(pl.cmd.buttons, BT.weapon), BT.shift)
     ifs {
-        (w == WP.fist) && pl.weaponowned[WP.chainsaw]
-            && !((pl.readyweapon == WP.chainsaw) && (pl.powers.strength != 0)) => WP.chainsaw
-        (w == WP.shotgun) && `:boolean gamemode == commercial`
-            && pl.weaponowned[WP.super] && (pl.readyweapon != WP.super) => WP.super
+        (w == pls.WP.fist) && pl.weaponowned[pls.WP.chainsaw]
+            && !((pl.readyweapon == pls.WP.chainsaw) && (pl.powers.strength != 0)) => pls.WP.chainsaw
+        (w == pls.WP.shotgun) && `:boolean gamemode == commercial`
+            && pl.weaponowned[pls.WP.super] && (pl.readyweapon != pls.WP.super) => pls.WP.super
         else => w
     }
 }
@@ -215,15 +208,15 @@ func new_weapon (pl) {
 ;; P_UseLines: the first special line in front of the player, in range,
 ;; is used; a wall before it says no.
 func use_lines (s) {
-    val a = fx.ushr(T[s].angle, `:number.integer ANGLETOFINESHIFT`)
-    val x1 = T[s].x
-    val y1 = T[s].y
+    val a = fx.ushr(objs.T[s].angle, `:number.integer ANGLETOFINESHIFT`)
+    val x1 = objs.T[s].x
+    val y1 = objs.T[s].y
     val d = `:number.integer USERANGE >> FRACBITS`
     val x2 = x1 + (d * `:number.integer finecosine[$a:int]`)
     val y2 = y1 + (d * `:number.integer finesine[$a:int]`)
     map.path_traverse(x1, y1, x2, y2, `:number.integer PT_ADDLINES`, \(it) {
         val l = it.line
-        if L[l].special == 0 {
+        if world.L[l].special == 0 {
             map.line_opening(l)
             if `:boolean openrange <= 0` {
                 sounds.thing(s, :noway)
@@ -232,7 +225,7 @@ func use_lines (s) {
                 true
             }
         } else {
-            val side = map.point_on_line_side(T[s].x, T[s].y, l)
+            val side = map.point_on_line_side(objs.T[s].x, objs.T[s].y, l)
             switches.use(l, s, side)
             false                       ;; one at a time
         }
@@ -241,24 +234,24 @@ func use_lines (s) {
 
 ;; P_PlayerThink.
 func think (p) {
-    val pl = PL[p]
+    val pl = pls.PL[p]
     val powers = pl.powers
     val me = thing(p)
     if pl.noclip {
-        objs.set_flags(pl.mo, MF.noclip)
+        objs.set_flags(pl.mo, objs.MF.noclip)
     } else {
-        objs.clear_flags(pl.mo, MF.noclip)
+        objs.clear_flags(pl.mo, objs.MF.noclip)
     }
     ;; the chainsaw pulls the player forward
-    if objs.has(pl.mo, MF.justattacked) {
+    if objs.has(pl.mo, objs.MF.justattacked) {
         set pl.cmd.angleturn = 0
         set pl.cmd.forwardmove = 0xc800 // 512
         set pl.cmd.sidemove = 0
-        objs.clear_flags(pl.mo, MF.justattacked)
+        objs.clear_flags(pl.mo, objs.MF.justattacked)
     }
     if pl.playerstate == :dead {
         death(p)
-        return(nil)
+        return nil
     }
     val onground = if me.reactiontime != 0 {
         set me.reactiontime -= 1
@@ -267,21 +260,21 @@ func think (p) {
         walk(p)
     }
     height(p, onground)
-    if S[me.sector].special != 0 {
+    if world.S[me.sector].special != 0 {
         lines.sector(p)
     }
-    if pressed(pl, BT_SPECIAL) {
+    if pressed(pl, BT.special) {
         set pl.cmd.buttons = 0
     }
-    if pressed(pl, BT_CHANGE) {
+    if pressed(pl, BT.change) {
         val w = new_weapon(pl)
         if pl.weaponowned[w] && (w != pl.readyweapon) {
-            if ((w != WP.plasma) && (w != WP.bfg)) || `:boolean gamemode != shareware` {
+            if !is.in(w, &[pls.WP.plasma, pls.WP.bfg]) || `:boolean gamemode != shareware` {
                 set pl.pendingweapon = w
             }
         }
     }
-    if pressed(pl, BT_USE) {
+    if pressed(pl, BT.use) {
         if !pl.usedown {
             use_lines(pl.mo)
             set pl.usedown = true
@@ -297,7 +290,7 @@ func think (p) {
     if powers.invisibility != 0 {
         fade(powers, :invisibility)
         if powers.invisibility == 0 {
-            objs.clear_flags(pl.mo, MF.shadow)
+            objs.clear_flags(pl.mo, objs.MF.shadow)
         }
     }
     fade(powers, :infrared)

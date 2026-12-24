@@ -5,12 +5,12 @@
 ;; game (a level begins, an intermission, ...), a wipe takes the next
 ;; frames, and the game waits.
 
-val wipe = import "wipe.atm"
+val wipe   = import "wipe.atm"
 val screen = import "display.atm"
 val sounds = import "game/sound.atm"
 
 task Frames () {
-    loop on :frame {
+    loop on :frame {              ;; idiom-ok step-on-clock: the frame itself
         `I_StartFrame();`
         `TryRunTics(); st = a_chk_aborted(DOOM_ST);`
         sounds.update()

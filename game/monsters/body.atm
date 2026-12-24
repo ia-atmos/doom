@@ -50,10 +50,8 @@
 import "../thinkers.atm"
 val objs = import "../objs.atm"
 val rows = import "../rows.atm"
-val tb = import "../table.atm"
-val d2 = import "doom2.atm"
-
-val T = objs.T
+val tb   = import "../table.atm"
+val d2   = import "doom2.atm"
 
 ;; Calls the action `f` of the monster `s`: what it decided (a tag), or
 ;; nil.
@@ -70,7 +68,7 @@ func act (s, f) {
 task Rows (s, ph, again) {
     var i = 0
     var cur = false
-    val st = T[s].row
+    val st = objs.T[s].row
     if rows.PLAYED[s] == :resume {
         set rows.PLAYED[s] = :on
         if within(st, ph.first, #ph.acts) {
@@ -84,12 +82,12 @@ task Rows (s, ph, again) {
             if ph.acts[i] {
                 val r = act(s, ph.acts[i])
                 if r != nil {
-                    return(r)
+                    return r
                 }
             }
         }
         set cur = false
-        if T[s].tics != 0 {
+        if objs.T[s].tics != 0 {
             await :row
         }
         set i = i + 1
@@ -97,7 +95,7 @@ task Rows (s, ph, again) {
             if again {
                 set i = 0
             } else {
-                return(nil)
+                return nil
             }
         }
     }
@@ -112,13 +110,13 @@ func within (st, first, n) {
 ;; health at birth, if its kind has such a death (P_KillMobj).
 func in_pieces (s) {
     val k = tb.kind(s)
-    (T[s].health < -k.health) && (k.rows.xdeath != 0)
+    (objs.T[s].health < -k.health) && (k.rows.xdeath != 0)
 }
 
 ;; THE LIFE
 
 ;; The gibs of a crushed corpse.
-val GIBS = [first=tb.at(:gibs.1), acts=[false]]
+pin GIBS = &[first=tb.at(:gibs.1), acts=[false]]
 
 ;; The life of the monster `s` of the kind `k`, from the path `at` (nil:
 ;; its birth).
@@ -212,11 +210,11 @@ task Life (s, k, at) {
 
 ;; The path of the life where the row `st` is: where a load resumes it.
 func path_of (k, st) {
-    val has = \(ph) { (ph != nil) && within(st, ph.first, #ph.acts) }
-    val live = \(p) { [::mortal::, [[::living::, [p]]]] }
-    val fight = \(l) { live([::fight::, [[::hurt::, [l]]]]) }
-    val chase = \(l) { fight([::chase::, [l]]) }
-    val rot = \(l) { [::dead::, [[::rot::, [[::death::, [l]]]]]] }
+    pin has = \(ph) { (ph != nil) && within(st, ph.first, #ph.acts) }
+    pin live = \(p) { [::mortal::, [[::living::, [p]]]] }
+    pin fight = \(l) { live([::fight::, [[::hurt::, [l]]]]) }
+    pin chase = \(l) { fight([::chase::, [l]]) }
+    pin rot = \(l) { [::dead::, [[::rot::, [[::death::, [l]]]]]] }
     ifs {
         has(k.stand)   => live([::calm::, [::stand::]])
         has(k.sight)   => fight(::sight::)
@@ -313,7 +311,7 @@ task Cube (s, k) {
 task Play (s, k) {
     loop {
         set rows.PLAYED[s] = :resume
-        val st = T[s].row
+        val st = objs.T[s].row
         watching :mo.again {
             match k.life {
                 :still => await Still(s, k, st)

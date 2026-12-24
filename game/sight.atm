@@ -11,11 +11,12 @@
 ;; are their indexes.
 
 import bit
-val fx = import "../fx.atm"
+
+val fx    = import "../fx.atm"
 import "thinkers.atm"
-val objs = import "objs.atm"
+val objs  = import "objs.atm"
 val world = import "world.atm"
-val map = import "map.atm"
+val map   = import "map.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -28,8 +29,6 @@ static int sg_mul (int a, int b) {
 }
 ```
 
-val L = world.L
-val T = objs.T
 val FRACBITS = 16
 
 ;; The state of a look: the height of the eyes, the slopes to the top
@@ -114,11 +113,11 @@ func cross_subsector (num) {
             if crossed {
                 ifs {
                     ;; a line of "impassible glass", with no back
-                    !L[l].back => { set ok = false }
+                    !world.L[l].back => { set ok = false }
                     `:boolean !(lines[$l:int].flags & ML_TWOSIDED)` => { set ok = false }
                     else => {
-                        val front = L[l].front
-                        val back = L[l].back
+                        val front = world.L[l].front
+                        val back = world.L[l].back
                         val ff = front.floor
                         val bf = back.floor
                         val fc = front.ceiling
@@ -181,14 +180,14 @@ func sight_traverse (it) {
         false
     } else {
         narrow(opentop, openbottom, it.frac,
-            L[l].front.floor != L[l].back.floor, L[l].front.ceiling != L[l].back.ceiling)
+            world.L[l].front.floor != world.L[l].back.floor, world.L[l].front.ceiling != world.L[l].back.ceiling)
     }
 }
 
 ;; P_CheckSight: whether the thing `t1` sees the thing `t2` (slots).
 func check_sight (t1, t2) {
-    val me = T[t1]
-    val it = T[t2]
+    val me = objs.T[t1]
+    val it = objs.T[t2]
     val pnum = (me.sector * `:number.integer numsectors`) + it.sector
     val bytenum = bit.shr(pnum, 3)
     val bitnum = bit.shl(1, bit.and(pnum, 7))
@@ -213,6 +212,5 @@ func check_sight (t1, t2) {
         }
     }
 }
-
 
 [ check_sight = check_sight ]

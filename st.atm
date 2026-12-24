@@ -16,15 +16,16 @@
 ;; :st.face.
 
 import math, bit
+
 import "game/thinkers.atm"
-val cheat = import "cheat.atm"
-val pls = import "game/players.atm"
-val objs = import "game/objs.atm"
-val fx = import "fx.atm"
-val geo = import "game/map.atm"
-val rnd = import "game/random.atm"
-val tb = import "game/table.atm"
-val items = import "game/pickups.atm"
+val cheat  = import "cheat.atm"
+val pls    = import "game/players.atm"
+val objs   = import "game/objs.atm"
+val fx     = import "fx.atm"
+val geo    = import "game/map.atm"
+val rnd    = import "game/random.atm"
+val tb     = import "game/table.atm"
+val items  = import "game/pickups.atm"
 val sounds = import "game/sound.atm"
 
 ```:prelude.c
@@ -122,8 +123,6 @@ static void st_number (int font, int minus, int digits, int x, int y, int num) {
 }
 ```
 
-val T = objs.T
-
 ;; THE STATE OF THE BAR: what it shows, of the last tic; and what the
 ;; last frame drew (the icons, below, keep theirs).
 pin BAR = [
@@ -140,16 +139,11 @@ pin BAR = [
 
 ;; The faces: 5 levels of pain, of 8 faces each (3 straight, 2 turned,
 ;; ouch, evil grin, rampage), and then god mode and death.
-val ST_STRAIGHT = 0
-val ST_OUCH     = 5
-val ST_GRIN     = 6
-val ST_RAMPAGE  = 7
-val ST_GOD      = 40
-val ST_DEAD     = 41
+pin LOOK = &[straight=0, ouch=5, grin=6, rampage=7, god=40, dead=41]
 
 ;; The weapons that the player had at the last look: if it has another
 ;; now (the evil grin).
-var OWNED = []
+pin var OWNED = []
 func new_weapon () {
     val now = pls.me().weaponowned
     var ret = false
@@ -211,29 +205,29 @@ task Face () {
 
         if prio < 10 {
             if health == 0 {
-                show(9, ST_DEAD, 1)
+                show(9, LOOK.dead, 1)
             }
         }
         if prio < 9 {
             if (pl.bonuscount != 0) && new_weapon() {
-                show(8, st_pain() + ST_GRIN, 70)
+                show(8, st_pain() + LOOK.grin, 70)
             }
         }
         if prio < 8 {
-            if (damage != 0) && pl.attacker && (pl.attacker != T[pl.mo]) {
+            if (damage != 0) && pl.attacker && (pl.attacker != objs.T[pl.mo]) {
                 if muchpain {
-                    show(7, st_pain() + ST_OUCH, 35)
+                    show(7, st_pain() + LOOK.ouch, 35)
                 } else {
-                    show(7, st_pain() + turned(T[pl.mo], pl.attacker), 35)
+                    show(7, st_pain() + turned(objs.T[pl.mo], pl.attacker), 35)
                 }
             }
         }
         if prio < 7 {
             if damage != 0 {
                 if muchpain {
-                    show(7, st_pain() + ST_OUCH, 35)
+                    show(7, st_pain() + LOOK.ouch, 35)
                 } else {
-                    show(6, st_pain() + ST_RAMPAGE, 35)
+                    show(6, st_pain() + LOOK.rampage, 35)
                 }
             }
         }
@@ -244,7 +238,7 @@ task Face () {
                 } else {
                     set rampage -= 1
                     if rampage == 0 {
-                        show(5, st_pain() + ST_RAMPAGE, 1)
+                        show(5, st_pain() + LOOK.rampage, 1)
                         set rampage = 1
                     }
                 }
@@ -254,13 +248,13 @@ task Face () {
         }
         if prio < 5 {
             if pl.god || (pl.powers.invulnerability != 0) {
-                show(4, ST_GOD, 1)
+                show(4, LOOK.god, 1)
             }
         }
 
         ;; looks left, ahead, or right
         if count == 0 {
-            show(0, st_pain() + ST_STRAIGHT + (BAR.random % 3), 17)
+            show(0, st_pain() + LOOK.straight + (BAR.random % 3), 17)
         }
         set count -= 1
     }
@@ -269,7 +263,7 @@ task Face () {
 pin FACE = spawn Face()
 
 ;; The cheats, and the powers of idbehold, the last one the menu of them.
-val CHEATS = [
+pin CHEATS = [
     god          = cheat.new(`:bytes cheat_god.sequence`, `:number.integer cheat_god.sequence_len`, 0),
     ammo_only    = cheat.new(`:bytes cheat_ammonokey.sequence`, `:number.integer cheat_ammonokey.sequence_len`, 0),
     ammo         = cheat.new(`:bytes cheat_ammo.sequence`, `:number.integer cheat_ammo.sequence_len`, 0),
@@ -280,7 +274,7 @@ val CHEATS = [
     mypos        = cheat.new(`:bytes cheat_mypos.sequence`, `:number.integer cheat_mypos.sequence_len`, 0),
     clev         = cheat.new(`:bytes cheat_clev.sequence`, `:number.integer cheat_clev.sequence_len`, 2),
 ]
-val POWERS = []
+pin POWERS = []
 loop i in 7 {
     set POWERS[i] = cheat.new(`:bytes cheat_powerup[$i:int].sequence`, `:number.integer cheat_powerup[$i:int].sequence_len`, 0)
 }
@@ -312,10 +306,10 @@ func st_responder () {
         if `:boolean ST_EV->data1 == AM_MSGENTERED` {
             set BAR.first = true
         }
-        return(false)
+        return false
     }
     if !`:boolean ST_EV->type == ev_keydown` {
-        return(false)
+        return false
     }
     val pl = pls.me()
     if `:boolean !netgame && gameskill != sk_nightmare` {
@@ -325,7 +319,7 @@ func st_responder () {
                 if pl.god {
                     set pl.health = `:number.integer deh_god_mode_health`
                     if pl.mo != nil {
-                        set T[pl.mo].health = pl.health
+                        set objs.T[pl.mo].health = pl.health
                     }
                     `pl_say(DEH_String(STSTR_DQDON));`
                 } else {
@@ -377,7 +371,7 @@ func st_responder () {
                 `pl_say(DEH_String(STSTR_CHOPPERS));`
             }
             typed(CHEATS.mypos) => {
-                val me = T[pl.mo]
+                val me = objs.T[pl.mo]
                 val a = me.angle
                 val x = me.x
                 val y = me.y
@@ -422,11 +416,12 @@ func st_clev (x, y) {
     val b = y - 48
     var epsd = a
     var map = b
-    if `:boolean gamemode == commercial` {
-        set epsd = 0
-        set map = (a * 10) + b
-    } else {
-        if `:boolean gameversion == exe_chex` {
+    ifs {
+        `:boolean gamemode == commercial` => {
+            set epsd = 0
+            set map = (a * 10) + b
+        }
+        `:boolean gameversion == exe_chex` => {
             if epsd > 1 { set epsd = 1 }
             if map > 5 { set map = 5 }
         }
@@ -518,8 +513,8 @@ func load (format, a, b) { `:number.integer st_load($format:text, $a:int, $b:int
 
 ;; ST_Init (ST_loadGraphics): the graphics, by their names in the WAD.
 func init () {
-    val has = \(name) { `:boolean W_CheckNumForName(DEH_String($name:text)) >= 0` }
-    val times = \(n, f) {
+    pin has = \(name) { `:boolean W_CheckNumForName(DEH_String($name:text)) >= 0` }
+    pin times = \(n, f) {
         val v = []
         loop i in n {
             set v[+] = f(i)
@@ -542,7 +537,7 @@ func init () {
         set GFX.bar   = load("STMBARL", 0, 0)       ;; Doom 1.0: in two halves
         set GFX.right = load("STMBARR", 0, 0)
     }
-    ;; the faces, in the order of ST_STRAIGHT, ... above
+    ;; the faces, in the order of LOOK.straight, ... above
     val faces = []
     loop i in 5 {
         loop j in 3 {
@@ -569,7 +564,7 @@ func icon (x, y, of) {
 ;; as it is), if it is another, or all is drawn again.
 func show_icon (w, v, all) {
     if (v == -1) || ((v == w.old) && !all) {
-        return(nil)
+        return nil
     }
     val x = w.x
     val y = w.y
@@ -632,7 +627,7 @@ func start () {
 val NOTHING = 1994
 
 ;; The rows of the four ammunitions (the cells are the last).
-val AMMO_Y = &[173, 179, 191, 185]
+pin AMMO_Y = &[173, 179, 191, 185]
 
 ;; ST_drawWidgets: what is on the bar: the numbers always, the icons if
 ;; they changed, or all of it.

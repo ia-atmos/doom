@@ -23,7 +23,7 @@
 ;;      :m.draw     the menus are drawn, over everything (M_Drawer)
 ;;      :m.tic      once per tic (M_Ticker)
 
-import math, vector, to, bit
+import math, vector, to, bit, is
 
 ```:prelude.c
 #include <ctype.h>
@@ -63,7 +63,6 @@ int     detailLevel = 0;
 int     screenblocks = 9;
 boolean inhelpscreens;
 boolean menuactive;
-
 
 // The task Menus, which alone awaits the events of this part.
 static AVal MENUS = A_NIL_INIT;
@@ -309,9 +308,9 @@ static const char* m_opl_dev (void) {
 }
 ```
 
-val pls = import "game/players.atm"
-val patch = import "patch.atm"
-val hu = import "hu.atm"
+val pls    = import "game/players.atm"
+val patch  = import "patch.atm"
+val hu     = import "hu.atm"
 val sounds = import "game/sound.atm"
 
 val LINEHEIGHT = 16
@@ -350,8 +349,6 @@ func keys () {
         backspace  = `:number KEY_BACKSPACE`,
     ]
 }
-
-val sound = sounds.all
 
 ;; THE STATE OF THE MENUS
 ;;
@@ -451,8 +448,7 @@ task Asking (text, question, quit) {
     } with {
         loop on :m.key {
             val k = `:number m_key`
-            until (!question) || (k == 32) || (k == K.escape) ||
-                  (k == K.confirm) || (k == K.abort), k
+            until (!question) || is.in(k, &[32, K.escape, K.confirm, K.abort]), k
             `m_eat = false;`
         }
     }
@@ -498,7 +494,7 @@ func item (name, key, act) {
 func slider (name, key, act) {
     [name=name, key=key, kind=2, act=act]
 }
-val HOLE = [name="", key=0, kind=-1, act=nil]
+pin HOLE = &[name="", key=0, kind=-1, act=nil]
 
 pin MAIN = [
     x=97, y=64, last=0, prev=nil,
@@ -696,7 +692,7 @@ task SaveSelect (choice) {
 
 task QuickSave () {
     ifs {
-        !`:boolean usergame` => sound(:oof)
+        !`:boolean usergame` => sounds.all(:oof)
         !`:boolean gamestate == GS_LEVEL` => nil
         M.quick < 0 => {
             open()
@@ -709,7 +705,7 @@ task QuickSave () {
             val answer = await Ask(text, true, false)
             if answer == K.confirm {
                 do_save(M.quick)
-                sound(:swtchx)
+                sounds.all(:swtchx)
             }
         }
     }
@@ -724,7 +720,7 @@ task QuickLoad () {
             val answer = await Ask(text, true, false)
             if answer == K.confirm {
                 load_select(M.quick)
-                sound(:swtchx)
+                sounds.all(:swtchx)
             }
         }
     }
@@ -765,7 +761,7 @@ task ChooseSkill (choice) {
 
 task EndGame (choice) {
     ifs {
-        !`:boolean usergame` => sound(:oof)
+        !`:boolean usergame` => sounds.all(:oof)
         `:boolean netgame`   => await Ask(deh(`:bytes NETEND`), false, false)
         else => {
             val answer = await Ask(deh(`:bytes ENDGAME`), true, false)
@@ -778,13 +774,15 @@ task EndGame (choice) {
     }
 }
 
-val QUIT_SOUNDS = [
-    :pldeth, :dmpain, :popain, :slop,
-    :telept, :posit1, :posit3, :sgtatk,
-]
-val QUIT_SOUNDS2 = [
-    :vilact, :getpow, :boscub, :slop,
-    :skeswg, :kntdth, :bspact, :sgtatk,
+pin LAST_WORDS = &[
+    doom = [
+        :pldeth, :dmpain, :popain, :slop,
+        :telept, :posit1, :posit3, :sgtatk,
+    ],
+    doom2 = [
+        :vilact, :getpow, :boscub, :slop,
+        :skeswg, :kntdth, :bspact, :sgtatk,
+    ],
 ]
 
 task QuitDOOM (choice) {
@@ -798,7 +796,7 @@ task QuitDOOM (choice) {
     if answer == K.confirm {
         if !`:boolean netgame` {
             val i = bit.and(bit.shr(`:number gametic`, 2), 7)
-            sound(if `:boolean gamemode == commercial` => QUIT_SOUNDS2[i] => QUIT_SOUNDS[i])
+            sounds.all(if `:boolean gamemode == commercial` => LAST_WORDS.doom2[i] => LAST_WORDS.doom[i])
             `I_WaitVBL(105);`
         }
         `I_Quit();`
@@ -938,19 +936,19 @@ task Act (f, choice, sfx) {
     if f ?? :task {
         pin t = spawn f(choice)
         if sfx {
-            sound(sfx)
+            sounds.all(sfx)
         }
         await t
     } else {
         f(choice)
         if sfx {
-            sound(sfx)
+            sounds.all(sfx)
         }
     }
     if M.asked {
         set M.asked = false
         close()
-        sound(:swtchx)
+        sounds.all(:swtchx)
     }
 }
 
@@ -970,58 +968,58 @@ task Closed () {
             val k = `:number m_key`
             ifs {
                 shot(k) => `G_ScreenShot();`
-                (k == K.decscreen) || (k == K.incscreen) => {
+                is.in(k, &[K.decscreen, K.incscreen]) => {
                     if `:boolean automapactive || chat_on` {
                         `m_eat = false;`
                     } else {
                         size_display(if k == K.incscreen => 1 => 0)
-                        sound(:stnmov)
+                        sounds.all(:stnmov)
                     }
                 }
                 k == K.help => {
                     open()
                     set M.cur  = if `:boolean gameversion >= exe_ultimate` => READ2 => READ1
                     set M.item = 0
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                 }
                 k == K.save => {
                     open()
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                     await Act(SaveGame, 0, nil)
                 }
                 k == K.load => {
                     open()
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                     await Act(LoadGame, 0, nil)
                 }
                 k == K.volume => {
                     open()
                     set M.cur  = SOUND
                     set M.item = 0
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                 }
                 k == K.detail => {
                     change_detail(0)
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                 }
                 k == K.qsave => {
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                     await Act(QuickSave, 0, nil)
                 }
                 k == K.endgame => {
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                     await Act(EndGame, 0, nil)
                 }
                 k == K.messages => {
                     change_messages(0)
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                 }
                 k == K.qload => {
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                     await Act(QuickLoad, 0, nil)
                 }
                 k == K.quit => {
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                     await Act(QuitDOOM, 0, nil)
                 }
                 k == K.gamma => {
@@ -1031,7 +1029,7 @@ task Closed () {
                 }
                 k == K.activate => {
                     open()
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                 }
                 else => `m_eat = false;`
             }
@@ -1058,17 +1056,17 @@ task Open () {
         val it   = menu.items[M.item]
         ifs {
             shot(k) => `G_ScreenShot();`
-            (k == K.down) || (k == K.up) => {
+            is.in(k, &[K.down, K.up]) => {
                 val d = if k == K.down => 1 => (n - 1)
                 loop {
                     set M.item = (M.item + d) % n
-                    sound(:pstop)
+                    sounds.all(:pstop)
                     while (menu.items[M.item]).kind == -1
                 }
             }
-            (k == K.left) || (k == K.right) => {
+            is.in(k, &[K.left, K.right]) => {
                 if it.act && (it.kind == 2) {
-                    sound(:stnmov)
+                    sounds.all(:stnmov)
                     await Act(it.act, if k == K.right => 1 => 0, nil)
                 }
             }
@@ -1085,13 +1083,13 @@ task Open () {
             k == K.activate => {
                 set menu.last = M.item
                 close()
-                sound(:swtchx)
+                sounds.all(:swtchx)
             }
             k == K.back => {
                 set menu.last = M.item
                 if menu.prev {
                     setup(menu.prev)
-                    sound(:swtchn)
+                    sounds.all(:swtchn)
                 }
             }
             (ch != 0) || `:boolean m_key == KEY_PAUSE || m_key == KEY_CAPSLOCK || m_key == KEY_SCRLCK || m_key == KEY_NUMLOCK` => {
@@ -1105,7 +1103,7 @@ task Open () {
                     `m_eat = false;`
                 } else {
                     set M.item = found
-                    sound(:pstop)
+                    sounds.all(:pstop)
                 }
             }
             else => `m_eat = false;`
@@ -1164,7 +1162,7 @@ task Menus () {
                         await Open()
                     }
                 }
-                sound(:swtchn)
+                sounds.all(:swtchn)
                 await Act(QuitDOOM, 0, nil)
                 close()
             }

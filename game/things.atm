@@ -10,19 +10,20 @@
 ;; Its state is a record (objs.atm).
 
 import bit, vector
+
 import "thinkers.atm"
-val objs = import "objs.atm"
-val world = import "world.atm"
-val rnd = import "random.atm"
-val map = import "map.atm"
+val objs    = import "objs.atm"
+val world   = import "world.atm"
+val rnd     = import "random.atm"
+val map     = import "map.atm"
 val collide = import "collide.atm"
-val rows = import "rows.atm"
-val birth = import "spawn.atm"
-val tb = import "table.atm"
-val motion = import "motion.atm"
-val body = import "monsters/body.atm"
-val kinds = import "monsters/kinds.atm"
-val sounds = import "sound.atm"
+val rows    = import "rows.atm"
+val birth   = import "spawn.atm"
+val tb      = import "table.atm"
+val motion  = import "motion.atm"
+val body    = import "monsters/body.atm"
+val kinds   = import "monsters/kinds.atm"
+val sounds  = import "sound.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -64,28 +65,23 @@ static void tg_on (AVal t) { TG_TASK = t; TG_ON = 1; }
 static void tg_off (void) { TG_ON = 0; }
 ```
 
-val S = world.S
-val T = objs.T
-val MF = objs.MF
-val MT = tb.MT
-
 ;; If the things of the kind `k` are born under the ceiling.
 func ceiling (k) {
-    bit.and(k.flags, MF.spawnceiling) != 0
+    bit.and(k.flags, objs.MF.spawnceiling) != 0
 }
 
 ;; The spot of a thing that the map did not put.
-val NOWHERE = &[x = 0, y = 0, angle = 0, type = 0, options = 0]
+pin NOWHERE = &[x = 0, y = 0, angle = 0, type = 0, options = 0]
 val FRACUNIT = 0x10000
 
 ;; In nightmare, a dead monster with no time comes back, after 12
 ;; seconds and by chance, where it was born, if nothing is there: a fog
 ;; at each place, and a new one of its kind; true if so: the old one went.
 func nightmare (s) {
-    if !`:boolean respawnmonsters` || !objs.has(s, MF.countkill) {
-        return(false)
+    if !`:boolean respawnmonsters` || !objs.has(s, objs.MF.countkill) {
+        return false
     }
-    val me = T[s]
+    val me = objs.T[s]
     set me.movecount += 1
     if (me.movecount >= `:number.integer 12*TICRATE`) && `:boolean !(leveltime & 31)`
         && (rnd.play() <= 4) {
@@ -96,21 +92,21 @@ func nightmare (s) {
 
 ;; The fog of a teleport at (x, y, z), with its sound.
 func fog (x, y, z) {
-    val s = birth.thing(x, y, z, MT.tfog)
+    val s = birth.thing(x, y, z, tb.MT.tfog)
     sounds.thing(s, :telept)
 }
 
 ;; P_NightmareRespawn
 func nightmare_respawn (s) {
-    val spot = T[s].spawnpoint || NOWHERE
+    val spot = objs.T[s].spawnpoint || NOWHERE
     val x = spot.x * FRACUNIT
     val y = spot.y * FRACUNIT
     if collide.check_position(s, x, y) {
-        val me = T[s]
+        val me = objs.T[s]
         val ox = me.x
         val oy = me.y
         val kind = me.kind
-        val oz = S[me.sector].floor
+        val oz = world.S[me.sector].floor
         val nz = world.at(x, y).floor
         fog(ox, oy, oz)
         fog(x, y, nz)
@@ -118,12 +114,12 @@ func nightmare_respawn (s) {
         val again = birth.thing(x, y, z, kind)
         val angle = spot.angle
         val options = spot.options
-        set T[again].angle = birth.eighth(angle)
+        set objs.T[again].angle = birth.eighth(angle)
         if `:boolean $options:int & MTF_AMBUSH` {
-            objs.set_flags(again, MF.ambush)
+            objs.set_flags(again, objs.MF.ambush)
         }
-        set T[again].spawnpoint = spot
-        set T[again].reactiontime = 18
+        set objs.T[again].spawnpoint = spot
+        set objs.T[again].reactiontime = 18
         rows.remove(s)
     }
 }
@@ -137,7 +133,7 @@ func respawn_specials () {
         val x = spot.x * FRACUNIT
         val y = spot.y * FRACUNIT
         val floor = world.at(x, y).floor
-        val f = birth.thing(x, y, floor, MT.ifog)
+        val f = birth.thing(x, y, floor, tb.MT.ifog)
         sounds.thing(f, :itmbk)
         val t = spot.type
         val i = tb.DOOMED[t]
@@ -146,8 +142,8 @@ func respawn_specials () {
         }
         val z = if ceiling(tb.KINDS[i]) => `:number.integer ONCEILINGZ` => `:number.integer ONFLOORZ`
         val s = birth.thing(x, y, z, i)
-        set T[s].angle = birth.eighth(spot.angle)
-        set T[s].spawnpoint = spot
+        set objs.T[s].angle = birth.eighth(spot.angle)
+        set objs.T[s].spawnpoint = spot
         vector.remove(objs.ITEMS, 0)
     }
 }
@@ -159,7 +155,7 @@ task Monster (s, kind) {
     set rows.PLAYED[s] = :resume
     defer { set rows.PLAYED[s] = nil }
     val task_ = pub
-    val me = T[s]
+    val me = objs.T[s]
     par :any {
         loop {
             await :tic
@@ -188,9 +184,9 @@ task Thing (s) {
     val kind = kinds.kind_of(s)
     if kind != nil {
         await Monster(s, kind)
-        return(nil)
+        return nil
     }
-    val me = T[s]
+    val me = objs.T[s]
     loop {
         await :tic
         until me.slot == nil

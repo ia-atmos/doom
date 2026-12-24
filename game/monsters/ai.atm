@@ -12,20 +12,21 @@
 ;; index. The attacks are in attacks.atm and in doom2.atm, the deaths that
 ;; do more in deaths.atm.
 
-import bit
-val fx = import "../../fx.atm"
+import bit, is
+
+val fx       = import "../../fx.atm"
 import "../thinkers.atm"
-val pls = import "../players.atm"
-val objs = import "../objs.atm"
-val world = import "../world.atm"
-val rnd = import "../random.atm"
-val map = import "../map.atm"
-val collide = import "../collide.atm"
-val sight = import "../sight.atm"
-val tb = import "../table.atm"
-val rows = import "../rows.atm"
+val pls      = import "../players.atm"
+val objs     = import "../objs.atm"
+val world    = import "../world.atm"
+val rnd      = import "../random.atm"
+val map      = import "../map.atm"
+val collide  = import "../collide.atm"
+val sight    = import "../sight.atm"
+val tb       = import "../table.atm"
+val rows     = import "../rows.atm"
 val switches = import "../specials/switches.atm"
-val sounds = import "../sound.atm"
+val sounds   = import "../sound.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -33,7 +34,6 @@ val sounds = import "../sound.atm"
 #include "doomstat.h"
 #include "s_sound.h"
 #include "m_random.h"
-
 
 static AVal EN_NOISE = A_NIL_INIT;
 
@@ -43,27 +43,19 @@ void P_NoiseAlert (mobj_t* target, mobj_t* emitter) {
 
 ```
 
-val S = world.S
-val L = world.L
-val T = objs.T
-val MF = objs.MF
-val MT = tb.MT
 val FRACBITS   = 16
-val FRACUNIT   = fx.unit
 val MELEERANGE = `:number.integer MELEERANGE`
 val DI_NODIR   = 8
-
 
 func has (fl, f) { bit.and(fl, f) != 0 }
 func abs (v) { if v < 0 => -v => v }
 func random () { rnd.play() }
 
 ;; The flags of the thing `s`, and their change.
-func flags (s) { T[s].flags }
-func set_flags (s, f) { set T[s].flags = f }
+func flags (s) { objs.T[s].flags }
+func set_flags (s, f) { set objs.T[s].flags = f }
 
 ;; The target of the thing `s` (a slot), or nil.
-val target = objs.target
 
 ;; NOISE
 
@@ -74,7 +66,7 @@ var noise_of = nil
 ;; through its open lines of two sides; a line that blocks sound lets it
 ;; through once.
 func recursive_sound (sec, soundblocks) {
-    val me = S[sec]
+    val me = world.S[sec]
     val now = `:number.integer validcount`
     if (me.seen != now) || (me.traversed > (soundblocks + 1)) {
         set me.seen = now
@@ -85,7 +77,7 @@ func recursive_sound (sec, soundblocks) {
             if `:boolean lines[$l:int].flags & ML_TWOSIDED` {
                 map.line_opening(l)
                 if `:boolean openrange > 0` {           ;; not a closed door
-                    val other = (if L[l].front == me => L[l].back => L[l].front).i
+                    val other = (if world.L[l].front == me => world.L[l].back => world.L[l].front).i
                     if `:boolean lines[$l:int].flags & ML_SOUNDBLOCK` {
                         if soundblocks == 0 {
                             recursive_sound(other, 1)
@@ -101,9 +93,9 @@ func recursive_sound (sec, soundblocks) {
 
 ;; P_NoiseAlert: the noise of `emitter` wakes the monsters for `who`.
 func noise_alert (who, emitter) {
-    set noise_of = T[who]
+    set noise_of = objs.T[who]
     `validcount++;`
-    recursive_sound(T[emitter].sector, 0)
+    recursive_sound(objs.T[emitter].sector, 0)
 }
 
 ;; RANGES
@@ -111,15 +103,15 @@ func noise_alert (who, emitter) {
 ;; P_CheckMeleeRange: whether the target of `s` is in reach of its fist,
 ;; and seen.
 func check_melee_range (s) {
-    val t = target(s)
+    val t = objs.target(s)
     if t == nil {
         false
     } else {
-        val dist = map.apart(T[s], T[t])
+        val dist = map.apart(objs.T[s], objs.T[t])
         val range = if `:boolean gameversion < exe_doom_1_5` {
             MELEERANGE
         } else {
-            MELEERANGE - (20 * FRACUNIT) + tb.kind(t).radius
+            MELEERANGE - (20 * fx.unit) + tb.kind(t).radius
         }
         (dist < range) && sight.check_sight(s, t)
     }
@@ -129,36 +121,36 @@ func check_melee_range (s) {
 ;; just hurt (then it fires back), and by a chance that falls with the
 ;; distance, which each kind weighs its way.
 func check_missile_range (s) {
-    val t = target(s)
+    val t = objs.target(s)
     ifs {
         !sight.check_sight(s, t) => false
-        has(flags(s), MF.justhit) => {
-            set_flags(s, bit.and(flags(s), bit.not(MF.justhit)))
+        has(flags(s), objs.MF.justhit) => {
+            set_flags(s, bit.and(flags(s), bit.not(objs.MF.justhit)))
             true
         }
-        T[s].reactiontime != 0 => false        ;; not yet
+        objs.T[s].reactiontime != 0 => false        ;; not yet
         else => {
-            val kind = T[s].kind
-            val is = \(k) { kind == k }
-            var dist = map.apart(T[s], T[t]) - (64 * FRACUNIT)
+            val kind = objs.T[s].kind
+            pin of = \(k) { kind == k }
+            var dist = map.apart(objs.T[s], objs.T[t]) - (64 * fx.unit)
             if tb.kind(s).rows.melee == 0 {
-                set dist = dist - (128 * FRACUNIT)          ;; no melee: fires more
+                set dist = dist - (128 * fx.unit)          ;; no melee: fires more
             }
             set dist = bit.shr(dist, FRACBITS)
             ifs {
-                is(MT.vile) && (dist > (14 * 64)) => false   ;; too far
-                is(MT.undead) && (dist < 196) => false       ;; its fist
+                of(tb.MT.vile) && (dist > (14 * 64)) => false   ;; too far
+                of(tb.MT.undead) && (dist < 196) => false       ;; its fist
                 else => {
-                    if is(MT.undead) {
+                    if of(tb.MT.undead) {
                         set dist = bit.shr(dist, 1)
                     }
-                    if is(MT.cyborg) || is(MT.spider) || is(MT.skull) {
+                    if of(tb.MT.cyborg) || of(tb.MT.spider) || of(tb.MT.skull) {
                         set dist = bit.shr(dist, 1)
                     }
                     if dist > 200 {
                         set dist = 200
                     }
-                    if is(MT.cyborg) && (dist > 160) {
+                    if of(tb.MT.cyborg) && (dist > 160) {
                         set dist = 160
                     }
                     random() >= dist
@@ -172,13 +164,13 @@ func check_missile_range (s) {
 
 ;; The steps in x and in y of the 8 directions, from the east, against
 ;; the clock.
-val XSPEED = [`:number.integer FRACUNIT`, 47000, 0, -47000, `:number.integer -FRACUNIT`, -47000, 0, 47000]
-val YSPEED = [0, 47000, `:number.integer FRACUNIT`, 47000, 0, -47000, `:number.integer -FRACUNIT`, -47000]
-val OPPOSITE = [4, 5, 6, 7, 0, 1, 2, 3, DI_NODIR]
-val DIAGS = [3, 1, 5, 7]                ;; nw, ne, sw, se
+pin XSPEED = &[`:number.integer FRACUNIT`, 47000, 0, -47000, `:number.integer -FRACUNIT`, -47000, 0, 47000]
+pin YSPEED = &[0, 47000, `:number.integer FRACUNIT`, 47000, 0, -47000, `:number.integer -FRACUNIT`, -47000]
+pin OPPOSITE = &[4, 5, 6, 7, 0, 1, 2, 3, DI_NODIR]
+pin DIAGS = &[3, 1, 5, 7]                ;; nw, ne, sw, se
 
-func movedir (s) { T[s].movedir }
-func set_movedir (s, d) { set T[s].movedir = d }
+func movedir (s) { objs.T[s].movedir }
+func set_movedir (s, d) { set objs.T[s].movedir = d }
 
 ;; P_Move (step): a step of `s` in its direction. Blocked, a floater rises or
 ;; sinks to pass, and a monster uses the special lines that it touched
@@ -192,21 +184,21 @@ func step (s) {
                 `I_Error("Weird actor->movedir!");`
             }
             val speed = tb.kind(s).speed
-            val x = T[s].x + (speed * XSPEED[d])
-            val y = T[s].y + (speed * YSPEED[d])
+            val x = objs.T[s].x + (speed * XSPEED[d])
+            val y = objs.T[s].y + (speed * YSPEED[d])
             if collide.try_move(s, x, y) {
-                set_flags(s, bit.and(flags(s), bit.not(MF.infloat)))
-                if !has(flags(s), MF.float) {
-                    set T[s].z = T[s].floorz
+                set_flags(s, bit.and(flags(s), bit.not(objs.MF.infloat)))
+                if !has(flags(s), objs.MF.float) {
+                    set objs.T[s].z = objs.T[s].floorz
                 }
                 true
             } else {
                 ifs {
-                    has(flags(s), MF.float) && `:boolean floatok` => {
-                        val me = T[s]
+                    has(flags(s), objs.MF.float) && `:boolean floatok` => {
+                        val me = objs.T[s]
                         val up = me.z < `:number.integer tmfloorz`
                         set me.z += if up => `:number.integer FLOATSPEED` => `:number.integer -FLOATSPEED`
-                        set_flags(s, bit.or(flags(s), MF.infloat))
+                        set_flags(s, bit.or(flags(s), objs.MF.infloat))
                         true
                     }
                     `:boolean !numspechit` => false
@@ -230,7 +222,7 @@ func step (s) {
 ;; P_TryWalk: a step, and a count of steps before the next choice.
 func try_walk (s) {
     if step(s) {
-        set T[s].movecount = bit.and(random(), 15)
+        set objs.T[s].movecount = bit.and(random(), 15)
         true
     } else {
         false
@@ -248,16 +240,16 @@ func walk_to (s, d) {
 ;; direction, else any but back (from a side that chance picks), else
 ;; back; else none.
 func new_chase_dir (s) {
-    val t = target(s)
+    val t = objs.target(s)
     if t == nil {
         `I_Error("P_NewChaseDir: called with no target");`
     }
     val olddir = movedir(s)
     val turnaround = OPPOSITE[olddir]
-    val dx = T[t].x - T[s].x
-    val dy = T[t].y - T[s].y
-    var d1 = ifs { dx > (10 * FRACUNIT) => 0 ; dx < (-10 * FRACUNIT) => 4 ; else => DI_NODIR }
-    var d2 = ifs { dy < (-10 * FRACUNIT) => 6 ; dy > (10 * FRACUNIT) => 2 ; else => DI_NODIR }
+    val dx = objs.T[t].x - objs.T[s].x
+    val dy = objs.T[t].y - objs.T[s].y
+    var d1 = ifs { dx > (10 * fx.unit) => 0 ; dx < (-10 * fx.unit) => 4 ; else => DI_NODIR }
+    var d2 = ifs { dy < (-10 * fx.unit) => 6 ; dy > (10 * fx.unit) => 2 ; else => DI_NODIR }
     var walked = false
 
     ;; the diagonal
@@ -311,7 +303,7 @@ func player_slot (p) { pls.PL[p].mo }
 ;; or behind but near) becomes the target of `s`; two looks at most,
 ;; from the last.
 func look_for_players (s, allaround) {
-    val me = T[s]
+    val me = objs.T[s]
     var c = 0
     val stop = bit.and(me.lastlook - 1, 3)
     var found = nil
@@ -326,7 +318,7 @@ func look_for_players (s, allaround) {
                 !sight.check_sight(s, player_slot(ll)) => {}
                 !allaround && behind(s, ll) => {}
                 else => {
-                    set me.target = T[player_slot(ll)]
+                    set me.target = objs.T[player_slot(ll)]
                     set found = true
                 }
             }
@@ -339,8 +331,8 @@ func look_for_players (s, allaround) {
 
 ;; Whether the player `p` is behind `s`, and not near.
 func behind (s, p) {
-    val me = T[s]
-    val it = T[player_slot(p)]
+    val me = objs.T[s]
+    val it = objs.T[player_slot(p)]
     val an = map.toward(me, it) - me.angle
     fx.ult(`:number.integer ANG90`, an) && fx.ult(an, `:number.integer ANG270`)
         && (map.apart(me, it) > MELEERANGE)
@@ -349,12 +341,12 @@ func behind (s, p) {
 ;; ACTIONS
 
 ;; The cries of the zombies and of the imps are one of a few, by chance.
-val CRIES = do {
-    val posit = [:posit1, :posit2, :posit3]
-    val bgsit = [:bgsit1, :bgsit2]
-    val podth = [:podth1, :podth2, :podth3]
-    val bgdth = [:bgdth1, :bgdth2]
-    [
+pin CRIES = do {
+    val posit = &[:posit1, :posit2, :posit3]
+    val bgsit = &[:bgsit1, :bgsit2]
+    val podth = &[:podth1, :podth2, :podth3]
+    val bgdth = &[:bgdth1, :bgdth2]
+    &[
         posit1 = posit, posit2 = posit, posit3 = posit, bgsit1 = bgsit, bgsit2 = bgsit,
         podth1 = podth, podth2 = podth, podth3 = podth, bgdth1 = bgdth, bgdth2 = bgdth,
     ]
@@ -364,12 +356,12 @@ val CRIES = do {
 ;; everywhere.
 func cry (s, x) {
     if !x {
-        return(nil)
+        return nil
     }
     val some = CRIES[x]
     val one = if some => some[random() % #some] => x
-    val k = T[s].kind
-    if (k == MT.spider) || (k == MT.cyborg) {
+    val k = objs.T[s].kind
+    if is.in(k, &[tb.MT.spider, tb.MT.cyborg]) {
         sounds.all(one)
     } else {
         sounds.thing(s, one)
@@ -380,12 +372,12 @@ func cry (s, x) {
 ;; (heard, or seen if it is in ambush), or to a player that it sees; it
 ;; says so, and goes to chase.
 func sees (s) {
-    val me = T[s]
+    val me = objs.T[s]
     set me.threshold = 0                ;; any shot wakes it
-    val who = S[me.sector].heard
-    val seen = if who && who.slot && has(who.flags, MF.shootable) {
+    val who = world.S[me.sector].heard
+    val seen = if who && who.slot && has(who.flags, objs.MF.shootable) {
         set me.target = who
-        !has(flags(s), MF.ambush) || sight.check_sight(s, target(s)) || look_for_players(s, false)
+        !has(flags(s), objs.MF.ambush) || sight.check_sight(s, objs.target(s)) || look_for_players(s, false)
     } else {
         look_for_players(s, false)
     }
@@ -420,12 +412,12 @@ func turn (me) {
 ;; looks again if it lost its target, attacks if it can (melee, else
 ;; missile by chance), else walks; now and then it growls.
 func hunt (s) {
-    val me = T[s]
+    val me = objs.T[s]
     if me.reactiontime != 0 {
         set me.reactiontime -= 1
     }
     if me.threshold != 0 {
-        if `:boolean gameversion > exe_doom_1_2` && ((target(s) == nil) || (me.target.health <= 0)) {
+        if `:boolean gameversion > exe_doom_1_2` && ((objs.target(s) == nil) || (me.target.health <= 0)) {
             set me.threshold = 0
         } else {
             set me.threshold -= 1
@@ -434,14 +426,14 @@ func hunt (s) {
     if me.movedir < 8 {
         turn(me)
     }
-    val t = target(s)
+    val t = objs.target(s)
     val skill = `:boolean gameskill != sk_nightmare && !fastparm`
     ifs {
-        (t == nil) || !has(flags(t), MF.shootable) => {
+        (t == nil) || !has(flags(t), objs.MF.shootable) => {
             if look_for_players(s, true) => nil => :lost
         }
-        has(flags(s), MF.justattacked) => {
-            set_flags(s, bit.and(flags(s), bit.not(MF.justattacked)))
+        has(flags(s), objs.MF.justattacked) => {
+            set_flags(s, bit.and(flags(s), bit.not(objs.MF.justattacked)))
             if skill {
                 new_chase_dir(s)
             }
@@ -454,7 +446,7 @@ func hunt (s) {
         (tb.kind(s).rows.missile != 0)
             && !((me.movecount != 0) && `:boolean gameskill < sk_nightmare && !fastparm`)
             && check_missile_range(s) => {
-            set_flags(s, bit.or(flags(s), MF.justattacked))
+            set_flags(s, bit.or(flags(s), objs.MF.justattacked))
             :missile
         }
         `:boolean netgame` && (me.threshold == 0) && !sight.check_sight(s, t) && look_for_players(s, true) => nil
@@ -485,12 +477,12 @@ func follow (s, what) {
 ;; A_FaceTarget: the monster turns to its target (with a random error
 ;; for a target in shadow), out of ambush.
 func face_target (s) {
-    val t = target(s)
+    val t = objs.target(s)
     if t != nil {
-        set_flags(s, bit.and(flags(s), bit.not(MF.ambush)))
-        val me = T[s]
-        set me.angle = map.toward(me, T[t])
-        if objs.has(t, MF.shadow) {
+        set_flags(s, bit.and(flags(s), bit.not(objs.MF.ambush)))
+        val me = objs.T[s]
+        set me.angle = map.toward(me, objs.T[t])
+        if objs.has(t, objs.MF.shadow) {
             set me.angle += bit.shl(rnd.sub(), 21)
         }
     }
@@ -514,7 +506,7 @@ func xscream (s) {
 
 ;; A_Fall: the corpse can be walked over.
 func fall (s) {
-    set_flags(s, bit.and(flags(s), bit.not(MF.solid)))
+    set_flags(s, bit.and(flags(s), bit.not(objs.MF.solid)))
 }
 
 `EN_NOISE = $noise_alert; a_inc(EN_NOISE);`
@@ -538,7 +530,7 @@ tb.acts([
     scream              = scream,
     xscream             = xscream,
     fall                = fall,
-    target              = target,
+    target              = objs.target,
     DI_NODIR            = DI_NODIR,
     XSPEED              = XSPEED,
     YSPEED              = YSPEED,

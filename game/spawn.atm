@@ -14,15 +14,16 @@
 ;; of a player, a pointer to one of C.
 
 import bit
-val fx = import "../fx.atm"
+
+val fx    = import "../fx.atm"
 import "thinkers.atm"
-val pls = import "players.atm"
-val objs = import "objs.atm"
+val pls   = import "players.atm"
+val objs  = import "objs.atm"
 val world = import "world.atm"
-val rnd = import "random.atm"
-val map = import "map.atm"
-val rows = import "rows.atm"
-val tb = import "table.atm"
+val rnd   = import "random.atm"
+val map   = import "map.atm"
+val rows  = import "rows.atm"
+val tb    = import "table.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -55,13 +56,7 @@ mobj_t* P_SpawnMobj (fixed_t x, fixed_t y, fixed_t z, mobjtype_t type) {
 }
 ```
 
-val S = world.S
-val T = objs.T
-val MF = objs.MF
-val MT = tb.MT
-val PL = pls.PL
 val FRACBITS = 16
-val FRACUNIT = fx.unit
 val ONFLOORZ   = `:number.integer ONFLOORZ`
 val ONCEILINGZ = `:number.integer ONCEILINGZ`
 
@@ -103,8 +98,8 @@ func thing (x, y, z, kind) {
     set me.frame = r.frame
     ;; in its block and its sector, between their heights
     map.set_position(me, `:atmos a_ptr(NEW)`)
-    set me.floorz = S[me.sector].floor
-    set me.ceilingz = S[me.sector].ceiling
+    set me.floorz = world.S[me.sector].floor
+    set me.ceilingz = world.S[me.sector].ceiling
     set me.z = ifs {
         z == ONFLOORZ   => me.floorz
         z == ONCEILINGZ => me.ceilingz - me.height
@@ -152,8 +147,8 @@ func map_thing (t) {
             }
             val k = tb.KINDS[i]
             ifs {
-                `:boolean deathmatch` && has(k, MF.notdmatch) => {}
-                `:boolean nomonsters` && ((i == MT.skull) || has(k, MF.countkill)) => {}
+                `:boolean deathmatch` && has(k, objs.MF.notdmatch) => {}
+                `:boolean nomonsters` && ((i == tb.MT.skull) || has(k, objs.MF.countkill)) => {}
                 else => map_born(t, i)
             }
         }
@@ -162,24 +157,24 @@ func map_thing (t) {
 
 ;; The thing `t` of the map, of the kind `i`, is born.
 func map_born (t, i) {
-    val z = if has(tb.KINDS[i], MF.spawnceiling) => ONCEILINGZ => ONFLOORZ
-    val s = thing(t.x * FRACUNIT, t.y * FRACUNIT, z, i)
-    val me = T[s]
+    val z = if has(tb.KINDS[i], objs.MF.spawnceiling) => ONCEILINGZ => ONFLOORZ
+    val s = thing(t.x * fx.unit, t.y * fx.unit, z, i)
+    val me = objs.T[s]
     val options = t.options
     set me.spawnpoint = [x = t.x, y = t.y, angle = t.angle, type = t.kind, options = options]
     if me.tics > 0 {
         ;; the things of the map do not all move at once
         set me.tics = 1 + (random() % me.tics)
     }
-    if has(me, MF.countkill) {
+    if has(me, objs.MF.countkill) {
         `totalkills++;`
     }
-    if has(me, MF.countitem) {
+    if has(me, objs.MF.countitem) {
         `totalitems++;`
     }
     set me.angle = eighth(t.angle)
     if `:boolean $options:int & MTF_AMBUSH` {
-        objs.set_flags(s, MF.ambush)
+        objs.set_flags(s, objs.MF.ambush)
     }
 }
 
@@ -200,19 +195,19 @@ func player (mt) {
     val t = `:number.integer MTP($mt:pointer)->type`
     if (t != 0) && `:boolean playeringame[$t:int - 1]` {
         val p = t - 1
-        if PL[p].playerstate == :reborn {
+        if pls.PL[p].playerstate == :reborn {
             pls.reborn(p)
         }
-        val s = thing(`:number.integer MTP($mt:pointer)->x << FRACBITS`, `:number.integer MTP($mt:pointer)->y << FRACBITS`, ONFLOORZ, MT.player)
+        val s = thing(`:number.integer MTP($mt:pointer)->x << FRACBITS`, `:number.integer MTP($mt:pointer)->y << FRACBITS`, ONFLOORZ, tb.MT.player)
         ;; the colors of the other players
         if t > 1 {
             objs.set_flags(s, `:number.integer ($t:int - 1) << MF_TRANSSHIFT`)
         }
-        set T[s].angle = eighth(`:number.integer MTP($mt:pointer)->angle`)
-        val pl = PL[p]                      ;; the new life
+        set objs.T[s].angle = eighth(`:number.integer MTP($mt:pointer)->angle`)
+        val pl = pls.PL[p]                      ;; the new life
         `MO($s:int)->player = &players[$p:int];`
-        set T[s].player = p
-        set T[s].health = pl.health
+        set objs.T[s].player = p
+        set objs.T[s].health = pl.health
         `players[$p:int].mo = MO($s:int);`
         set pl.mo = s
         set pl.playerstate = :live
@@ -245,8 +240,8 @@ func shorter (s) {
 
 ;; P_SpawnPuff: the puff of a shot that hit a wall (smaller in melee).
 func puff (x, y, z) {
-    val s = thing(x, y, splash_z(z), MT.puff)
-    set T[s].momz = FRACUNIT
+    val s = thing(x, y, splash_z(z), tb.MT.puff)
+    set objs.T[s].momz = fx.unit
     shorter(s)
     if `:boolean attackrange == MELEERANGE` {
         to_row(s, :puff.3)
@@ -256,8 +251,8 @@ func puff (x, y, z) {
 ;; P_SpawnBlood: the blood of a shot that hit a thing (less for less
 ;; damage).
 func blood (x, y, z, damage) {
-    val s = thing(x, y, splash_z(z), MT.blood)
-    set T[s].momz = 2 * FRACUNIT
+    val s = thing(x, y, splash_z(z), tb.MT.blood)
+    set objs.T[s].momz = 2 * fx.unit
     shorter(s)
     ifs {
         (damage <= 12) && (damage >= 9) => { to_row(s, :blood.2) }

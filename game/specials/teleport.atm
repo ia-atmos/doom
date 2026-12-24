@@ -4,15 +4,15 @@
 ;; landing of a sector of its tag, where it kills what is there, with a
 ;; fog at both ends.
 
-val fx = import "../../fx.atm"
+val fx       = import "../../fx.atm"
 val thinkers = import "../thinkers.atm"
-val pls = import "../players.atm"
-val objs = import "../objs.atm"
-val collide = import "../collide.atm"
-val birth = import "../spawn.atm"
-val sectors = import "sectors.atm"
-val tb = import "../table.atm"
-val sounds = import "../sound.atm"
+val pls      = import "../players.atm"
+val objs     = import "../objs.atm"
+val collide  = import "../collide.atm"
+val birth    = import "../spawn.atm"
+val sectors  = import "sectors.atm"
+val tb       = import "../table.atm"
+val sounds   = import "../sound.atm"
 
 ```:prelude.c
 #include "doomstat.h"
@@ -23,11 +23,7 @@ val sounds = import "../sound.atm"
 #include "tables.h"
 ```
 
-val T = objs.T
-val MF = objs.MF
-val MT = tb.MT
 val FRACUNIT = `:number.integer FRACUNIT`
-val FOG = MT.tfog
 
 ;; The landing of the tag `t` (its slot), or nil: in the first sector of
 ;; the tag that has one, the first in the order of the thinkers.
@@ -35,13 +31,13 @@ func landing (t) {
     var sec = sectors.tagged(t, -1)
     loop {
         if sec < 0 {
-            return(nil)
+            return nil
         }
         val m = thinkers.find_thing(\(s) {
-            (T[s].kind == MT.teleportman) && (T[s].sector == sec)
+            (objs.T[s].kind == tb.MT.teleportman) && (objs.T[s].sector == sec)
         })
         if m {
-            return(m)
+            return m
         }
         set sec = sectors.tagged(t, sec)
     }
@@ -49,7 +45,7 @@ func landing (t) {
 
 ;; A fog at (x, y, z), with its sound.
 func fog (x, y, z) {
-    val s = birth.thing(x, y, z, FOG)
+    val s = birth.thing(x, y, z, tb.MT.tfog)
     sounds.thing(s, :telept)
 }
 
@@ -57,41 +53,40 @@ func fog (x, y, z) {
 ;; went. A missile does not go, nor one that comes from behind (which so
 ;; can leave the teleport).
 func go (l, side, s) {
-    if objs.has(s, MF.missile) || (side == 1) {
-        return(false)
+    if objs.has(s, objs.MF.missile) || (side == 1) {
+        return false
     }
     val m = landing(`:number.integer lines[$l:int].tag`)
     if m == nil {
-        return(false)
+        return false
     }
-    val oldx = T[s].x
-    val oldy = T[s].y
-    val oldz = T[s].z
-    val x = T[m].x
-    val y = T[m].y
+    val oldx = objs.T[s].x
+    val oldy = objs.T[s].y
+    val oldz = objs.T[s].z
+    val x = objs.T[m].x
+    val y = objs.T[m].y
     if !collide.teleport_move(s, x, y) {
-        return(false)
+        return false
     }
     ;; the first executable of Final Doom leaves the height
-    val me = T[s]
+    val me = objs.T[s]
     if `:boolean gameversion != exe_final` {
         set me.z = me.floorz
     }
     val pl = pls.of(s)
     if pl {
-        set pl.viewz = T[s].z + pl.viewheight
+        set pl.viewz = objs.T[s].z + pl.viewheight
     }
     fog(oldx, oldy, oldz)
-    val an = fx.ushr(T[m].angle, `:number.integer ANGLETOFINESHIFT`)
+    val an = fx.ushr(objs.T[m].angle, `:number.integer ANGLETOFINESHIFT`)
     fog(x + (20 * `:number.integer finecosine[$an:int]`), y + (20 * `:number.integer finesine[$an:int]`),
-        T[s].z)
+        objs.T[s].z)
     if pl {
-        set T[s].reactiontime = 18      ;; a stop
+        set objs.T[s].reactiontime = 18      ;; a stop
     }
-    set me.angle = T[m].angle
+    set me.angle = objs.T[m].angle
     objs.stop(s)
     true
 }
-
 
 [ go = go ]

@@ -13,12 +13,13 @@
 ;; them is not `listed`: no line stops it, and it never ends. A door line
 ;; used in its sector changes it (doors.atm).
 
-import bit
+import bit, is
+
 import "../thinkers.atm"
 val sectors = import "sectors.atm"
-val movers = import "movers.atm"
-val world = import "../world.atm"
-val sounds = import "../sound.atm"
+val movers  = import "movers.atm"
+val world   = import "../world.atm"
+val sounds  = import "../sound.atm"
 
 ```:prelude.c
 #include "r_state.h"
@@ -28,15 +29,13 @@ val sounds = import "../sound.atm"
 ```
 
 ;; The types of ceilings, in the order of C (ceiling_e).
-val KINDS = &[:lowerToFloor, :raiseToHighest, :lowerAndCrush, :crushAndRaise,
+pin KINDS = &[:lowerToFloor, :raiseToHighest, :lowerAndCrush, :crushAndRaise,
               :fastCrushAndRaise, :silentCrushAndRaise]
 
 val FRACUNIT = `:number.integer FRACUNIT`
 val SPEED = `:number.integer CEILSPEED`
-val S = world.S
-func floor (s)       { S[s].floor }
-func ceiling (s)     { S[s].ceiling }
-val sound = sounds.sector
+func floor (s)       { world.S[s].floor }
+func ceiling (s)     { world.S[s].ceiling }
 
 ;; The ceiling goes to the height `dest`: :ok, :crushed or :pastdest.
 func plane (r, dest, crush, dir) {
@@ -46,7 +45,7 @@ func plane (r, dest, crush, dir) {
 ;; The sound of a ceiling that moves, every 8 tics, but the silent one.
 func grind (r) {
     if (r.kind != :silentCrushAndRaise) && (bit.and(`:number.integer leveltime`, 7) == 0) {
-        sound(r.sector, :stnmov)
+        sounds.sector(r.sector, :stnmov)
     }
 }
 
@@ -67,9 +66,9 @@ task Ceiling (r) {
                     movers.finish(r)
                     goto ::ended::
                 }
-                (k == :silentCrushAndRaise) || (k == :fastCrushAndRaise) || (k == :crushAndRaise) => {
+                is.in(k, &[:silentCrushAndRaise, :fastCrushAndRaise, :crushAndRaise]) => {
                     if k == :silentCrushAndRaise {
-                        sound(r.sector, :pstop)
+                        sounds.sector(r.sector, :pstop)
                     }
                     goto ::down::
                 }
@@ -86,23 +85,23 @@ task Ceiling (r) {
         val k = r.kind
         ifs {
             res == :pastdest => ifs {
-                (k == :silentCrushAndRaise) || (k == :crushAndRaise) || (k == :fastCrushAndRaise) => {
+                is.in(k, &[:silentCrushAndRaise, :crushAndRaise, :fastCrushAndRaise]) => {
                     if k == :silentCrushAndRaise {
-                        sound(r.sector, :pstop)
+                        sounds.sector(r.sector, :pstop)
                     }
                     if k != :fastCrushAndRaise {
                         set r.speed = SPEED
                     }
                     goto ::up::
                 }
-                ((k == :lowerAndCrush) || (k == :lowerToFloor)) && r.listed => {
+                is.in(k, &[:lowerAndCrush, :lowerToFloor]) && r.listed => {
                     movers.finish(r)
                     goto ::ended::
                 }
                 else => nil
             }
             res == :crushed => {
-                if (k == :silentCrushAndRaise) || (k == :crushAndRaise) || (k == :lowerAndCrush) {
+                if is.in(k, &[:silentCrushAndRaise, :crushAndRaise, :lowerAndCrush]) {
                     set r.speed = SPEED // 8
                 }
             }
@@ -127,7 +126,7 @@ func stop (t, halt) {
 ;; the line `l`; true if one started.
 func tagged (l, k) {
     val t = sectors.tag_of(l)
-    val crusher = (k == :silentCrushAndRaise) || (k == :crushAndRaise)
+    val crusher = is.in(k, &[:silentCrushAndRaise, :crushAndRaise])
     if crusher || (k == :fastCrushAndRaise) {
         stop(t, false)
     }

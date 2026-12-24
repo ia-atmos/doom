@@ -65,7 +65,7 @@ static int ob_make (int kind, int player, int x, int y) {
 ```
 
 ;; The flags of a thing (mobjflag_t).
-val MF = &[
+pin MF = &[
     special = `:number.integer MF_SPECIAL`, solid = `:number.integer MF_SOLID`,
     shootable = `:number.integer MF_SHOOTABLE`,
     nosector = `:number.integer MF_NOSECTOR`,
@@ -85,7 +85,7 @@ val MF = &[
     notdmatch = `:number.integer MF_NOTDMATCH`,
 ]
 
-val T = []
+pin T = []
 
 ;; A thing with nothing. `target`: who it is after (or who shot it, for a
 ;; missile); `tracer`: who a missile follows; `player`: its number, if it
@@ -139,7 +139,7 @@ func gone (s) {
 
 ;; A level starts, or a game is loaded: all of them go.
 func clear () {
-    val slots = []
+    pin slots = []
     loop s, _ in iter.kv(T) {
         set slots[+] = s
     }
@@ -153,8 +153,8 @@ func clear () {
 ;; The corpses of the players that came back (their records), the oldest
 ;; first (game.atm); and the items taken, [spot, time], which come back in
 ;; deathmatch 2 (rows.atm takes them down, things.atm brings them back).
-val BODIES = []
-val ITEMS  = []
+pin BODIES = []
+pin ITEMS  = []
 func empty () {
     vector.clear(BODIES)
     vector.clear(ITEMS)
@@ -195,7 +195,7 @@ func clear_flags (s, f) { set T[s].flags = bit.and(T[s].flags, bit.not(f)) }
 func nowhere () {
     val s = `:number.integer th_find(&ob_nowhere)`
     if s != -1 {
-        return(s)
+        return s
     }
     val n = `:number.integer th_add(&ob_nowhere)`
     set T[n] = new()

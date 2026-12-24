@@ -11,17 +11,18 @@
 ;;
 ;; A thing is its slot, and a record by it (objs.atm).
 
-import bit
-val fx = import "../fx.atm"
+import bit, math
+
+val fx      = import "../fx.atm"
 import "thinkers.atm"
-val pls = import "players.atm"
-val objs = import "objs.atm"
-val world = import "world.atm"
-val map = import "map.atm"
+val pls     = import "players.atm"
+val objs    = import "objs.atm"
+val world   = import "world.atm"
+val map     = import "map.atm"
 val collide = import "collide.atm"
-val tb = import "table.atm"
-val rows = import "rows.atm"
-val sounds = import "sound.atm"
+val tb      = import "table.atm"
+val rows    = import "rows.atm"
+val sounds  = import "sound.atm"
 
 ```:prelude.c
 #include "p_local.h"
@@ -29,36 +30,29 @@ val sounds = import "sound.atm"
 #include "s_sound.h"
 ```
 
-val S = world.S
-val T = objs.T
-val MF = objs.MF
-val FRACUNIT  = fx.unit
-val MAXMOVE   = 30 * FRACUNIT
+val MAXMOVE   = 30 * fx.unit
 val STOPSPEED = 0x1000
 val FRICTION  = 0xe800
-val GRAVITY   = FRACUNIT
-val FLOATSPEED = 4 * FRACUNIT
-
+val FLOATSPEED = 4 * fx.unit
 
 func has (fl, f) { bit.and(fl, f) != 0 }
-func flags (s) { T[s].flags }
-func clamp (v, m) { ifs { v > m => m ; v < -m => -m ; else => v } }
+func flags (s) { objs.T[s].flags }
 
 ;; P_XYMovement: the move of the thing `s` by its momentum in x and y.
 func xy_movement (s) {
-    val me = T[s]
+    val me = objs.T[s]
     if (me.momx == 0) && (me.momy == 0) {
         ;; a lost soul at rest: its flight is over
-        if has(flags(s), MF.skullfly) {
-            objs.clear_flags(s, MF.skullfly)
+        if has(flags(s), objs.MF.skullfly) {
+            objs.clear_flags(s, objs.MF.skullfly)
             objs.stop(s)
             rows.show(s, tb.kind(s).rows.spawn)
         }
-        return(nil)
+        return nil
     }
     val player = pls.of(s)
-    set me.momx = clamp(me.momx, MAXMOVE)
-    set me.momy = clamp(me.momy, MAXMOVE)
+    set me.momx = math.clamp(me.momx, -MAXMOVE, MAXMOVE)
+    set me.momy = math.clamp(me.momy, -MAXMOVE, MAXMOVE)
 
     ;; in steps of at most half the greatest speed
     var xmove = me.momx
@@ -67,24 +61,24 @@ func xy_movement (s) {
         var tx = 0
         var ty = 0
         if (xmove > (MAXMOVE // 2)) || (ymove > (MAXMOVE // 2)) {
-            set tx = T[s].x + (xmove // 2)
-            set ty = T[s].y + (ymove // 2)
+            set tx = objs.T[s].x + (xmove // 2)
+            set ty = objs.T[s].y + (ymove // 2)
             set xmove = bit.shr(xmove, 1)
             set ymove = bit.shr(ymove, 1)
         } else {
-            set tx = T[s].x + xmove
-            set ty = T[s].y + ymove
+            set tx = objs.T[s].x + xmove
+            set ty = objs.T[s].y + ymove
             set xmove = 0
             set ymove = 0
         }
         if !collide.try_move(s, tx, ty) {
             ifs {
                 player => collide.slide_move(s)
-                has(flags(s), MF.missile) => {
+                has(flags(s), objs.MF.missile) => {
                     ;; into the sky, it vanishes
                     if `:boolean ceilingline && ceilingline->backsector && ceilingline->backsector->ceilingpic == skyflatnum` {
                         rows.remove(s)
-                        return(nil)
+                        return nil
                     }
                     rows.explode(s)
                 }
@@ -99,15 +93,15 @@ func xy_movement (s) {
 
     ;; the friction
     ifs {
-        has(flags(s), MF.missile + MF.skullfly) => {}                   ;; never for these
+        has(flags(s), objs.MF.missile + objs.MF.skullfly) => {}                   ;; never for these
         me.z > me.floorz => {}             ;; in the air
-        has(flags(s), MF.corpse) && sliding(me)
-            && (me.floorz != S[me.sector].floor) => {}
+        has(flags(s), objs.MF.corpse) && sliding(me)
+            && (me.floorz != world.S[me.sector].floor) => {}
         stopping(me, player) => {
             ;; the player stops running
             if player {
                 val mo = player.mo
-                val st = T[mo].row - tb.at(:play.run.1)
+                val st = objs.T[mo].row - tb.at(:play.run.1)
                 if (st >= 0) && (st < 4) {                      ;; it runs: it stands
                     rows.show(mo, tb.at(:play.1))
                 }
@@ -124,7 +118,7 @@ func xy_movement (s) {
 
 ;; A corpse that slides fast (off a step, it keeps sliding).
 func sliding (me) {
-    val q = FRACUNIT // 4
+    val q = fx.unit // 4
     (me.momx > q) || (me.momx < -q) || (me.momy > q) || (me.momy < -q)
 }
 
@@ -137,20 +131,20 @@ func stopping (me, player) {
 
 ;; P_ZMovement: the move of the thing `s` in z.
 func z_movement (s) {
-    val me = T[s]
+    val me = objs.T[s]
     ;; a player below the floor: its view goes down, and comes back
     if (me.player != nil) && (me.z < me.floorz) {
         val pl = pls.of(s)
-        set pl.viewheight -= T[s].floorz - T[s].z
+        set pl.viewheight -= objs.T[s].floorz - objs.T[s].z
         set pl.deltaviewheight = bit.shr(`:number.integer VIEWHEIGHT` - pl.viewheight, 3)
     }
     set me.z += me.momz
 
     ;; a floater goes to the height of its target
-    val t = if has(flags(s), MF.float) && !has(flags(s), MF.skullfly + MF.infloat) => objs.target(s) => nil
+    val t = if has(flags(s), objs.MF.float) && !has(flags(s), objs.MF.skullfly + objs.MF.infloat) => objs.target(s) => nil
     if t != nil {
-        val dist = map.apart(me, T[t])
-        val delta = T[t].z + bit.shr(me.height, 1) - me.z
+        val dist = map.apart(me, objs.T[t])
+        val delta = objs.T[t].z + bit.shr(me.height, 1) - me.z
         ifs {
             (delta < 0) && (dist < -(delta * 3)) => { set me.z -= FLOATSPEED }
             (delta > 0) && (dist < (delta * 3))  => { set me.z += FLOATSPEED }
@@ -159,32 +153,33 @@ func z_movement (s) {
     }
 
     ;; the floor, or the gravity
-    if me.z <= me.floorz {
-        ;; a lost soul bounces (in Ultimate, before the floor stops it)
-        val correct = `:boolean gameversion >= exe_ultimate`
-        if correct && has(flags(s), MF.skullfly) {
-            set me.momz = -me.momz
-        }
-        if me.momz < 0 {
-            if (me.momz < (-8 * GRAVITY)) && (me.player != nil) {
-                ;; a hard landing
-                val pl = pls.of(s)
-                set pl.deltaviewheight = bit.shr(me.momz, 3)
-                sounds.thing(s, :oof)
+    ifs {
+        me.z <= me.floorz => {
+            ;; a lost soul bounces (in Ultimate, before the floor stops it)
+            val correct = `:boolean gameversion >= exe_ultimate`
+            if correct && has(flags(s), objs.MF.skullfly) {
+                set me.momz = -me.momz
             }
-            set me.momz = 0
+            if me.momz < 0 {
+                if (me.momz < (-8 * fx.unit)) && (me.player != nil) {
+                    ;; a hard landing
+                    val pl = pls.of(s)
+                    set pl.deltaviewheight = bit.shr(me.momz, 3)
+                    sounds.thing(s, :oof)
+                }
+                set me.momz = 0
+            }
+            set me.z = me.floorz
+            if !correct && has(flags(s), objs.MF.skullfly) {
+                set me.momz = -me.momz
+            }
+            if has(flags(s), objs.MF.missile) && !has(flags(s), objs.MF.noclip) {
+                rows.explode(s)
+                return nil
+            }
         }
-        set me.z = me.floorz
-        if !correct && has(flags(s), MF.skullfly) {
-            set me.momz = -me.momz
-        }
-        if has(flags(s), MF.missile) && !has(flags(s), MF.noclip) {
-            rows.explode(s)
-            return(nil)
-        }
-    } else {
-        if !has(flags(s), MF.nogravity) {
-            set me.momz = if me.momz == 0 => (-2 * GRAVITY) => (me.momz - GRAVITY)
+        !has(flags(s), objs.MF.nogravity) => {
+            set me.momz = if me.momz == 0 => (-2 * fx.unit) => (me.momz - fx.unit)
         }
     }
 
@@ -194,10 +189,10 @@ func z_movement (s) {
             set me.momz = 0
         }
         set me.z = me.ceilingz - me.height
-        if has(flags(s), MF.skullfly) {
+        if has(flags(s), objs.MF.skullfly) {
             set me.momz = -me.momz        ;; the skull slammed
         }
-        if has(flags(s), MF.missile) && !has(flags(s), MF.noclip) {
+        if has(flags(s), objs.MF.missile) && !has(flags(s), objs.MF.noclip) {
             rows.explode(s)
         }
     }
@@ -205,16 +200,16 @@ func z_movement (s) {
 
 ;; The moves of the thing `s` at a tic: true if it went (removed).
 func step (s) {
-    val me = T[s]
-    if (me.momx != 0) || (me.momy != 0) || has(me.flags, MF.skullfly) {
+    val me = objs.T[s]
+    if (me.momx != 0) || (me.momy != 0) || has(me.flags, objs.MF.skullfly) {
         xy_movement(s)
         if me.slot == nil {
-            return(true)
+            return true
         }
     }
     if (me.momz != 0) || (me.z != me.floorz) {
         z_movement(s)
-        return(me.slot == nil)
+        return me.slot == nil
     }
     false
 }

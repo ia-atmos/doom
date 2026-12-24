@@ -13,9 +13,9 @@
 ;; (DEH_Changed).
 
 import iter, to, data, io
+
 import "thinkers.atm"
 val info = import "info.atm"
-
 val objs = import "objs.atm"
 
 ```:prelude.c
@@ -157,7 +157,6 @@ func name (t) {
 }
 
 val AMMO = indices(info.ammo)
-val T = objs.T
 
 ;; The number of each kind of thing in C (mobjtype_t): MT.player.
 val MT = indices(info.order)
@@ -195,18 +194,18 @@ func sound (t) {
 ;; first rows of its phases by their indices (0: none), and its sounds by
 ;; their tags (nil: none).
 ;; Made once by `fill`, from game/info.atm.
-val ROWS  = []
-val KINDS = []
-val WEAPONS = []    ;; by weapontype_t: [ammo, up, down, ready, atk, flash], indices
-val SOUNDS = []     ;; by sfxenum_t: [name, priority, link (nil: none), pitch, volume]
-val DOOMED = []     ;; the first kind of each number of the map (doomednum)
+pin ROWS  = []
+pin KINDS = []
+pin WEAPONS = []    ;; by weapontype_t: [ammo, up, down, ready, atk, flash], indices
+pin SOUNDS = []     ;; by sfxenum_t: [name, priority, link (nil: none), pitch, volume]
+pin DOOMED = []     ;; the first kind of each number of the map (doomednum)
 
 ;; What a patch changed of the play, and not only of its numbers: the rows
 ;; with another next row or another action (row -> true), and if a weapon
 ;; has other rows (`weapon`). The monsters and the weapons that are tasks
 ;; have the order and the actions of info.atm in their code, so one that
 ;; changed goes by the table (monsters/kinds.atm, weapons.atm).
-val CHANGED = []
+pin CHANGED = []
 
 ;; The index of the row of the tag `t` (:poss.stnd.1).
 func at (t) {
@@ -215,17 +214,17 @@ func at (t) {
 
 ;; The row of the thing `s`, by its index.
 func state (s) {
-    T[s].row
+    objs.T[s].row
 }
 
 ;; The kind of the thing `s`.
 func kind (s) {
-    KINDS[T[s].kind]
+    KINDS[objs.T[s].kind]
 }
 
 ;; The actions of the rows of the things, by their tags: f(s), which the
 ;; modules of the monsters and of the weapons give (`acts`).
-val ACTS = []
+pin ACTS = []
 func acts (t) {
     loop k, f in iter.kv(t) {
         set ACTS[k] = f
@@ -246,7 +245,7 @@ func act (st, s) {
 func patch () {
     val p = `:number.integer M_CheckParmWithArgs("-patch", 1)`
     if p == 0 {
-        return([rows=[], kinds=[]])
+        return [rows=[], kinds=[]]
     }
     val path = `:bytes myargv[$p:int + 1]`
     val f = io.open(path)
@@ -260,7 +259,7 @@ func patch () {
 ;; The table `a` with the fields of `b` (nil: none) over it.
 func over (a, b) {
     if b == nil {
-        return(a)
+        return a
     }
     val c = []
     loop k, x in a {
@@ -276,7 +275,7 @@ func over (a, b) {
 ;; in ROWS, KINDS and WEAPONS. The values are those of the table (indices,
 ;; bits). The row 966 is out of the table of DeHackEd: its fields fall on
 ;; the first weapon (DEH_FrameOverflow).
-val DEH_ROW = [
+pin DEH_ROW = &[
     .[:sprite_number]    = [:sprite],
     .[:sprite_subnumber] = [:frame],
     .[:duration]         = [:tics],
@@ -284,7 +283,7 @@ val DEH_ROW = [
     .[:unknown_1]        = [:misc1],
     .[:unknown_2]        = [:misc2],
 ]
-val DEH_KIND = [
+pin DEH_KIND = &[
     .[:id]                  = [:doomednum],
     .[:initial_frame]       = [:rows, :spawn],
     .[:hit_points]          = [:health],
@@ -310,7 +309,7 @@ val DEH_KIND = [
     .[:respawn_frame]       = [:rows, :raise],
 ]
 
-val DEH_WEAPON = [
+pin DEH_WEAPON = &[
     .[:ammo_type]      = [:ammo],  .[:duration]    = [:ammo],
     .[:deselect_frame] = [:up],    .[:codep_frame] = [:up],
     .[:select_frame]   = [:down],  .[:next_frame]  = [:down],
@@ -319,7 +318,7 @@ val DEH_WEAPON = [
     .[:firing_frame]   = [:flash],
 ]
 
-val DEH_SFX = [.[:value] = [:priority], .[:zero_2] = [:pitch], .[:zero_3] = [:volume]]
+pin DEH_SFX = &[.[:value] = [:priority], .[:zero_2] = [:pitch], .[:zero_3] = [:volume]]
 
 ;; The tag of the sound of the index `i` (nil for none).
 func sound_tag (i) {

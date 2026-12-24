@@ -10,6 +10,7 @@
 ;; D_RunFrame, of d_main.c.
 
 import math
+
 val rnd = import "game/random.atm"
 
 ```:prelude.c
@@ -68,8 +69,8 @@ static int wipe_clock (int t) {
 }
 ```
 
-val WIPE_H    = 200     ;; the height of the screen
-val WIPE_COLS = 160     ;; the columns, 2 pixels wide
+val HEIGHT = 200    ;; of the screen
+val COLS   = 160    ;; the columns, 2 pixels wide
 
 ;; A column waits `wait` steps, and then falls: slow at first, 1 row
 ;; more at each step, and then 8 rows per step.
@@ -80,10 +81,10 @@ task Column (col, wait) {
     var y = 0
     loop on :wipe.step {
         val dy = if y < 16 => y+1 => 8
-        val y1 = math.min(y+dy, WIPE_H)
+        val y1 = math.min(y+dy, HEIGHT)
         `wipe_column(a_dbl($col), a_dbl($y), a_dbl($y1));`
         set y = y1
-        until y >= WIPE_H
+        until y >= HEIGHT
     }
 }
 
@@ -97,10 +98,10 @@ task Wipe () {
     pin cols = tasks()
     var wait = rnd.rest() % 16
     spawn @cols Column(0, wait)
-    loop col in (1, 2*WIPE_COLS) {
+    loop col in (1, 2*COLS) {
         val r = (rnd.rest() % 3) - 1
         set wait = math.max(0, math.min(15, wait-r))
-        if col < WIPE_COLS {
+        if col < COLS {
             spawn @cols Column(col, wait)
         }
     }
@@ -108,7 +109,7 @@ task Wipe () {
     ;; At each frame, one step per tic of the clock. The menu is drawn
     ;; even on top of a wipe.
     spawn {
-        loop on :frame {
+        loop on :frame {              ;; idiom-ok step-on-clock: a step of the drawing
             val now = `:number wipe_clock(a_dbl($t))`
             loop in (now - t) {
                 emit :wipe.step
