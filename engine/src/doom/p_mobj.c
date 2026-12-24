@@ -24,6 +24,7 @@
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "r_state.h"
 #include "sounds.h"
 
 #include "st_stuff.h"
@@ -572,6 +573,29 @@ P_SpawnMobj
 }
 
 
+// FIX of the port (doc/bugs.md, bug 4): nothing refers to a thing that
+// goes, whose memory is freed.
+static void P_ForgetMobj (mobj_t* mobj)
+{
+    thinker_t*	th;
+    int		i;
+
+    for (th = P_FirstThinker(); th != NULL; th = P_NextThinker(th))
+    {
+	if (th->function.acp1 == (actionf_p1) P_MobjThinker)
+	{
+	    mobj_t* mo = (mobj_t*) th;
+	    if (mo->target == mobj) mo->target = NULL;
+	    if (mo->tracer == mobj) mo->tracer = NULL;
+	}
+    }
+    mobj->target = mobj->tracer = NULL;
+    for (i = 0; i < MAXPLAYERS; i++)
+	if (players[i].attacker == mobj) players[i].attacker = NULL;
+    for (i = 0; i < numsectors; i++)
+	if (sectors[i].soundtarget == mobj) sectors[i].soundtarget = NULL;
+}
+
 //
 // P_RemoveMobj
 //
@@ -603,6 +627,8 @@ void P_RemoveMobj (mobj_t* mobj)
     // stop any playing sound
     S_StopSound (mobj);
     
+    P_ForgetMobj (mobj);
+
     // free block
     P_RemoveThinker ((thinker_t*)mobj);
 }

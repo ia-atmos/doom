@@ -77,21 +77,26 @@ func table (s, st0) {
 ;; (a birth, a load), then :on.
 val PLAYED = []
 
-;; The actions that run (one may hurt another monster, which then runs its
-;; own): [slot, event], the event that waits for the action to return.
-val RUNS = []
-
 ;; The event `e` to the task of the monster `s`.
 func tell (s, e) { `{ a_inc($e); th_emit_v($s:int, $e); }` }
 
-;; Calls the action `f` of the monster `s`: its result. The event that came
-;; to the monster while it ran goes to it now.
+;; How many actions of each monster run (one may hurt another monster, whose
+;; own may hurt the first), and if one of them set a row on it.
+val ACTING = []
+val MOVED  = []
+
+;; Calls the action `f` of the monster `s`: its result. If a row was set on
+;; it while it ran, its life goes on from the row that is on.
 func act (s, f) {
-    set RUNS[+] = [slot = s, event = nil]
+    val me = T[s]
+    set ACTING[s] = (ACTING[s] || 0) + 1
     val r = f(s)
-    val e = vector.remove(RUNS, #RUNS - 1).event
-    if e {
-        tell(s, e)
+    set ACTING[s] -= 1
+    if MOVED[s] && (ACTING[s] == 0) {
+        set MOVED[s] = nil
+        if me.slot != nil {
+            tell(s, :mo.again)
+        }
     }
     r
 }
@@ -113,20 +118,19 @@ func event (s, st) {
     }
 }
 
-;; P_SetMobjState: the thing `s` shows the row `st`: a monster that the
-;; program plays gets the event; the others step through the table. False
-;; if the thing went.
+;; P_SetMobjState: the thing `s` shows the row `st`: false if it went. A
+;; monster that the program plays gets the event; the others step through
+;; the table, and so does a monster whose own action runs (its shot hits a
+;; barrel that hurts it), at once: its task cannot end in the middle of it.
 func show (s, st) {
-    if !PLAYED[s] {
-        return(table(s, st))
+    if PLAYED[s] {
+        if (ACTING[s] || 0) == 0 {
+            tell(s, event(s, st))
+            return(true)
+        }
+        set MOVED[s] = true
     }
-    val run = RUNS[#RUNS - 1]
-    if run && (run.slot == s) {
-        set run.event = event(s, st)
-    } else {
-        tell(s, event(s, st))
-    }
-    true
+    table(s, st)
 }
 
 ;; P_ExplodeMissile: the missile `s` stops, and dies (a few tics sooner,

@@ -98,6 +98,32 @@ func enter (p, k, st) {
     }
 }
 
+;; The action `a` on the sprite `k` of `p`. A shot may kill who fires it (a
+;; rocket at a wall): the weapon goes down after the action, which would
+;; end in the middle if its task ended then.
+val GUNS  = []                          ;; player -> the task of its weapon (Gun)
+val RUNS  = []                          ;; player -> how many of its actions run
+val LATER = []                          ;; player -> the start that waits for them
+func run (p, k, a) {
+    set RUNS[p] = (RUNS[p] || 0) + 1
+    ACTIONS[a](p, k)
+    set RUNS[p] -= 1
+    val e = LATER[p]
+    if e && (RUNS[p] == 0) {
+        set LATER[p] = nil
+        emit @(GUNS[p]) e
+    }
+}
+
+;; The weapon of `p` starts again: :gun.start [at, aat, row] (Gun, below).
+func restart (p, e) {
+    if (RUNS[p] || 0) > 0 {
+        set LATER[p] = e
+    } else {
+        emit @(GUNS[p]) e
+    }
+}
+
 ;; P_SetPsprite: the sprite `k` of `p` goes to the row `st`, and on
 ;; through the rows of no time, each with its action.
 func set_psprite (p, k, st) {
@@ -111,7 +137,7 @@ func set_psprite (p, k, st) {
         enter(p, k, s)
         val a = (tb.ROWS[s]).act
         if a && ACTIONS[a] {            ;; not one of a thing, by a patch
-            ACTIONS[a](p, k)
+            run(p, k, a)
             if ps.state == 0 {
                 break
             }
@@ -514,7 +540,7 @@ func refire (p) {
 func noise (p) { ai.noise_alert(PL[p].mo, PL[p].mo) }
 
 ;; The actions that do not move the sprite of the weapon, as in C.
-func act (p, a) { ACTIONS[a](p, PS_WEAPON) }
+func act (p, a) { run(p, PS_WEAPON, a) }
 
 task Fist (p, at) {
     goto at
@@ -861,7 +887,6 @@ task Gun (p) {
 }
 
 pin pool = tasks()
-val GUNS = []
 loop p in `:number.integer MAXPLAYERS` {
     set GUNS[p] = spawn @pool Gun(p)
 }
@@ -927,12 +952,12 @@ func rise (p) {
     set pl.psprites[PS_WEAPON].state = 0
     set pl.psprites[PS_FLASH].state = 0
     set pl.pendingweapon = pl.readyweapon
-    emit @(GUNS[p]) :gun.start [at = ::bring::]
+    restart(p, :gun.start [at = ::bring::])
 }
 
 ;; P_DropWeapon: the weapon goes down.
 func sink (p) {
-    emit @(GUNS[p]) :gun.start [at = ::drop::]
+    restart(p, :gun.start [at = ::drop::])
 }
 
 set pls.HANDS.up = rise

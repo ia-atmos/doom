@@ -1,0 +1,96 @@
+# Monsters and weapons at random (tst/fuzz.py play script 4 124): a lost soul that flies hits something in its own chase.
+50 press i
+51 press d
+52 press k
+53 press f
+54 press a
+55 press i
+56 press d
+57 press d
+58 press q
+59 press d
+75 press 5
+78 press 4
+81 press space
+86 down up
+87 down ctrl
+97 press space
+105 down left
+120 up up
+121 spawn 51 139
+124 up ctrl
+139 down ctrl
+144 down up
+145 up up
+155 press 3
+165 spawn 2 125
+170 press 5
+180 spawn 13 71
+185 down shift
+188 press space
+193 up ctrl
+198 down alt
+201 up alt
+206 press space
+221 spawn 10 361
+224 down down
+229 down ctrl
+230 hurt 10 1
+245 down right
+250 press space
+251 press 2
+252 press space
+255 spawn 12 281
+265 down up
+280 spawn 23 480
+285 up right
+295 press space
+305 up left
+306 up shift
+309 up ctrl
+310 hurt 23 200
+311 up down
+321 hurt 23 1
+326 up up
+331 down shift
+336 press 6
+337 down ctrl
+347 down down
+357 up ctrl
+358 press 7
+368 press 3
+373 press 3
+374 down ctrl
+384 down left
+387 down alt
+388 press 6
+398 wake 13
+401 spawn 5 289
+416 wake 10
+417 up shift
+427 down up
+430 spawn 13 95
+445 down shift
+450 spawn 19 178
+453 up shift
+458 up alt
+459 spawn 21 357
+460 down right
+461 press 2
+464 up up
+469 down up
+479 up ctrl
+482 up up
+487 up left
+497 press space
+507 up down
+522 wake 10
+537 down up
+538 hurt 13 10000
+541 press 6
+542 press 5
+543 up right
+548 down alt
+549 hurt 2 40
+552 spawn 8 440
+612 quit

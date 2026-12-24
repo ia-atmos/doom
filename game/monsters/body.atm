@@ -40,8 +40,9 @@
 ;;
 ;; The events come from who sets a row on the monster (`show`, rows.atm):
 ;; the row says which (the pain, the death, ... of the kind). If the
-;; monster's own action runs (its shot hits a barrel that hurts it), the
-;; event waits for the action to return.
+;; monster's own action runs (its shot hits a barrel that hurts it), the row
+;; goes by the table, at once, and then the life starts again at the row that
+;; is on (:mo.again).
 ;;
 ;; A birth or a load starts a monster at the phase of its row, which is
 ;; on already (its action done): the first phase resumes there.
@@ -307,15 +308,21 @@ task Cube (s, k) {
     await false
 }
 
-;; The life of the thing `s` of the kind `k`, whose row is on: a birth, or
-;; a load.
+;; The life of the thing `s` of the kind `k`, whose row is on: a birth, a
+;; load, or a row set by its own action.
 task Play (s, k) {
-    val st = T[s].row
-    match k.life {
-        :still => await Still(s, k, st)
-        :eye   => await Eye(s, k, st)
-        :cube  => await Cube(s, k)
-        else   => await Life(s, k, path_of(k, st))
+    loop {
+        set rows.PLAYED[s] = :resume
+        val st = T[s].row
+        watching :mo.again {
+            match k.life {
+                :still => await Still(s, k, st)
+                :eye   => await Eye(s, k, st)
+                :cube  => await Cube(s, k)
+                else   => await Life(s, k, path_of(k, st))
+            }
+            await false
+        }
     }
 }
 

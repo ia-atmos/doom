@@ -1,0 +1,100 @@
+# Monsters and weapons at random (tst/fuzz.py play script 2 58): a lost soul that monsters are after is gone.
+50 press i
+51 press d
+52 press k
+53 press f
+54 press a
+55 press i
+56 press d
+57 press d
+58 press q
+59 press d
+65 press 4
+68 down up
+83 up up
+93 spawn 1 231
+96 wake 1
+97 spawn 21 324
+112 down left
+115 press space
+118 hurt 1 40
+128 down up
+131 spawn 10 389
+141 down ctrl
+151 wake 21
+166 down right
+171 up right
+186 up ctrl
+191 down ctrl
+196 press space
+199 down down
+200 up up
+215 spawn 22 425
+218 wake 10
+219 press 4
+234 up ctrl
+249 press space
+259 spawn 17 242
+264 spawn 2 424
+274 spawn 23 351
+289 press space
+304 press 1
+314 spawn 61 46
+329 spawn 51 127
+332 spawn 53 151
+347 hurt 10 200
+357 up down
+358 spawn 52 24
+363 spawn 48 94
+378 down alt
+381 spawn 18 75
+386 down right
+391 up alt
+392 spawn 24 138
+407 hurt 23 1
+412 up left
+413 hurt 22 10000
+414 down ctrl
+415 down up
+430 spawn 18 465
+440 press 7
+450 press 4
+460 press space
+470 spawn 24 376
+480 down left
+490 up up
+493 down alt
+503 up ctrl
+518 spawn 76 137
+519 down up
+529 up up
+532 press space
+537 up alt
+547 down ctrl
+557 down up
+562 wake 24
+565 down down
+568 up left
+578 up ctrl
+581 press 3
+596 up up
+601 spawn 49 188
+611 press 5
+612 down ctrl
+627 up ctrl
+630 wake 17
+633 up down
+636 down shift
+637 spawn 48 158
+640 hurt 1 200
+655 press 3
+658 down up
+668 hurt 1 1
+683 up shift
+688 press 6
+691 down down
+694 up down
+697 down ctrl
+698 press 2
+713 press space
+773 quit

@@ -53,11 +53,13 @@ The fix: the index wraps, as the tangent does, at half a turn.
 A thing keeps who it is after (`target`, `tracer`) as a pointer, and
 nothing clears it when that thing goes (`P_RemoveMobj`): the original
 then reads memory that was freed. Found on 2026-12-23 by reading, when
-the references moved to Atmos; no test reaches it.
+the references moved to Atmos; no test reached it then, and
+`tst/fuzz.py play` did on 2026-12-24: monsters that shoot at a lost soul
+that is gone.
 
-The fix, in the program only (`game/objs.atm`): a thing that went is no
-thing, so a monster looks for another target, and a missile has no
-shooter. The engine all in C keeps the pointers.
+The fix: a thing that went is no thing, so a monster looks for another
+target, and a missile has no shooter (`game/objs.atm`; in C,
+`P_ForgetMobj`, of `p_mobj.c`).
 
 ## The check
 

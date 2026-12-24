@@ -1,0 +1,87 @@
+# Monsters and weapons at random (tst/fuzz.py play script 2 46): the player dies by its own rocket.
+50 press i
+51 press d
+52 press k
+53 press f
+54 press a
+56 down up
+57 spawn 22 334
+62 down shift
+63 wake 22
+66 down down
+81 press 4
+84 wake 22
+85 press space
+95 press 6
+105 press 6
+108 press space
+118 wake 22
+121 press 7
+136 down right
+151 down alt
+156 up down
+166 press 3
+176 wake 22
+179 hurt 22 200
+194 press space
+204 down ctrl
+205 down down
+220 press 6
+223 spawn 2 170
+233 up ctrl
+243 press 1
+258 spawn 3 477
+259 up shift
+264 press 7
+265 press space
+268 spawn 14 203
+271 spawn 11 118
+286 spawn 47 21
+296 wake 22
+311 up up
+312 hurt 3 10
+313 up right
+316 down left
+321 down up
+324 down right
+327 up left
+342 up right
+343 spawn 20 409
+358 up up
+373 spawn 65 97
+383 spawn 15 203
+393 down up
+394 down left
+395 press space
+410 press 6
+411 up down
+412 press space
+422 press 6
+427 press space
+430 press 3
+435 hurt 11 1
+436 down right
+446 up right
+447 hurt 2 40
+448 down shift
+453 spawn 61 155
+454 up up
+457 press 7
+472 wake 11
+475 down ctrl
+490 press 3
+491 press 5
+501 spawn 8 105
+516 down up
+531 up shift
+534 press 5
+549 spawn 20 158
+552 up ctrl
+562 press 7
+567 down shift
+577 up up
+580 down up
+590 hurt 22 200
+595 press space
+600 press space
+660 quit

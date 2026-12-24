@@ -1,0 +1,116 @@
+# Monsters and weapons at random (tst/fuzz.py play script 2 57): the player dies by its own rocket.
+50 press i
+51 press d
+52 press k
+53 press f
+54 press a
+63 down left
+66 up left
+67 spawn 1 456
+68 spawn 12 130
+83 spawn 12 355
+93 spawn 11 325
+108 press 7
+113 down left
+118 down up
+123 down ctrl
+124 spawn 12 460
+129 press 5
+134 up left
+149 press space
+150 spawn 12 148
+165 spawn 46 148
+180 spawn 13 254
+195 up ctrl
+196 hurt 12 10000
+199 press 4
+214 spawn 64 70
+224 up up
+225 spawn 15 332
+226 down right
+236 spawn 71 79
+239 down shift
+244 press 6
+247 spawn 12 452
+257 press 1
+258 up shift
+259 down up
+269 press 6
+284 down down
+294 hurt 12 40
+309 down ctrl
+310 press space
+311 up down
+321 press 2
+324 up ctrl
+325 hurt 12 10
+330 spawn 12 291
+345 up up
+355 wake 12
+356 spawn 13 221
+361 spawn 15 94
+364 press space
+374 press 5
+375 press 3
+390 hurt 12 200
+395 spawn 13 117
+398 down down
+403 wake 13
+408 wake 11
+409 down shift
+412 hurt 12 1
+427 down up
+442 spawn 11 490
+447 up right
+452 spawn 65 117
+467 spawn 12 317
+468 press 5
+473 press 6
+476 up shift
+477 hurt 15 200
+492 down shift
+495 spawn 11 354
+505 spawn 30 188
+506 hurt 12 200
+509 spawn 15 262
+512 spawn 11 123
+515 up down
+516 press 5
+526 up up
+529 spawn 54 104
+539 spawn 13 446
+540 press 7
+541 spawn 11 261
+542 spawn 11 225
+543 wake 12
+544 down down
+545 down up
+550 spawn 11 497
+551 up shift
+556 press space
+557 down ctrl
+558 up up
+559 spawn 63 163
+574 up down
+589 down up
+594 down right
+597 spawn 11 245
+607 wake 12
+612 wake 12
+617 spawn 15 498
+632 down left
+635 hurt 12 10
+645 wake 11
+660 up up
+670 hurt 11 200
+673 wake 15
+674 down up
+679 up ctrl
+682 down down
+687 up up
+692 press 7
+707 hurt 12 10000
+717 down shift
+727 up right
+728 hurt 12 40
+788 quit

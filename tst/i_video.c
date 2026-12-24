@@ -548,12 +548,24 @@ static unsigned int TST_SumSim (void)
         return tst_sum;
     }
 
+    // TST_THINGS=<frame> in the environment: the things of that frame go to
+    // stderr, to find what differs
+    const char *log = getenv("TST_THINGS");
+    boolean show = log != NULL && atoi(log) == tst_frame;
+
     if (TST_Things != NULL) TST_Things();
     for (th = P_FirstThinker(); th != NULL; th = P_NextThinker(th))
     {
         if (th->function.acp1 == (actionf_p1) P_MobjThinker)
         {
             mobj_t *mo = (mobj_t *) th;
+
+            if (show)
+            {
+                fprintf(stderr, "THING %d at %d %d %d angle %x mom %d %d %d health %d flags %x tics %d row %d\n",
+                        mo->type, mo->x, mo->y, mo->z, mo->angle, mo->momx, mo->momy, mo->momz,
+                        mo->health, mo->flags, mo->tics, (int) (mo->state - states));
+            }
 
             TST_SumInt(mo->type);
             TST_SumInt(mo->x);
