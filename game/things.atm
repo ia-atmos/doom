@@ -80,16 +80,18 @@ val FRACUNIT = 0x10000
 
 ;; In nightmare, a dead monster with no time comes back, after 12
 ;; seconds and by chance, where it was born, if nothing is there: a fog
-;; at each place, and a new one of its kind.
+;; at each place, and a new one of its kind; true if so: the old one went.
 func nightmare (s) {
-    if `:boolean respawnmonsters` && objs.has(s, MF.countkill) {
-        val me = T[s]
-        set me.movecount += 1
-        if (me.movecount >= `:number.integer 12*TICRATE`) && `:boolean !(leveltime & 31)`
-            && (rnd.play() <= 4) {
-            nightmare_respawn(s)
-        }
+    if !`:boolean respawnmonsters` || !objs.has(s, MF.countkill) {
+        return(false)
     }
+    val me = T[s]
+    set me.movecount += 1
+    if (me.movecount >= `:number.integer 12*TICRATE`) && `:boolean !(leveltime & 31)`
+        && (rnd.play() <= 4) {
+        nightmare_respawn(s)
+    }
+    me.slot == nil
 }
 
 ;; The fog of a teleport at (x, y, z), with its sound.
@@ -167,11 +169,11 @@ task Monster (s, kind) {
                 set me.tics -= 1
                 if me.tics == 0 {
                     emit @task_ :row
+                    until me.slot == nil        ;; its own action removed it
                 }
             } else {
-                nightmare(s)
+                until nightmare(s)
             }
-            until me.slot == nil
         }
     } with {
         await body.Play(s, kind)
@@ -199,9 +201,8 @@ task Thing (s) {
                 until !rows.table(s, (tb.ROWS[me.row]).next)
             }
         } else {
-            nightmare(s)
+            until nightmare(s)
         }
-        until me.slot == nil
     }
 }
 

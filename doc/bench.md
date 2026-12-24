@@ -334,3 +334,9 @@ Slice 6 adds about 1.2%: the tic of the game, the commands (a directed
 emit to the task of the commands at each tic, and its five branches),
 the sound (a call of the program for each sound and for each frame).
 The things still dominate (doc/bench.md, slice 4).
+
+## The final review (2026-12-24)
+
+The modules call each other with no function of C between, and the flags,
+the kinds and the sounds are names of Atmos. The cost of demo3 with no
+drawing: 13,085 M instructions before, 13,029 M after.

@@ -206,18 +206,17 @@ func z_movement (s) {
 ;; The moves of the thing `s` at a tic: true if it went (removed).
 func step (s) {
     val me = T[s]
-    val gone = \{ me.slot == nil }
-    if (me.momx != 0) || (me.momy != 0) || has(flags(s), MF.skullfly) {
+    if (me.momx != 0) || (me.momy != 0) || has(me.flags, MF.skullfly) {
         xy_movement(s)
-    }
-    ifs {
-        gone() => true
-        (me.momz != 0) || (me.z != me.floorz) => {
-            z_movement(s)
-            gone()
+        if me.slot == nil {
+            return(true)
         }
-        else => false
     }
+    if (me.momz != 0) || (me.z != me.floorz) {
+        z_movement(s)
+        return(me.slot == nil)
+    }
+    false
 }
 
 [ step = step ]
