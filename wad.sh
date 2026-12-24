@@ -4,6 +4,8 @@
 #     ./wad.sh              the shareware DOOM1.WAD (version 1.9)
 #     ./wad.sh freedoom2    freedoom2.wad (Freedoom 0.13.0: Phase 2), for
 #                           the tests of what Doom 2 has (tst/fd-*)
+#     ./wad.sh freedoom1    freedoom1.wad (Phase 1), for those of the
+#                           episodes 2 to 4 (tst/f1-*)
 #
 # Freedoom is free software (a BSD license, freedoom.github.io).
 #
@@ -16,18 +18,21 @@
 
 set -e
 
-if [ "$1" = freedoom2 ]; then
-    OUT=$(dirname "$0")/wad/freedoom2.wad
-    FD_SHA1=975f781e6d801c0a23e3caa33f70493efe68a880
+case $1 in
+    freedoom1) FD_SHA1=97bb88094a51457a8dcad98c58be22a2d0fa9a37 ;;
+    freedoom2) FD_SHA1=975f781e6d801c0a23e3caa33f70493efe68a880 ;;
+esac
+if [ -n "$FD_SHA1" ]; then
+    OUT=$(dirname "$0")/wad/$1.wad
     fd_ok () { [ -f "$1" ] && [ "$(sha1sum "$1" | cut -d' ' -f1)" = "$FD_SHA1" ]; }
     fd_ok "$OUT" && { echo "$OUT: already there"; exit 0; }
     mkdir -p "$(dirname "$OUT")"
     TMP=$(mktemp -d)
     trap 'rm -rf "$TMP"' EXIT
     curl -fsSL -o "$TMP/f.zip" https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip
-    unzip -q -j "$TMP/f.zip" '*/freedoom2.wad' -d "$TMP"
-    fd_ok "$TMP/freedoom2.wad" || { echo "freedoom2.wad: wrong checksum" >&2; exit 1; }
-    cp "$TMP/freedoom2.wad" "$OUT"
+    unzip -q -j "$TMP/f.zip" "*/$1.wad" -d "$TMP"
+    fd_ok "$TMP/$1.wad" || { echo "$1.wad: wrong checksum" >&2; exit 1; }
+    cp "$TMP/$1.wad" "$OUT"
     echo "$OUT: fetched"
     exit 0
 fi

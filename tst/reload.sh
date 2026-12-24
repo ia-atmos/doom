@@ -31,7 +31,7 @@ N=${N:-35}
 run () {
     D=$(mktemp -d)
     WAD=$ROOT/wad/DOOM1.WAD
-    case $2 in fd-*) WAD=$ROOT/wad/freedoom2.wad ;; esac
+    case $2 in fd-*) WAD=$ROOT/wad/freedoom2.wad ;; f1-*) WAD=$ROOT/wad/freedoom1.wad ;; esac
     echo "show_endoom 0" > "$D/extra.cfg"
     [ -f "$TST/$2.cfg" ] && cat "$TST/$2.cfg" >> "$D/extra.cfg"
     (

@@ -136,26 +136,25 @@ static void am_say_mark (int n) {
 ;; of 4 pixels, a zoom of 2 per cent.
 pin SCREEN = &[w = `:number.integer finit_width`, h = `:number.integer finit_height`]
 val PAN       = 4
-pin ZOOM = &[out = `:number.integer (int) (FRACUNIT/1.02)`, near = `:number.integer (int) (1.02*FRACUNIT)`]
+pin ZOOM = &[out = `:number.integer (int) (FRACUNIT/1.02)`, none = fx.unit, near = `:number.integer (int) (1.02*FRACUNIT)`]
 val MARKS     = `:number.integer AM_NUMMARKPOINTS`
 val INT_MAX   = `:number.integer INT_MAX`
 
 ;; THE STATE OF THE MAP. It lasts as long as the program, as the globals
 ;; of C: a map opened again on the same level has its scale and its
-;; marks, and one that the engine closed is still `big`. The grid, the
-;; cheat and the marks are in C, where the drawing reads them.
+;; marks. The grid, the cheat and the marks are in C, where the drawing
+;; reads them.
 pin A = [
     level  = nil,       ;; the level of the limits and of the marks
-    big    = false,     ;; the window as large as the map
     follow = true,      ;; the window follows the player,
     seen   = nil,       ;; which was at [x, y] when it last moved
     mark   = 0,         ;; the next mark
     pan    = [x=0, y=0],
-    zoom   = nil,       ;; nil, ZOOM.near or ZOOM.out
+    zoom   = ZOOM.none, ;; the scale by this at each tic
 ]
 
 ;; The window: its corner and its size, in units of the map, its scale
-;; (pixels per unit) and the inverse; the ones before it was `big`; the
+;; (pixels per unit) and the inverse; the ones before it showed all; the
 ;; limits of the level and of the scale.
 pin W   = [x=0, y=0, w=0, h=0, scale=fx.unit, unscale=fx.unit]
 pin OLD = [x=0, y=0, w=0, h=0]
@@ -251,7 +250,7 @@ func player () {
     [x = me.x, y = me.y]
 }
 
-;; The window as it is now, for when it is not `big`.
+;; The window as it is now, for after it shows the whole map.
 func save () {
     set OLD.x = W.x
     set OLD.y = W.y
@@ -259,7 +258,7 @@ func save () {
     set OLD.h = W.h
 }
 
-;; AM_restoreScaleAndLoc: the window before it was `big`; on the player,
+;; AM_restoreScaleAndLoc: the window before the whole map; on the player,
 ;; if it follows it.
 func restore () {
     set W.w = OLD.w
@@ -316,7 +315,7 @@ func open () {
     }
     set A.seen = nil
     set A.pan = [x=0, y=0]
-    set A.zoom = nil
+    set A.zoom = ZOOM.none
     set_size()
     `plr = &players[0];`
     `for (int i = MAXPLAYERS - 1; i >= 0; i--) if (playeringame[i]) plr = &players[i];`
@@ -334,7 +333,7 @@ func tic () {
     if A.follow {
         follow()
     }
-    if A.zoom {
+    if A.zoom != ZOOM.none {
         rescale(math.max(LIM.far, math.min(LIM.near, fx.mul(W.scale, A.zoom))))
     }
     if (A.pan.x != 0) || (A.pan.y != 0) {
@@ -395,13 +394,7 @@ func am_keys () {
             say(if A.follow => `:bytes AMSTR_FOLLOWON` => `:bytes AMSTR_FOLLOWOFF`)
         },
         .[`:number key_map_maxzoom`] = \{
-            set A.big = !A.big
-            if A.big {
-                save()
-                rescale(LIM.far)
-            } else {
-                restore()
-            }
+            emit @:global :am.size
             show()
         },
         .[`:number key_map_zoomin`]  = \{ set A.zoom = ZOOM.near },
@@ -412,13 +405,24 @@ func am_keys () {
         .[`:number key_map_east`]    = \{ pan_key(:x, 1) },
     ]
     set KEYS_UP = [
-        .[`:number key_map_zoomin`]  = \{ set A.zoom = nil },
-        .[`:number key_map_zoomout`] = \{ set A.zoom = nil },
+        .[`:number key_map_zoomin`]  = \{ set A.zoom = ZOOM.none },
+        .[`:number key_map_zoomout`] = \{ set A.zoom = ZOOM.none },
         .[`:number key_map_south`]   = \{ pan_end(:y) },
         .[`:number key_map_north`]   = \{ pan_end(:y) },
         .[`:number key_map_west`]    = \{ pan_end(:x) },
         .[`:number key_map_east`]    = \{ pan_end(:x) },
     ]
+}
+
+;; The window with the whole map, then as it was before (:am.size).
+task Size () {
+    loop {
+        await :am.size
+        save()
+        rescale(LIM.far)
+        await :am.size
+        restore()
+    }
 }
 
 ;; THE AUTOMAP: closed, then open until its key, or until the engine
@@ -428,6 +432,14 @@ task Automap () {
     `AUTOMAP = $me; AM_ON = 1;`
     defer { `AM_ON = 0;` }        ;; C keeps the task with no reference: no event after its end
     am_keys()
+    spawn {
+        loop {
+            ;; a map that the engine closed keeps its size; its key does not
+            watching :am.closed {
+                await Size()
+            }
+        }
+    }
     loop {
         ;; closed: only the key of the map (or the button) is taken
         await :am.key until `:boolean am_joy() || am_key(key_map_toggle)`
@@ -470,7 +482,7 @@ task Automap () {
                         }
                     }
                 }
-                set A.big = false
+                emit @:global :am.closed
                 `viewactive = true;`
                 `AM_Stop();`
             }

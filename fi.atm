@@ -248,37 +248,47 @@ task FI_Text (text) {
 
 ;; THE LAST SCREEN OF AN EPISODE
 
-;; The stage of "the end" that was last drawn in the episode 3. It is
-;; kept from one finale to the next, as in the original.
-var FI_END = 0
-
 ;; The episode 3: a screen scrolls into another, 1 pixel at each 2 tics
 ;; after 230 tics; "the end" appears at the tic 1130, and its letters
-;; are shot one by one from the tic 1180, at each 5 tics.
+;; are shot one by one from the tic 1185, at each 5 tics.
 task FI_Bunny () {
-    var tics = 0
     spawn {
-        loop on :fi.tic {
-            set tics += 1
-        }
-    }
-    loop on :fi.draw {
-        val scrolled = math.max(0, math.min(320, 320 - `:number ((int)a_dbl($tics) - 230) / 2`))
-        `fi_scroll(a_dbl($scrolled));`
-        if tics >= 1130 {
-            if tics < 1180 {
-                patch.draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, "END0")
-                set FI_END = 0
-            } else {
-                val step = math.min(6, (tics - 1180) // 5)
-                if step > FI_END {
-                    sounds.all(:pistol)
-                    set FI_END = step
-                }
-                patch.draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, to.stringf("END%d", step))
+        var tics = 0
+        spawn {
+            loop on :fi.tic {
+                set tics += 1
             }
         }
+        loop on :fi.draw {
+            val scrolled = math.max(0, math.min(320, 320 - `:number ((int)a_dbl($tics) - 230) / 2`))
+            `fi_scroll(a_dbl($scrolled));`
+        }
     }
+    await :fi.tic -> drop(1129)
+    watching :fi.tic -> drop(54) {
+        await FI_End(0)
+    }
+    loop shots in (1, 6) {
+        watching :fi.tic -> drop(4) {
+            await FI_Shot(shots)
+        }
+    }
+    await FI_Shot(6)
+}
+
+;; "The end" after a number of shots; and with the last of them, heard as
+;; it is first drawn.
+task FI_End (shots) {
+    loop on :fi.draw {
+        patch.draw((320 - (13*8)) // 2, (200 - (8*8)) // 2, to.stringf("END%d", shots))
+    }
+}
+task FI_Shot (shots) {
+    spawn {
+        await :fi.draw
+        sounds.all(:pistol)
+    }
+    await FI_End(shots)
 }
 
 task FI_Art (episode) {
@@ -344,17 +354,72 @@ pin CAST_SOUNDS = &[
     .[tb.at(:pain.atk.3)] = :sklatk,
 ]
 
-func fi_cast_see (num) {
-    cast_kind(num).rows.see
+pin CAST = [
+    num  = 0,           ;; the monster
+    st   = 0,           ;; its row on the screen
+    from = :missile,    ;; its next attack: from far and from close, in turns
+]
+
+;; The next row, with its sound; false after a last one.
+func cast_next () {
+    val row = tb.ROWS[CAST.st]
+    if (row.tics == -1) || (row.next == 0) {
+        return false
+    }
+    set CAST.st = row.next
+    sounds.all(CAST_SOUNDS[CAST.st])
+    true
+}
+
+;; The row of the next attack; of the other one, if the monster lacks it.
+func cast_attack () {
+    val rows  = cast_kind(CAST.num).rows
+    val now   = CAST.from
+    set CAST.from = if now == :missile => :melee => :missile
+    if rows[now] != 0 => rows[now] => rows[CAST.from]
+}
+
+;; The time of the row on the screen.
+func cast_tics () {
+    val n = tics_of(CAST.st)
+    if n == -1 => 15 => n
+}
+
+task CastRow (tics) {
+    await :fi.tic -> drop(math.max(0, tics - 1))
+}
+
+;; The rows of the monster from `first`, which lasts `tics`, up to a last
+;; one: 12 rows of its walk (or of its death), 12 of an attack at most,
+;; and it walks again.
+task CastRows (first, tics) {
+    val see = cast_kind(CAST.num).rows.see
+    set CAST.st = first
+    var wait = tics
+    loop {
+        ::walk::
+        loop in 12 {
+            await CastRow(wait)
+            if !cast_next() { return }
+            set wait = cast_tics()
+        }
+        ::attack::
+        set CAST.st = cast_attack()
+        loop in 12 {
+            until CAST.st == see
+            await CastRow(cast_tics())
+            until CAST.st == tb.at(:play.atk.1)     ;; one row of the player ("gross hack")
+            if !cast_next() { return }
+        }
+        set CAST.st = see
+        set wait = cast_tics()
+    }
 }
 
 task FI_Cast () {
-    var num       = 0           ;; the monster
-    var st        = fi_cast_see(0)
-    var dying     = false
-    var frames    = 0           ;; the rows since it started to walk
-    var melee     = false       ;; the next attack is from close
-    var attacking = false
+    set CAST.num  = 0
+    set CAST.st   = cast_kind(0).rows.see
+    set CAST.from = :missile
 
     `wipegamestate = -1;`       ;; forces a screen wipe
     sounds.music(:evil, true)
@@ -363,6 +428,7 @@ task FI_Cast () {
     spawn {
         loop on :fi.draw {
             patch.draw(0, 0, "BOSSBACK")
+            val num  = CAST.num
             val name = `:bytes DEH_String(FI_ORDER[(int)a_dbl($num)].name)`
             var x = 160 - (patch.font_width(name) // 2)
             loop _, b in name {
@@ -374,77 +440,29 @@ task FI_Cast () {
                     set x += 4
                 }
             }
+            val st = CAST.st
             `fi_cast_sprite(a_dbl($st));`
         }
     }
 
     ;; the cast starts inside a tic, which counts for its first row
-    var tics = tics_of(st) - 1
+    var tics = cast_tics() - 1
     loop {
-        ;; the tics of the row, unless a key kills the monster first
-        val done = watching :fi.key while dying {
-            await :fi.tic -> drop(math.max(0, tics - 1))
+        val kind = cast_kind(CAST.num)
+        ::living::
+        val alone = watching :fi.key {
+            await CastRows(kind.rows.see, tics)
         }
-
-        if !done {
-            set dying     = true
-            set st        = cast_kind(num).rows.death
-            set tics      = tics_of(st)
-            set frames    = 0
-            set attacking = false
-            sounds.all(cast_kind(num).sounds.death)
-        } else {
-            var stop = false    ;; the attack of the player has one row ("gross hack")
-
-            ifs {
-                (tics_of(st) == -1) || ((tb.ROWS[st]).next == 0) => {
-                    ;; the last row of a death: the next monster
-                    set num   = (num + 1) % (`:number arrlen(FI_ORDER)`)
-                    set dying = false
-                    sounds.all(cast_kind(num).sounds.see)
-                    set st     = fi_cast_see(num)
-                    set frames = 0
-                }
-                st == tb.at(:play.atk.1) => {
-                    set stop = true
-                }
-                else => {
-                    set st = (tb.ROWS[st]).next
-                    set frames += 1
-                    sounds.all(CAST_SOUNDS[st])
-                }
-            }
-
-            if !stop {
-                if frames == 12 {
-                    ;; attacks: from close and from far, in turns
-                    set attacking = true
-                    set st = if melee => cast_kind(num).rows.melee => cast_kind(num).rows.missile
-                    set melee = !melee
-                    if st == 0 {
-                        ;; it has no such attack: the other one
-                        set st = if melee => cast_kind(num).rows.melee => cast_kind(num).rows.missile
-                    }
-                }
-                if attacking {
-                    if (frames == 24) || (st == fi_cast_see(num)) {
-                        set stop = true
-                    }
-                }
-            }
-
-            if stop {
-                ;; walks again
-                set attacking = false
-                set frames    = 0
-                set st        = fi_cast_see(num)
-            }
-
-            set tics = tics_of(st)
-            if tics == -1 {
-                set tics = 15
-            }
+        if !alone {
+            ::dying::           ;; the other keys do nothing
+            sounds.all(kind.sounds.death)
+            await CastRows(kind.rows.death, tics_of(kind.rows.death))
         }
+        set CAST.num = (CAST.num + 1) % `:number arrlen(FI_ORDER)`
+        val next = cast_kind(CAST.num)
+        sounds.all(next.sounds.see)
+        set CAST.st = next.rows.see
+        set tics = cast_tics()
     }
 }
 
@@ -496,13 +514,10 @@ spawn {
                 if `:boolean gamemode == commercial` {
                     await :fi.tic -> drop(51)
                     loop {
-                        var pressed = false
-                        loop i in 4 {
-                            if pls.PL[i].cmd.buttons != 0 {
-                                set pressed = true
-                            }
+                        val who = loop i in 4 {
+                            until pls.PL[i].cmd.buttons != 0
                         }
-                        if pressed {
+                        if who {
                             if `:boolean gamemap == 30` {
                                 emit :fi.cast
                             } else {

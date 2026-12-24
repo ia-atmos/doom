@@ -178,85 +178,57 @@ func st_pain () {
     8 * (((100 - health) * 5) // 101)
 }
 
-;; At each tic, the face of the highest priority that applies replaces
-;; the face on screen, if this one has a lower priority:
+;; The rage: more than 70 tics of fire.
+pin FIRE = [tics=0]
+func raging (pl) {
+    set FIRE.tics = if pl.attackdown => FIRE.tics + 1 => 0
+    FIRE.tics > 70
+}
+
+;; A face is chosen with its priority and its tics. The face that comes in
+;; the place of one of the priority `now`, or nil, the first that applies:
 ;;
 ;;      dead > evil grin > hurt by another > hurt > rage > god mode
-;;
-;; A face lasts its count of tics; then the player looks around, with a
-;; priority of 0. A face whose count ended keeps its priority for the
-;; checks of one more tic, as in the original.
-task Face () {
-    var prio    = 0
-    var count   = 0
-    var rampage = -1                ;; the tics of fire before the rage
-
-    val func show (p, face, n) {
-        set prio  = p
-        set count = n
-        set BAR.face = face
+func next_face (now) {
+    val pl     = pls.me()
+    val me     = objs.T[pl.mo]
+    val damage = pl.damagecount != 0
+    val much   = (pl.health - BAR.health) > 20    ;; as the original, which meant the reverse
+    ifs {
+        pl.health == 0 =>
+            [prio=9, face=LOOK.dead, tics=1]
+        (now < 9) && (pl.bonuscount != 0) && new_weapon() =>
+            [prio=8, face=st_pain() + LOOK.grin, tics=70]
+        (now < 8) && damage && pl.attacker && (pl.attacker != me) =>
+            [prio=7, face=st_pain() + if much => LOOK.ouch => turned(me, pl.attacker), tics=35]
+        (now < 7) && damage && much =>
+            [prio=7, face=st_pain() + LOOK.ouch, tics=35]
+        (now < 7) && damage =>
+            [prio=6, face=st_pain() + LOOK.rampage, tics=35]
+        (now < 6) && raging(pl) =>
+            [prio=5, face=st_pain() + LOOK.rampage, tics=1]
+        (now < 5) && (pl.god || (pl.powers.invulnerability != 0)) =>
+            [prio=4, face=LOOK.god, tics=1]
     }
+}
 
-    loop on :st.face {
-        val pl      = pls.me()
-        val health  = pl.health
-        val damage  = pl.damagecount
-        val muchpain = (health - BAR.health) > 20   ;; never, as in the original
+;; The player looks left, ahead, or right.
+func look_around () {
+    [prio=0, face=st_pain() + LOOK.straight + (BAR.random % 3), tics=17]
+}
 
-        if prio < 10 {
-            if health == 0 {
-                show(9, LOOK.dead, 1)
-            }
+;; A face stays for its tics, unless another comes in its place; then the
+;; player looks around.
+task Face () {
+    var now = [prio=0, tics=1]
+    loop {
+        val next = loop in now.tics {
+            await :st.face
+            val face = next_face(now.prio)
+            until face, face
         }
-        if prio < 9 {
-            if (pl.bonuscount != 0) && new_weapon() {
-                show(8, st_pain() + LOOK.grin, 70)
-            }
-        }
-        if prio < 8 {
-            if (damage != 0) && pl.attacker && (pl.attacker != objs.T[pl.mo]) {
-                if muchpain {
-                    show(7, st_pain() + LOOK.ouch, 35)
-                } else {
-                    show(7, st_pain() + turned(objs.T[pl.mo], pl.attacker), 35)
-                }
-            }
-        }
-        if prio < 7 {
-            if damage != 0 {
-                if muchpain {
-                    show(7, st_pain() + LOOK.ouch, 35)
-                } else {
-                    show(6, st_pain() + LOOK.rampage, 35)
-                }
-            }
-        }
-        if prio < 6 {
-            if pl.attackdown {
-                if rampage == -1 {
-                    set rampage = 70
-                } else {
-                    set rampage -= 1
-                    if rampage == 0 {
-                        show(5, st_pain() + LOOK.rampage, 1)
-                        set rampage = 1
-                    }
-                }
-            } else {
-                set rampage = -1
-            }
-        }
-        if prio < 5 {
-            if pl.god || (pl.powers.invulnerability != 0) {
-                show(4, LOOK.god, 1)
-            }
-        }
-
-        ;; looks left, ahead, or right
-        if count == 0 {
-            show(0, st_pain() + LOOK.straight + (BAR.random % 3), 17)
-        }
-        set count -= 1
+        set now = next || look_around()
+        set BAR.face = now.face
     }
 }
 

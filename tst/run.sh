@@ -8,7 +8,8 @@
 #     tst/run.sh -r [<name>]  records the expected outputs (and the shots)
 #
 # A test fd-<name> is of Freedoom (wad/freedoom2.wad), for what Doom 2 has
-# and the shareware lacks; the others are of DOOM1.WAD. A test <name> is:
+# and the shareware lacks, f1-<name> of its first part (wad/freedoom1.wad);
+# the others are of DOOM1.WAD. A test <name> is:
 #
 #     tst/<name>.args      the arguments of the engine (one line; @TST@ is
 #                          this directory)
@@ -49,8 +50,11 @@ for name in "$@"; do
     EXP="$TST/$name.trace"
     [ -n "$C" ] && [ -f "$TST/$name.c.trace" ] && EXP="$TST/$name.c.trace"
     WAD=$ROOT/wad/DOOM1.WAD
-    case $name in fd-*) WAD=$ROOT/wad/freedoom2.wad ;; esac
-    [ -f "$WAD" ] || { echo "FAIL  $name: no $WAD (./wad.sh, ./wad.sh freedoom2)"; FAIL=1; continue; }
+    case $name in
+        fd-*) WAD=$ROOT/wad/freedoom2.wad ;;
+        f1-*) WAD=$ROOT/wad/freedoom1.wad ;;
+    esac
+    [ -f "$WAD" ] || { echo "FAIL  $name: no $WAD (./wad.sh, ./wad.sh freedoom1, ./wad.sh freedoom2)"; FAIL=1; continue; }
     DIR=$(mktemp -d)
     echo "show_endoom 0" > "$DIR/extra.cfg"
     [ -f "$TST/$name.cfg" ] && cat "$TST/$name.cfg" >> "$DIR/extra.cfg"

@@ -1,0 +1,7 @@
+# The end of the episode 3: the text, then the screen that scrolls, and the
+# shots at "the end".
+60 use 0 11
+3000 shot scroll.ppm
+4500 shot end.ppm
+5200 shot shots.ppm
+6500 quit
