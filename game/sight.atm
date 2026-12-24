@@ -31,18 +31,6 @@ static int sg_mul (int a, int b) {
 
 val FRACBITS = 16
 
-;; The state of a look: the height of the eyes, the slopes to the top
-;; and the bottom of the other, the line from the one to the other.
-var eyes   = 0
-var top    = 0
-var bottom = 0
-var st_x   = 0
-var st_y   = 0
-var st_dx  = 0
-var st_dy  = 0
-var t2_x   = 0
-var t2_y   = 0
-
 ;; P_DivlineSide: 0 if the point is in front of the divline, 1 if behind,
 ;; 2 if on it. (Its test of a vertical divline compares x with the y of
 ;; the divline: so it was.)
@@ -76,25 +64,29 @@ func divline_side (x, y, lx, ly, ldx, ldy) {
     }
 }
 
-;; The slopes narrowed by an opening (top, bottom) at the fraction
+;; A look: the height of the eyes (`eyes`), the slopes to the top and the
+;; bottom of the other (`top`, `bottom`), the line from the one (`x`, `y`) to
+;; the other (`x2`, `y2`; `dx`, `dy`).
+
+;; The slopes of the look `k` narrowed by an opening (top, bottom) at the fraction
 ;; `frac` of the line, where the floors (`floors`) or the ceilings
 ;; (`ceils`) differ; false if no slope is left.
-func narrow (opentop, openbottom, frac, floors, ceils) {
+func narrow (k, opentop, openbottom, frac, floors, ceils) {
     if floors {
-        val slope = fx.div(openbottom - eyes, frac)
-        if slope > bottom { set bottom = slope }
+        val slope = fx.div(openbottom - k.eyes, frac)
+        if slope > k.bottom { set k.bottom = slope }
     }
     if ceils {
-        val slope = fx.div(opentop - eyes, frac)
-        if slope < top { set top = slope }
+        val slope = fx.div(opentop - k.eyes, frac)
+        if slope < k.top { set k.top = slope }
     }
-    top > bottom
+    k.top > k.bottom
 }
 
-;; P_CrossSubsector: whether the line of sight crosses the subsector
+;; P_CrossSubsector: whether the look `k` crosses the subsector
 ;; `num`: each line of it that the line crosses is a wall, or an opening
 ;; that narrows the slopes.
-func cross_subsector (num) {
+func cross_subsector (k, num) {
     val first = `:number.integer subsectors[$num:int].firstline`
     val count = `:number.integer subsectors[$num:int].numlines`
     var ok = true
@@ -108,8 +100,8 @@ func cross_subsector (num) {
             val x2 = `:number.integer lines[$l:int].v2->x`
             val y2 = `:number.integer lines[$l:int].v2->y`
             val crossed =
-                (divline_side(x1, y1, st_x, st_y, st_dx, st_dy) != divline_side(x2, y2, st_x, st_y, st_dx, st_dy))
-                && (divline_side(st_x, st_y, x1, y1, x2 - x1, y2 - y1) != divline_side(t2_x, t2_y, x1, y1, x2 - x1, y2 - y1))
+                (divline_side(x1, y1, k.x, k.y, k.dx, k.dy) != divline_side(x2, y2, k.x, k.y, k.dx, k.dy))
+                && (divline_side(k.x, k.y, x1, y1, x2 - x1, y2 - y1) != divline_side(k.x2, k.y2, x1, y1, x2 - x1, y2 - y1))
             if crossed {
                 ifs {
                     ;; a line of "impassible glass", with no back
@@ -128,8 +120,8 @@ func cross_subsector (num) {
                             if openbottom >= opentop {
                                 set ok = false      ;; a closed door
                             } else {
-                                val frac = map.intercept_vector(st_x, st_y, st_dx, st_dy, x1, y1, x2 - x1, y2 - y1)
-                                set ok = narrow(opentop, openbottom, frac, ff != bf, fc != bc)
+                                val frac = map.intercept_vector(k.x, k.y, k.dx, k.dy, x1, y1, x2 - x1, y2 - y1)
+                                set ok = narrow(k, opentop, openbottom, frac, ff != bf, fc != bc)
                             }
                         }
                     }
@@ -141,37 +133,37 @@ func cross_subsector (num) {
     ok
 }
 
-;; P_CrossBSPNode: whether the line of sight crosses the node `n`: the
+;; P_CrossBSPNode: whether the look `k` crosses the node `n`: the
 ;; side of its start, then the other side if the line reaches it.
-func cross_node (n) {
+func cross_node (k, n) {
     if bit.and(n, `:number.integer NF_SUBSECTOR`) != 0 {
         if n == -1 {
-            cross_subsector(0)
+            cross_subsector(k, 0)
         } else {
-            cross_subsector(bit.and(n, bit.not(`:number.integer NF_SUBSECTOR`)))
+            cross_subsector(k, bit.and(n, bit.not(`:number.integer NF_SUBSECTOR`)))
         }
     } else {
         val x  = `:number.integer nodes[$n:int].x`
         val y  = `:number.integer nodes[$n:int].y`
         val dx = `:number.integer nodes[$n:int].dx`
         val dy = `:number.integer nodes[$n:int].dy`
-        var side = divline_side(st_x, st_y, x, y, dx, dy)
+        var side = divline_side(k.x, k.y, x, y, dx, dy)
         if side == 2 {
             set side = 0                ;; on it: it crosses both
         }
         ifs {
-            !cross_node(`:number.integer nodes[$n:int].children[$side:int]`) => false
-            side == divline_side(t2_x, t2_y, x, y, dx, dy) => true
+            !cross_node(k, `:number.integer nodes[$n:int].children[$side:int]`) => false
+            side == divline_side(k.x2, k.y2, x, y, dx, dy) => true
             else => {
                 val other = 1 - side
-                cross_node(`:number.integer nodes[$n:int].children[$other:int]`)
+                cross_node(k, `:number.integer nodes[$n:int].children[$other:int]`)
             }
         }
     }
 }
 
 ;; PTR_SightTraverse: the look of Doom 1.2, by the blocks.
-func sight_traverse (it) {
+func sight_traverse (k, it) {
     val l = it.line
     map.line_opening(l)
     val opentop = `:number.integer opentop`
@@ -179,7 +171,7 @@ func sight_traverse (it) {
     if openbottom >= opentop {
         false
     } else {
-        narrow(opentop, openbottom, it.frac,
+        narrow(k, opentop, openbottom, it.frac,
             world.L[l].front.floor != world.L[l].back.floor, world.L[l].front.ceiling != world.L[l].back.ceiling)
     }
 }
@@ -195,20 +187,16 @@ func check_sight (t1, t2) {
         false                           ;; they cannot see each other
     } else {
         `validcount++;`
-        set eyes = me.z + me.height - bit.shr(me.height, 2)
-        set top = it.z + it.height - eyes
-        set bottom = it.z - eyes
-        set st_x = me.x
-        set st_y = me.y
-        set t2_x = it.x
-        set t2_y = it.y
+        val eyes = me.z + me.height - bit.shr(me.height, 2)
+        pin k = [
+            eyes = eyes, top = it.z + it.height - eyes, bottom = it.z - eyes,
+            x = me.x, y = me.y, x2 = it.x, y2 = it.y, dx = it.x - me.x, dy = it.y - me.y,
+        ]
         if `:boolean gameversion <= exe_doom_1_2` {
-            map.path_traverse(st_x, st_y, t2_x, t2_y,
-                `:number.integer PT_EARLYOUT | PT_COMPATADDLINES`, sight_traverse)
+            map.path_traverse(k.x, k.y, k.x2, k.y2,
+                `:number.integer PT_EARLYOUT | PT_COMPATADDLINES`, \(cut) { sight_traverse(k, cut) })
         } else {
-            set st_dx = t2_x - st_x
-            set st_dy = t2_y - st_y
-            cross_node(`:number.integer numnodes - 1`)    ;; the head
+            cross_node(k, `:number.integer numnodes - 1`)    ;; the head
         }
     }
 }

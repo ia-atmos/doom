@@ -231,16 +231,11 @@ val MELEERANGE   = `:number.integer MELEERANGE`
 func bullet_slope (p) {
     val an = body(p).angle
     pin aim = \(a) {
-        val up = collide.aim_line_attack(pls.PL[p].mo, a, 16 * 64 * fx.unit)
+        val up, target = collide.aim_line_attack(pls.PL[p].mo, a, 16 * 64 * fx.unit)
         `bulletslope = $up:int;`
+        target
     }
-    aim(an)
-    if !collide.AIM.target {
-        aim(an + bit.shl(1, 26))
-        if !collide.AIM.target {
-            aim(an - bit.shl(1, 26))
-        }
-    }
+    aim(an) || aim(an + bit.shl(1, 26)) || aim(an - bit.shl(1, 26))
 }
 
 ;; P_GunShot.
@@ -305,10 +300,12 @@ func again (p) {
     more
 }
 
-;; A blow of `p` at `angle`, in reach: at the height of what is there.
+;; A blow of `p` at `angle`, in reach: at the height of what is there (its
+;; slot, or nil).
 func stab (p, angle, range, damage) {
-    val up = collide.aim_line_attack(pls.PL[p].mo, angle, range)
+    val up, target = collide.aim_line_attack(pls.PL[p].mo, angle, range)
     collide.line_attack(pls.PL[p].mo, angle, range, up, damage)
+    target
 }
 
 ;; A_Saw: the player (its thing `me`) turns to what it cuts, a little at
@@ -390,23 +387,23 @@ set ACTIONS = [
             set damage = damage * 10
         }
         val angle = body(p).angle + bit.shl(subrandom(), 18)
-        stab(p, angle, MELEERANGE, damage)
-        if collide.AIM.target {
+        val t = stab(p, angle, MELEERANGE, damage)
+        if t {
             sounds.thing(pls.PL[p].mo, :punch)
-            set body(p).angle = map.toward(body(p), objs.T[collide.AIM.target])
+            set body(p).angle = map.toward(body(p), objs.T[t])
         }
     },
     ;; A_Saw: the chainsaw cuts, and turns the player to what it cuts
     saw = \(p, k) {
         val damage = 2 * ((random() % 10) + 1)
         val angle = body(p).angle + bit.shl(subrandom(), 18)
-        stab(p, angle, MELEERANGE + 1, damage)
-        if !collide.AIM.target {
+        val t = stab(p, angle, MELEERANGE + 1, damage)
+        if !t {
             sounds.thing(pls.PL[p].mo, :sawful)
             return nil
         }
         sounds.thing(pls.PL[p].mo, :sawhit)
-        saw_turn(body(p), objs.T[collide.AIM.target])
+        saw_turn(body(p), objs.T[t])
     },
     ;; A_FireMissile
     fire_missile = \(p, k) {
@@ -923,8 +920,7 @@ func bfg_spray (s) {
     val shooter = from || objs.nowhere()
     loop i in 40 {
         val an = objs.T[s].angle - (ANG90 // 2) + ((ANG90 // 40) * i)
-        collide.aim_line_attack(shooter, an, 16 * 64 * fx.unit)
-        val t = collide.AIM.target
+        val _, t = collide.aim_line_attack(shooter, an, 16 * 64 * fx.unit)
         if t {
             birth.thing(objs.T[t].x, objs.T[t].y, objs.T[t].z + bit.shr(objs.T[t].height, 2), tb.MT.extrabfg)
             var damage = 0

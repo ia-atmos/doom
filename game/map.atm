@@ -349,16 +349,12 @@ func block_link (s, b) { `mp_block_link(TG(th_ptr($s:int)), $b:int);` }
 ;; order of the trace. The trace is also in `trace` of C, which
 ;; collide.atm reads.
 
-var tr_x  = 0
-var tr_y  = 0
-var tr_dx = 0
-var tr_dy = 0
-var earlyout = false
-pin var ics = []                            ;; [frac, line] or [frac, thing]
+;; A trace: from (`x`, `y`) by (`dx`, `dy`); if a wall ends it (`early`); and
+;; what it crosses (`cuts`), each [frac, line] or [frac, thing].
 
-func add_intercept (frac, line, thing) {
-    val n = #ics
-    set ics[+] = [frac=frac, line=line, thing=thing]
+func add_intercept (tr, frac, line, thing) {
+    val n = #tr.cuts
+    set tr.cuts[+] = [frac=frac, line=line, thing=thing]
     if n > `:number.integer MAXINTERCEPTS_ORIGINAL` {
         if line {
             `mp_overrun($n:int, $frac:int, 1, $line:int);`
@@ -369,7 +365,7 @@ func add_intercept (frac, line, thing) {
 }
 
 ;; PIT_AddLineIntercepts
-func add_line_intercepts (l) {
+func add_line_intercepts (tr, l) {
     val x1 = `:number.integer lines[$l:int].v1->x`
     val y1 = `:number.integer lines[$l:int].v1->y`
     val x2 = `:number.integer lines[$l:int].v2->x`
@@ -377,23 +373,23 @@ func add_line_intercepts (l) {
     val big = 16 * fx.unit
     var s1 = 0
     var s2 = 0
-    if (tr_dx > big) || (tr_dy > big) || (tr_dx < -big) || (tr_dy < -big) {
-        set s1 = point_on_divline_side(x1, y1, tr_x, tr_y, tr_dx, tr_dy)
-        set s2 = point_on_divline_side(x2, y2, tr_x, tr_y, tr_dx, tr_dy)
+    if (tr.dx > big) || (tr.dy > big) || (tr.dx < -big) || (tr.dy < -big) {
+        set s1 = point_on_divline_side(x1, y1, tr.x, tr.y, tr.dx, tr.dy)
+        set s2 = point_on_divline_side(x2, y2, tr.x, tr.y, tr.dx, tr.dy)
     } else {
-        set s1 = point_on_line_side(tr_x, tr_y, l)
-        set s2 = point_on_line_side(tr_x + tr_dx, tr_y + tr_dy, l)
+        set s1 = point_on_line_side(tr.x, tr.y, l)
+        set s2 = point_on_line_side(tr.x + tr.dx, tr.y + tr.dy, l)
     }
     ifs {
         s1 == s2 => true                ;; not crossed
         else => {
-            val frac = intercept_vector(tr_x, tr_y, tr_dx, tr_dy,
+            val frac = intercept_vector(tr.x, tr.y, tr.dx, tr.dy,
                 x1, y1, `:number.integer lines[$l:int].dx`, `:number.integer lines[$l:int].dy`)
             ifs {
                 frac < 0 => true        ;; behind the source
-                earlyout && (frac < fx.unit) && !world.L[l].back => false
+                tr.early && (frac < fx.unit) && !world.L[l].back => false
                 else => {
-                    add_intercept(frac, l, nil)
+                    add_intercept(tr, frac, l, nil)
                     true
                 }
             }
@@ -402,7 +398,7 @@ func add_line_intercepts (l) {
 }
 
 ;; PIT_CompatAddLineIntercepts: of Doom 1.0 to 1.2.
-func compat_add_line_intercepts (l) {
+func compat_add_line_intercepts (tr, l) {
     val x1 = `:number.integer lines[$l:int].v1->x`
     val y1 = `:number.integer lines[$l:int].v1->y`
     val x2 = `:number.integer lines[$l:int].v2->x`
@@ -410,16 +406,16 @@ func compat_add_line_intercepts (l) {
     val ldx = `:number.integer lines[$l:int].dx`
     val ldy = `:number.integer lines[$l:int].dy`
     ifs {
-        point_on_divline_side(x1, y1, tr_x, tr_y, tr_dx, tr_dy)
-            == point_on_divline_side(x2, y2, tr_x, tr_y, tr_dx, tr_dy) => true
-        point_on_divline_side(tr_x, tr_y, x1, y1, ldx, ldy)
-            == point_on_divline_side(tr_x + tr_dx, tr_y + tr_dy, x1, y1, ldx, ldy) => true
+        point_on_divline_side(x1, y1, tr.x, tr.y, tr.dx, tr.dy)
+            == point_on_divline_side(x2, y2, tr.x, tr.y, tr.dx, tr.dy) => true
+        point_on_divline_side(tr.x, tr.y, x1, y1, ldx, ldy)
+            == point_on_divline_side(tr.x + tr.dx, tr.y + tr.dy, x1, y1, ldx, ldy) => true
         else => {
-            val frac = intercept_vector(tr_x, tr_y, tr_dx, tr_dy, x1, y1, ldx, ldy)
+            val frac = intercept_vector(tr.x, tr.y, tr.dx, tr.dy, x1, y1, ldx, ldy)
             if !world.L[l].back {
                 false
             } else {
-                add_intercept(frac, l, nil)
+                add_intercept(tr, frac, l, nil)
                 true
             }
         }
@@ -428,23 +424,23 @@ func compat_add_line_intercepts (l) {
 
 ;; PIT_AddThingIntercepts: a thing is crossed by its diagonal that faces
 ;; the trace.
-func add_thing_intercepts (s) {
+func add_thing_intercepts (tr, s) {
     val me = objs.T[s]
     val x = me.x
     val y = me.y
     val r = me.radius
     val x1 = x - r
     val x2 = x + r
-    val up = bit.xor(tr_dx, tr_dy) > 0  ;; the trace goes up and right
+    val up = bit.xor(tr.dx, tr.dy) > 0  ;; the trace goes up and right
     val y1 = if up => y + r => y - r
     val y2 = if up => y - r => y + r
     ifs {
-        point_on_divline_side(x1, y1, tr_x, tr_y, tr_dx, tr_dy)
-            == point_on_divline_side(x2, y2, tr_x, tr_y, tr_dx, tr_dy) => true
+        point_on_divline_side(x1, y1, tr.x, tr.y, tr.dx, tr.dy)
+            == point_on_divline_side(x2, y2, tr.x, tr.y, tr.dx, tr.dy) => true
         else => {
-            val frac = intercept_vector(tr_x, tr_y, tr_dx, tr_dy, x1, y1, x2 - x1, y2 - y1)
+            val frac = intercept_vector(tr.x, tr.y, tr.dx, tr.dy, x1, y1, x2 - x1, y2 - y1)
             if frac >= 0 {
-                add_intercept(frac, nil, s)
+                add_intercept(tr, frac, nil, s)
             }
             true
         }
@@ -453,14 +449,14 @@ func add_thing_intercepts (s) {
 
 ;; P_TraverseIntercepts: f(in) for the intercepts in the order of their
 ;; fractions, up to maxfrac; false as soon as f is.
-func traverse_intercepts (f, maxfrac) {
+func traverse_intercepts (tr, f, maxfrac) {
     val INT_MAX = 0x7FFFFFFF
     var ok = true
-    loop k in #ics {
+    loop k in #tr.cuts {
         var dist = INT_MAX
         var it = nil
-        loop i in #ics {
-            val sc = ics[i]
+        loop i in #tr.cuts {
+            val sc = tr.cuts[i]
             if sc.frac < dist {
                 set dist = sc.frac
                 set it = sc
@@ -478,20 +474,20 @@ func traverse_intercepts (f, maxfrac) {
 ;; of the map, which collects what `flags` asks for (lines, things), then
 ;; f(in) for each, in order; false if f stopped it.
 func path_traverse (x1, y1, x2, y2, flags, f) {
-    set earlyout = bit.and(flags, `:number.integer PT_EARLYOUT`) != 0
     `validcount++;`
-    set ics = []
     val ox = `:number.integer bmaporgx`
     val oy = `:number.integer bmaporgy`
     var ax = x1
     var ay = y1
     if bit.and(ax - ox, MAPBMASK) == 0 { set ax = ax + fx.unit }   ;; not on a line
     if bit.and(ay - oy, MAPBMASK) == 0 { set ay = ay + fx.unit }
-    set tr_x = ax
-    set tr_y = ay
-    set tr_dx = x2 - ax
-    set tr_dy = y2 - ay
-    `trace.x = $tr_x:int; trace.y = $tr_y:int; trace.dx = $tr_dx:int; trace.dy = $tr_dy:int;`
+    val dx = x2 - ax
+    val dy = y2 - ay
+    pin tr = [
+        x = ax, y = ay, dx = dx, dy = dy, cuts = [],
+        early = bit.and(flags, `:number.integer PT_EARLYOUT`) != 0,
+    ]
+    `trace.x = $ax:int; trace.y = $ay:int; trace.dx = $dx:int; trace.dy = $dy:int;`
 
     val bx1 = ax - ox
     val by1 = ay - oy
@@ -523,20 +519,23 @@ func path_traverse (x1, y1, x2, y2, flags, f) {
 
     ;; through the blocks; the count stops a rounding that would miss
     ;; the last
+    pin by_line   = \(l) { add_line_intercepts(tr, l) }
+    pin by_line12 = \(l) { compat_add_line_intercepts(tr, l) }       ;; Doom 1.0 to 1.2
+    pin by_thing  = \(s) { add_thing_intercepts(tr, s) }
     var mapx = xt1
     var mapy = yt1
     var ok = true
     loop k in 64 {
         if bit.and(flags, `:number.integer PT_ADDLINES`) != 0 {
-            set ok = block_lines(mapx, mapy, add_line_intercepts)
+            set ok = block_lines(mapx, mapy, by_line)
         }
         until !ok
         if bit.and(flags, `:number.integer PT_ADDTHINGS`) != 0 {
-            set ok = block_things(mapx, mapy, add_thing_intercepts)
+            set ok = block_things(mapx, mapy, by_thing)
         }
         until !ok
         if bit.and(flags, `:number.integer PT_COMPATADDLINES`) != 0 {
-            set ok = block_lines(mapx, mapy, compat_add_line_intercepts)
+            set ok = block_lines(mapx, mapy, by_line12)
         }
         until !ok
         until (mapx == xt2) && (mapy == yt2)
@@ -551,7 +550,7 @@ func path_traverse (x1, y1, x2, y2, flags, f) {
             }
         }
     }
-    ok && traverse_intercepts(f, fx.unit)
+    ok && traverse_intercepts(tr, f, fx.unit)
 }
 
 [

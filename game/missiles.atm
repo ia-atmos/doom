@@ -73,25 +73,17 @@ func fire (src, dest, kind) {
 func player_fire (src, kind) {
     val range = 16 * 64 * fx.unit
     val angle = objs.T[src].angle
-    var an = angle
-    var slope = collide.aim_line_attack(src, an, range)
-    if !collide.AIM.target {
-        set an = an + bit.shl(1, 26)
-        set slope = collide.aim_line_attack(src, an, range)
-        if !collide.AIM.target {
-            set an = an - bit.shl(2, 26)
-            set slope = collide.aim_line_attack(src, an, range)
-        }
-        if !collide.AIM.target {
-            set an = angle
-            set slope = 0
-        }
+    val side  = bit.shl(1, 26)
+    pin aim = \(a) {
+        val slope, target = collide.aim_line_attack(src, a, range)
+        target && [angle = a, slope = slope]
     }
+    val to = aim(angle) || aim(angle + side) || aim(angle - side) || [angle = angle, slope = 0]
     val s = birth.thing(objs.T[src].x, objs.T[src].y, objs.T[src].z + (32 * fx.unit), kind)
     sounds.thing(s, tb.kind(s).sounds.see)
     set objs.T[s].target = objs.T[src]
-    launch(s, an)
-    set objs.T[s].momz = fx.mul(tb.kind(s).speed, slope)
+    launch(s, to.angle)
+    set objs.T[s].momz = fx.mul(tb.kind(s).speed, to.slope)
     set_off(s)
 }
 
