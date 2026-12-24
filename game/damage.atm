@@ -30,7 +30,6 @@ val birth = import "spawn.atm"
 #include "am_map.h"
 #include "m_random.h"
 #include "i_system.h"
-#define MO(s) ((mobj_t*) th_ptr(s))
 
 static AVal DM_DAMAGE = A_NIL_INIT;
 
@@ -90,7 +89,7 @@ func kill (src, t) {
         }
         objs.clear_flags(t, MF.solid)
         set PL[v].playerstate = :dead
-        `P_DropWeapon(&players[$v:int]);`
+        pls.HANDS.down(v)
         if `:boolean $v:int == consoleplayer && automapactive` {
             `AM_Stop();`
         }

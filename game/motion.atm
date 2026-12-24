@@ -27,7 +27,6 @@ val sounds = import "sound.atm"
 #include "p_local.h"
 #include "doomstat.h"
 #include "s_sound.h"
-#define MO(s) ((mobj_t*) th_ptr(s))
 ```
 
 val S = world.S
@@ -206,9 +205,8 @@ func z_movement (s) {
 
 ;; The moves of the thing `s` at a tic: true if it went (removed).
 func step (s) {
-    val gen = `:number.integer th_gen($s:int)`
-    val gone = \{ `:boolean th_ptr($s:int) == NULL || th_gen($s:int) != $gen:int` }
     val me = T[s]
+    val gone = \{ me.slot == nil }
     if (me.momx != 0) || (me.momy != 0) || has(flags(s), MF.skullfly) {
         xy_movement(s)
     }

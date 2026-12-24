@@ -20,7 +20,6 @@ val sounds = import "sound.atm"
 #include "p_local.h"
 #include "s_sound.h"
 #include "tables.h"
-#define MO(s) ((mobj_t*) th_ptr(s))
 ```
 
 val T = objs.T

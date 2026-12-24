@@ -30,7 +30,6 @@ val sounds = import "sound.atm"
 #include "s_sound.h"
 #include "m_random.h"
 #include "r_main.h"
-#define MO(s) ((mobj_t*) th_ptr(s))
 
 // p_mobj.c left the build: its functions are the program's (rows.atm,
 // motion.atm, spawn.atm, this module).
@@ -156,58 +155,55 @@ func respawn_specials () {
 ;; A monster that the program plays (monsters/body.atm): its tic (the
 ;; moves, the time of its row, the respawn in nightmare), and its life,
 ;; from the phase of its row (its birth, or a load).
-task Monster (s, gen, kind) {
+task Monster (s, kind) {
     set rows.PLAYED[s] = :resume
     defer { set rows.PLAYED[s] = nil }
-    val me = pub
-    val gone = \{ `:boolean th_ptr($s:int) == NULL || th_gen($s:int) != $gen:int` }
+    val task_ = pub
+    val me = T[s]
     par :any {
         loop {
             await :tic
-            until gone()
+            until me.slot == nil
             until motion.step(s)
-            val it = T[s]
-            if it.tics != -1 {
-                set it.tics -= 1
-                if it.tics == 0 {
-                    emit @me :row
+            if me.tics != -1 {
+                set me.tics -= 1
+                if me.tics == 0 {
+                    emit @task_ :row
                 }
             } else {
                 nightmare(s)
             }
-            until gone()
+            until me.slot == nil
         }
     } with {
         await body.Play(s, kind)
     }
 }
 
-;; A thing: it awaits its tics until its slot is gone, or went to
-;; another thinker while it thought (th_del_tic wakes it to end). A
+;; A thing: it awaits its tics until it went (th_del_tic wakes it to end). A
 ;; monster of a kind that the program plays is a Monster.
-task Thing (slot) {
-    val me = pub
-    val gen = `:number.integer th_gen($slot:int)`
-    `th_task($slot:int, $me);`
-    val kind = kinds.kind_of(slot)
+task Thing (s) {
+    val task_ = pub
+    `th_task($s:int, $task_);`
+    val kind = kinds.kind_of(s)
     if kind != nil {
-        await Monster(slot, gen, kind)
+        await Monster(s, kind)
         return(nil)
     }
+    val me = T[s]
     loop {
         await :tic
-        until `:boolean th_ptr($slot:int)==NULL || th_gen($slot:int)!=$gen:int`
-        until motion.step(slot)
-        val it = T[slot]
-        if it.tics != -1 {
-            set it.tics -= 1
-            if it.tics == 0 {
-                until !rows.table(slot, (tb.ROWS[tb.state(slot)]).next)
+        until me.slot == nil
+        until motion.step(s)
+        if me.tics != -1 {
+            set me.tics -= 1
+            if me.tics == 0 {
+                until !rows.table(s, (tb.ROWS[me.row]).next)
             }
         } else {
-            nightmare(slot)
+            nightmare(s)
         }
-        until `:boolean th_ptr($slot:int)==NULL || th_gen($slot:int)!=$gen:int`
+        until me.slot == nil
     }
 }
 

@@ -24,7 +24,6 @@ val sounds = import "sound.atm"
 #include "deh_misc.h"
 #include "s_sound.h"
 #include "i_system.h"
-#define MO(s) ((mobj_t*) th_ptr(s))
 
 // a dehacked patch changes these (deh_ammo.c)
 int maxammo[NUMAMMO]  = {200, 50, 300, 50};

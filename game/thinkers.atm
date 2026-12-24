@@ -45,7 +45,6 @@ void  th_stop (int slot, int stop);
 int   th_stopped (int slot);
 int   th_find (void* th);
 void* th_ptr (int slot);
-int   th_gen (int slot);
 void  th_task (int slot, AVal task);
 void  th_del (int slot);
 void  th_tic (void* th);
@@ -85,7 +84,7 @@ void P_RemoveThinker (thinker_t* th) {
 
 // The slots: a thinker and its task. A free slot has th == NULL, and is
 // linked by `next`.
-typedef struct { void* th; AVal task; int next; int gen; } th_slot_t;
+typedef struct { void* th; AVal task; int next; } th_slot_t;
 static th_slot_t* TH_S = NULL;
 static int TH_NS = 0, TH_FREE = -1;
 
@@ -138,12 +137,10 @@ int th_add (void* th) {
     } else {
         s = TH_NS++;
         TH_S = realloc(TH_S, TH_NS * sizeof(*TH_S));
-        TH_S[s].gen = 0;
     }
     TH_S[s].th = th;
     TH_S[s].task = a_nil();
     TH_S[s].next = -1;
-    TH_S[s].gen++;
     if (2 * (TH_USED + 1) > TH_CAP) {
         th_index((TH_CAP == 0) ? 256 : 2 * TH_CAP);
     } else {
@@ -182,12 +179,6 @@ int th_stopped (int s) {
 
 void* th_ptr (int s) {
     return TH_S[s].th;
-}
-
-// A count of the thinkers that a slot had: a task knows that its slot
-// went to another thinker.
-int th_gen (int s) {
-    return TH_S[s].gen;
 }
 
 void th_task (int s, AVal task) {

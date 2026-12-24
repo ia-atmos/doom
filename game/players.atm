@@ -132,6 +132,10 @@ func reborn (p) {
     set PL[p] = pl
 }
 
+;; What the weapon of a player does when the player is born, up(p), and when
+;; it dies, down(p): weapons.atm gives them.
+pin HANDS = [up = nil, down = nil]
+
 ;; The player of this machine.
 func me () { PL[`:number.integer consoleplayer`] }
 
@@ -222,6 +226,6 @@ func script (typed, value) {
 `PL_TEST   = $script; a_inc(PL_TEST);`
 
 [
-    PL = PL, WP = WP, AM = AM, POWERS = POWERS,
+    PL = PL, WP = WP, AM = AM, POWERS = POWERS, HANDS = HANDS,
     new = new, reborn = reborn, me = me, of = of, view = view,
 ]

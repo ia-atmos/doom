@@ -34,7 +34,6 @@ val sounds = import "../sound.atm"
 #include "s_sound.h"
 #include "m_random.h"
 
-#define MO(s) ((mobj_t*) th_ptr(s))
 
 static AVal EN_NOISE = A_NIL_INIT;
 
@@ -528,12 +527,8 @@ tb.acts([
 [
     noise_alert         = noise_alert,
     check_melee_range   = check_melee_range,
-    check_missile_range = check_missile_range,
     step                = step,
-    try_walk            = try_walk,
-    new_chase_dir       = new_chase_dir,
     look_for_players    = look_for_players,
-    look                = look,
     sees                = sees,
     chase               = chase,
     follow              = follow,

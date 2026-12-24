@@ -40,31 +40,6 @@ val sounds = import "sound.atm"
 fixed_t bulletslope;
 
 
-// The task of the weapon of each player (Gun), which C keeps with no
-// reference, and its events: the tic of its sprite, and a new start.
-static AVal GUN_TASK[MAXPLAYERS] = { [0 ... MAXPLAYERS-1] = A_NIL_INIT };
-static int GUN_ON[MAXPLAYERS];
-
-static void gun_start (int p, const char* at) {
-    if (!GUN_ON[p]) return;
-    AVal e = doom_evt("gun.start");
-    a_tab_set(A_TABLE_OF(e), a_tagz("at"), a_gtagz(at));
-    doom_emit_to_v(GUN_TASK[p], e);
-}
-
-// P_SetupPsprites: no sprites, and the ready weapon comes up.
-static AVal WP_SETUP = A_NIL_INIT;
-void P_SetupPsprites (player_t* pl) {
-    doom_fn(WP_SETUP, 1, (int) (pl - players));
-    gun_start(pl - players, "bring");
-}
-
-// P_DropWeapon: the weapon goes down (a death).
-void P_DropWeapon (player_t* pl) {
-    gun_start(pl - players, "drop");
-}
-
-#define MO(p) (players[p].mo)
 ```
 
 val T = objs.T
@@ -867,12 +842,9 @@ task Table (p, at) {
     }
 }
 
-;; The weapon of a player: its Body (or the Table), from each start (C: a player is
-;; born, or dies; a save is loaded), until the next.
+;; The weapon of a player: its Body (or the Table), from each start (the
+;; player is born, or dies; a save is loaded), until the next.
 task Gun (p) {
-    val me = pub
-    `GUN_TASK[$p:int] = $me; GUN_ON[$p:int] = 1;`
-    defer { `GUN_ON[$p:int] = 0;` }
     var ev = await :gun.start
     loop {
         par :any {
@@ -888,9 +860,10 @@ task Gun (p) {
     }
 }
 
-pin guns = tasks()
+pin pool = tasks()
+val GUNS = []
 loop p in `:number.integer MAXPLAYERS` {
-    spawn @guns Gun(p)
+    set GUNS[p] = spawn @pool Gun(p)
 }
 
 ;; After a load (save.atm): each weapon goes on where its row says.
@@ -905,7 +878,7 @@ func restore (p) {
         ROWS[st] != nil => :gun.start [at = ::attack::, aat = ROWS[st]]
         else => :gun.start [at = [::ready::, [::readyw::]], row = st]
     }
-    `if (GUN_ON[$p:int]) { a_inc($e); doom_emit_to_v(GUN_TASK[$p:int], $e); }`
+    emit @(GUNS[p]) e
 }
 
 ;; P_MovePsprites: the weapon gets its tic (its task counts its time),
@@ -915,7 +888,7 @@ func move_psprites (p) {
     val wp = ps[PS_WEAPON]
     val fl = ps[PS_FLASH]
     if wp.state != 0 {
-        `if (GUN_ON[$p:int]) doom_emit_to(GUN_TASK[$p:int], "gtic");`
+        emit @(GUNS[p]) :gtic
     }
     if (fl.state != 0) && (fl.tics != -1) {
         set fl.tics -= 1
@@ -948,15 +921,22 @@ func bfg_spray (s) {
     }
 }
 
-;; P_SetupPsprites, before the ready weapon comes up: no sprites.
-func setup (p) {
+;; P_SetupPsprites: no sprites, and the ready weapon comes up.
+func rise (p) {
     val pl = PL[p]
     set pl.psprites[PS_WEAPON].state = 0
     set pl.psprites[PS_FLASH].state = 0
     set pl.pendingweapon = pl.readyweapon
+    emit @(GUNS[p]) :gun.start [at = ::bring::]
 }
 
-`WP_SETUP = $setup; a_inc(WP_SETUP);`
+;; P_DropWeapon: the weapon goes down.
+func sink (p) {
+    emit @(GUNS[p]) :gun.start [at = ::drop::]
+}
+
+set pls.HANDS.up = rise
+set pls.HANDS.down = sink
 tb.acts([ bfg_spray = bfg_spray ])
 
 spawn {

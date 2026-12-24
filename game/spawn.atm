@@ -223,7 +223,7 @@ func player (mt) {
         set pl.extralight = 0
         set pl.fixedcolormap = 0
         set pl.viewheight = `:number.integer VIEWHEIGHT`
-        `P_SetupPsprites(&players[$p:int]);`
+        pls.HANDS.up(p)
         if `:boolean deathmatch` {
             set pl.cards = [true, true, true, true, true, true]
         }
