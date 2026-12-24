@@ -39,9 +39,9 @@ and the lines are records of the program since 2026-12-24
 (`game/players.atm`, `game/objs.atm`, `game/world.atm`); C has a copy of
 what is drawn. The geometry (by the author) and the sides, their
 textures (the proposal), are structs of C. Some 2,500 lines of the 15,400 of the program outside
-the preludes hold a native literal. The preludes have 3,500 lines of C: the glue, and also code
-(`save.atm`, 414; `menu.atm`, 257; `hu.atm`, 192). What would move, and its
-cost: `doc/state-proposal.md`, for the author to decide.
+the preludes hold a native literal. The preludes have 3,100 lines of C: the glue, and also code
+(`menu.atm`, 257; `hu.atm`, 192). What moved, and its cost:
+`doc/state-proposal.md`, whose five slices are done.
 
 ## D. DeHackEd
 

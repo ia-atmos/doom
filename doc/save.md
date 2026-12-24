@@ -75,6 +75,12 @@ What the test sees, by changing the reader: the index of `P_Random`
 order of the things in a block of the map, reversed, fails nothing: no
 run reaches a block where it matters.
 
+## All of it in Atmos (2026-12-24)
+
+No section is made in C any more (`doc/state-proposal.md`, slice 5). The
+file is `;; <description>`, then the table, whose field `version` must be
+the one of `game/save.atm` (`VERSION`): raise it when the shape changes.
+
 ## On the rewrite (before)
 
 The save of the rewrite (`:Save [...]`, plan `261216-doom-logic.md`)

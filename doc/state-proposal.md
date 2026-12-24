@@ -277,6 +277,30 @@ The cost, against `534c042` (after slice 3):
 The four slices together, against the state in C: +27% (demo1) and +30%
 (demo3) of instructions with no drawing.
 
-Of slice 5, the save, what is left are the sections that C still makes:
-the sides, the flags of the lines, the lists of the things of the sectors
-and of the blocks, the counts of the level.
+## Slice 5, the save: the result
+
+Done on 2026-12-24 (`ca70767`). `game/save.atm` went from 641 lines to 330, and its
+prelude from 414 lines of C to about 40 (the names of the files, two
+functions of the test platform). Each section is now Atmos: the records
+as they are, and natives for what C keeps (the sides, the flags of the
+lines, the time, the indices of the random table, the counts of the
+level). `game.atm` writes and reads the file with no function of
+`p_saveg.c` between.
+
+Three lists of C are gone with it: the corpses of the players
+(`objs.BODIES`), the items to come back in deathmatch 2 (`objs.ITEMS`)
+and the lines that scroll (`world.SCROLL`). The switches give their
+buttons at `:save.collect`, as the specials their records.
+
+The file has a `version`: one of another version (all of before this
+slice) is an error that says so. A save has the same content as before,
+under shorter names, and is a quarter smaller.
+
+The checks beyond the suites, against `c9aa9b8`: a save read by another
+run of the program, and 45 deaths in a net game (the corpses pass their
+limit of 32) with a reload every 35 frames and with none, gave the same
+traces; the tables written by both have the same records.
+
+The cost in play: none (demo1 with no drawing, 26,260 M instructions
+before and 26,208 M after). The start of a level with one save written,
+735 M before and 728 M after.
