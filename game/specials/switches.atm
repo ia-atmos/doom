@@ -38,10 +38,6 @@ val world = import "../world.atm"
 
 button_t buttonlist[MAXBUTTONS];
 
-// of p_spec.c, included by lines.atm
-extern short numlinespecials;
-extern line_t* linespeciallist[];
-
 static AVal SW_INIT = A_NIL_INIT;
 void P_InitSwitchList (void) { doom_fn(SW_INIT, 0); }
 
@@ -318,10 +314,9 @@ func update () {
     }
     anims.animate()
     ;; the walls that scroll (special 48)
-    loop i in `:number.integer numlinespecials` {
-        val l = `:number.integer linespeciallist[$i:int] - lines`
+    loop _, l in world.SCROLL {
         if special(l) == 48 {
-            `sides[linespeciallist[$i:int]->sidenum[0]].textureoffset += FRACUNIT;`
+            `sides[lines[$l:int].sidenum[0]].textureoffset += FRACUNIT;`
         }
     }
     ;; the buttons that come back
@@ -345,7 +340,7 @@ spawn {
     `SW_TASK = $me; SW_ON = 1;`
     defer { `SW_ON = 0;` }
     loop {
-        val e = await <:switch.ev || :specials.tic || :thinkers.reset>
+        val e = await <:switch.ev || :specials.tic || :thinkers.reset || :save.collect>
         match tag(e) {
             :specials.tic => update()
             :thinkers.reset => {
@@ -353,6 +348,13 @@ spawn {
                 ;; clears buttonlist (a button is not saved)
                 loop i in MAXBUTTONS {
                     set BUTTONS[i] = false
+                }
+            }
+            :save.collect => {
+                loop i in MAXBUTTONS {
+                    if BUTTONS[i] {
+                        set e.buttons[i] = data.copy(BUTTONS[i])
+                    }
                 }
             }
             :switch.ev.restore => {                ;; the buttons of a save

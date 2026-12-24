@@ -23,6 +23,7 @@ val world = import "world.atm"
 #define P_LoadThings P_LoadThings_C
 #define P_Init       P_Init_C
 #include "p_setup.c"
+int iquehead, iquetail;     // of its P_SetupLevel, which does not run
 #undef P_SetupLevel
 #undef P_LoadThings
 #undef P_Init
@@ -143,7 +144,7 @@ func setup (episode, map) {
     world.load()
 
     ;; the things, and the players of deathmatch at random starts
-    `bodyqueslot = 0;`
+    objs.empty()                            ;; the corpses, the items to respawn
     `deathmatch_p = deathmatchstarts;`
     spawn_things(`:number.integer $lump:int + ML_THINGS`)
     if `:boolean deathmatch` {
@@ -156,7 +157,6 @@ func setup (episode, map) {
         }
     }
 
-    `iquehead = iquetail = 0;`              ;; the items to respawn
     `P_SpawnSpecials();`
     if `:boolean precache` {
         objs.view()

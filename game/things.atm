@@ -9,7 +9,7 @@
 ;; (monsters/) goes on in its phase; in nightmare, a monster comes back.
 ;; Its state is a record (objs.atm).
 
-import bit
+import bit, vector
 import to
 import "thinkers.atm"
 val objs = import "objs.atm"
@@ -35,12 +35,7 @@ val kinds = import "monsters/kinds.atm"
 static AVal TG_SET = A_NIL_INIT, TG_EXPLODE = A_NIL_INIT, TG_REMOVE = A_NIL_INIT, TG_RESPAWN = A_NIL_INIT;
 
 // p_mobj.c left the build: its functions are the program's (rows.atm,
-// motion.atm, spawn.atm, this module); its queue of the items of
-// deathmatch 2 stays here (p_setup.c empties it).
-#define ITEMQUESIZE 128
-mapthing_t itemrespawnque[ITEMQUESIZE];
-int itemrespawntime[ITEMQUESIZE];
-int iquehead, iquetail;
+// motion.atm, spawn.atm, this module).
 
 static int tg_slot (mobj_t* mo) {
     int s = th_find(mo);
@@ -209,25 +204,17 @@ func nightmare_respawn (s) {
     }
 }
 
-;; The place on the map of the item `i` of the queue.
-func queued (i) {
-    [
-        x = `:number.integer itemrespawnque[$i:int].x`, y = `:number.integer itemrespawnque[$i:int].y`,
-        angle = `:number.integer itemrespawnque[$i:int].angle`, type = `:number.integer itemrespawnque[$i:int].type`,
-        options = `:number.integer itemrespawnque[$i:int].options`,
-    ]
-}
-
 ;; P_RespawnSpecials: in deathmatch 2, the oldest item taken comes back
 ;; after 30 seconds, with a fog.
 func respawn_specials () {
-    if `:boolean deathmatch == 2 && iquehead != iquetail && leveltime - itemrespawntime[iquetail] >= 30*TICRATE` {
-        val spot = queued(`:number.integer iquetail`)
+    val it = objs.ITEMS[0]
+    if it && `:boolean deathmatch == 2` && ((`:number.integer leveltime` - it.time) >= `:number.integer 30*TICRATE`) {
+        val spot = it.spot || NOWHERE
         val x = spot.x * FRACUNIT
         val y = spot.y * FRACUNIT
         val floor = world.at(x, y).floor
         `S_StartSound(P_SpawnMobj($x:int, $y:int, $floor:int, MT_IFOG), sfx_itmbk);`
-        val t = `:number.integer itemrespawnque[iquetail].type`
+        val t = spot.type
         val i = tb.DOOMED[t]
         if i == nil {
             `I_Error("P_RespawnSpecials: Failed to find mobj type with doomednum %d when respawning thing. This would cause a buffer overrun in vanilla Doom", $t:int);`
@@ -236,7 +223,7 @@ func respawn_specials () {
         val s = `:number.integer th_find(P_SpawnMobj($x:int, $y:int, $z:int, $i:int))`
         set T[s].angle = eighth(spot.angle)
         set T[s].spawnpoint = spot
-        `iquetail = (iquetail + 1) & (ITEMQUESIZE - 1);`
+        vector.remove(objs.ITEMS, 0)
     }
 }
 

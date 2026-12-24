@@ -660,6 +660,22 @@ void TST_Reload_Data (void) __attribute__((weak));
 // The reload: the steps of G_DoSaveGame and G_DoLoadGame, with no
 // message, no file of a slot, and no screen wipe.
 
+// The save of C is not in the program, which has TST_Reload_Data.
+#pragma weak P_WriteSaveGameHeader
+#pragma weak P_ArchivePlayers
+#pragma weak P_ArchiveWorld
+#pragma weak P_ArchiveThinkers
+#pragma weak P_ArchiveSpecials
+#pragma weak P_WriteSaveGameEOF
+#pragma weak P_ReadSaveGameHeader
+#pragma weak P_UnArchivePlayers
+#pragma weak P_UnArchiveWorld
+#pragma weak P_UnArchiveThinkers
+#pragma weak P_UnArchiveSpecials
+#pragma weak P_ReadSaveGameEOF
+#pragma weak save_stream
+#pragma weak savegame_error
+
 static void TST_Reload (void)
 {
     char *file = P_TempSaveGameFile();

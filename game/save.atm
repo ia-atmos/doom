@@ -3,222 +3,45 @@
 ;; The state of a level as data, written by data.dump and read by
 ;; data.load (plan 261216-doom-impl, slice 2):
 ;;
-;;      :Save [game, time, random, level, sectors, sides, lines,
-;;             scrollers, blocks, thinkers, players, buttons]
+;;      :Save [version, game, time, random, level, sectors, sides, lines,
+;;             blocks, thinkers, players, buttons]
 ;;
-;; `thinkers` is the list of C in its order (the order of the tics, and
-;; so of P_Random): a thing (`:Mobj [...]`) or a special, as the record
-;; of its module with the place of its task (`state`, from data.at).
-;; A reference to a thing (a target, a tracer, an attacker, the sound
-;; target of a sector, the order of the things of a sector or of a block
-;; of the map) is its index in `thinkers`, or -1.
+;; `thinkers` is in the order of the tics, and so of P_Random: a thing
+;; (`:Mobj [...]`, its record of objs.atm) or a special, the record of its
+;; module with the place of its task (`at`, from data.at). A reference to
+;; a thing (a target, a tracer, an attacker, who made a noise in a sector,
+;; the order of the things of a sector or of a block of the map) is its
+;; index in `thinkers`, or -1.
 ;;
-;; The players and the things are their records (players.atm, objs.atm).
-;; The map is C still: its sections are
-;; made here by natives that read the structs field by field, and go as
-;; each part moves to Atmos. The specials give their records at
-;; `:save.collect` (their modules).
+;; The specials give their records, and the switches their buttons, at
+;; `:save.collect`; each comes back at the event of its module (RESTORE).
+;; What the level gives again when it loads is not here: the geometry, the
+;; tags, the walls that scroll.
+;;
+;; A file is a comment with the description, then the table as text:
+;; ";; <description>\n:Save [...]".
 
 import iter, data, io
-import "thinkers.atm"
+val thinkers = import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
 val world = import "world.atm"
+val map = import "map.atm"
 
 ```:prelude.c
-#include "g_game.h"
 #include "deh_main.h"
 #include "dstrings.h"
 #include "m_misc.h"
-#include "p_saveg.h"
 #include "m_random.h"
-#include "info.h"
 #include "p_local.h"
+#include "p_saveg.h"
 #include "r_state.h"
-#include "z_zone.h"
 
-extern mobj_t* bodyque[];
-extern int bodyqueslot;
 extern int levelstarttic;
 extern int totalkills, totalitems, totalsecret;
 extern int prndindex;
-void thing_new (void* th);
-extern short numlinespecials;
-extern line_t* linespeciallist[];
 
-// Tables made in C: an owned value; a field or a place takes it.
-static AVal sv_new (const char* tag) {
-    AVal t = a_tab();
-    if (tag != NULL) a_settag(t, a_tagz(tag));
-    return t;
-}
-static void sv_int (AVal t, const char* k, long v) {
-    a_tab_set(A_TABLE_OF(t), a_tagz(k), a_int(v));
-}
-static void sv_put (AVal t, const char* k, AVal v) {
-    a_tab_set(A_TABLE_OF(t), a_tagz(k), v);
-    a_dec(v);
-}
-static void sv_at (AVal t, long i, AVal v) {
-    a_tab_set(A_TABLE_OF(t), a_int(i), v);
-    a_dec(v);
-}
-static void sv_ati (AVal t, long i, long v) {
-    a_tab_set(A_TABLE_OF(t), a_int(i), a_int(v));
-}
-
-// The index of each thinker in the list, for the references: the
-// thinkers in their order, and an index from a pointer to its place.
-static thinker_t** SV_TH = NULL;
-static int SV_N = 0;
-static int* SV_IX = NULL;
-static int SV_CAP = 0;
-
-static unsigned sv_hash (const void* p) {
-    return (unsigned) (((uintptr_t) p >> 4) * 2654435761u);
-}
-
-static void sv_index (void) {
-    SV_N = 0;
-    for (thinker_t* th = P_FirstThinker(); th != NULL; th = P_NextThinker(th)) {
-        if (th->function.acv == (actionf_v) (-1)) continue;     // removed
-        SV_N++;
-    }
-    SV_TH = realloc(SV_TH, (SV_N + 1) * sizeof(*SV_TH));
-    int i = 0;
-    for (thinker_t* th = P_FirstThinker(); th != NULL; th = P_NextThinker(th)) {
-        if (th->function.acv == (actionf_v) (-1)) continue;
-        SV_TH[i++] = th;
-    }
-    SV_CAP = 64;
-    while (SV_CAP < 2 * SV_N + 2) SV_CAP *= 2;
-    SV_IX = realloc(SV_IX, SV_CAP * sizeof(int));
-    for (i = 0; i < SV_CAP; i++) SV_IX[i] = -1;
-    for (i = 0; i < SV_N; i++) {
-        unsigned h = sv_hash(SV_TH[i]) & (SV_CAP - 1);
-        while (SV_IX[h] != -1) h = (h + 1) & (SV_CAP - 1);
-        SV_IX[h] = i;
-    }
-}
-
-static int sv_ref (const void* p) {
-    if (p == NULL || SV_CAP == 0) return -1;
-    unsigned h = sv_hash(p) & (SV_CAP - 1);
-    while (SV_IX[h] != -1) {
-        if (SV_TH[SV_IX[h]] == p) return SV_IX[h];
-        h = (h + 1) & (SV_CAP - 1);
-    }
-    return -1;
-}
-
-// The sections of C, and the thinkers with a slot of a special in its
-// place (:Special [slot]), which the program fills.
-static AVal sv_world (void) {
-    sv_index();
-    AVal s = sv_new("Save");
-
-    AVal g = sv_new(NULL);
-    sv_int(g, "skill", gameskill); sv_int(g, "episode", gameepisode); sv_int(g, "map", gamemap);
-    sv_put(s, "game", g);
-    AVal tm = sv_new(NULL);
-    sv_int(tm, "leveltime", leveltime); sv_int(tm, "levelstarttic", levelstarttic);
-    sv_put(s, "time", tm);
-    AVal rn = sv_new(NULL);
-    sv_int(rn, "rnd", rndindex); sv_int(rn, "prnd", prndindex);
-    sv_put(s, "random", rn);
-
-    AVal lv = sv_new(NULL);
-    sv_int(lv, "totalkills", totalkills); sv_int(lv, "totalitems", totalitems);
-    sv_int(lv, "totalsecret", totalsecret);
-    sv_int(lv, "timer", levelTimer); sv_int(lv, "timecount", levelTimeCount);
-    sv_int(lv, "bodyqueslot", bodyqueslot);
-    AVal bq = sv_new(NULL);
-    for (int i = 0; i < 32; i++) sv_ati(bq, i, sv_ref(bodyque[i]));
-    sv_put(lv, "bodyque", bq);
-    sv_int(lv, "iquehead", iquehead); sv_int(lv, "iquetail", iquetail);
-    AVal iq = sv_new(NULL);
-    for (int i = iquetail; i != iquehead; i = (i + 1) & (ITEMQUESIZE - 1)) {
-        AVal q = sv_new(NULL);
-        sv_int(q, "place", i);
-        sv_int(q, "x", itemrespawnque[i].x); sv_int(q, "y", itemrespawnque[i].y);
-        sv_int(q, "angle", itemrespawnque[i].angle); sv_int(q, "type", itemrespawnque[i].type);
-        sv_int(q, "options", itemrespawnque[i].options);
-        sv_int(q, "time", itemrespawntime[i]);
-        sv_at(iq, (i - iquetail) & (ITEMQUESIZE - 1), q);
-    }
-    sv_put(lv, "ique", iq);
-    sv_put(s, "level", lv);
-
-    AVal secs = sv_new(NULL);
-    for (int i = 0; i < numsectors; i++) {
-        sector_t* x = &sectors[i];
-        AVal t = sv_new(NULL);
-        AVal things = sv_new(NULL);
-        int n = 0;
-        for (mobj_t* mo = x->thinglist; mo != NULL; mo = mo->snext) sv_ati(things, n++, sv_ref(mo));
-        sv_put(t, "things", things);
-        sv_at(secs, i, t);
-    }
-    sv_put(s, "sectors", secs);
-
-    AVal sds = sv_new(NULL);
-    for (int i = 0; i < numsides; i++) {
-        side_t* x = &sides[i];
-        AVal t = sv_new(NULL);
-        sv_int(t, "textureoffset", x->textureoffset); sv_int(t, "rowoffset", x->rowoffset);
-        sv_int(t, "toptexture", x->toptexture); sv_int(t, "midtexture", x->midtexture);
-        sv_int(t, "bottomtexture", x->bottomtexture);
-        sv_at(sds, i, t);
-    }
-    sv_put(s, "sides", sds);
-
-    AVal lns = sv_new(NULL);
-    for (int i = 0; i < numlines; i++) {
-        AVal t = sv_new(NULL);
-        sv_int(t, "flags", lines[i].flags);
-        sv_at(lns, i, t);
-    }
-    sv_put(s, "lines", lns);
-
-    AVal scr = sv_new(NULL);
-    for (int i = 0; i < numlinespecials; i++) sv_ati(scr, i, linespeciallist[i] - lines);
-    sv_put(s, "scrollers", scr);
-
-    AVal blks = sv_new(NULL);
-    for (int c = 0; c < bmapwidth * bmapheight; c++) {
-        if (blocklinks[c] == NULL) continue;
-        AVal l = sv_new(NULL);
-        int n = 0;
-        for (mobj_t* mo = blocklinks[c]; mo != NULL; mo = mo->bnext) sv_ati(l, n++, sv_ref(mo));
-        sv_at(blks, c, l);
-    }
-    sv_put(s, "blocks", blks);
-
-    AVal ths = sv_new(NULL);
-    for (int i = 0; i < SV_N; i++) {
-        thinker_t* th = SV_TH[i];
-        if (th->function.acp1 == (actionf_p1) P_MobjThinker) {
-            sv_at(ths, i, sv_new("Mobj"));      // the program fills it
-        } else {
-            AVal t = sv_new("Special");
-            sv_int(t, "slot", th_find(th));
-            sv_int(t, "stopped", th->function.acv == (actionf_v) NULL);
-            sv_at(ths, i, t);
-        }
-    }
-    sv_put(s, "thinkers", ths);
-
-    return s;
-}
-
-// THE FILE (p_saveg.c is out of the build: these are what g_game.c and
-// the menus call). A file is a comment with the description, then the
-// table as text: ";; <description>\n:Save [...]".
-
-FILE* save_stream;
-boolean savegame_error;
-extern int vanilla_savegame_limit;
-
+// The files: the one that is written first, and the one of a slot.
 char* P_TempSaveGameFile (void) {
     static char* filename = NULL;
     if (filename == NULL) filename = M_StringJoin(savegamedir, "temp.dsg", NULL);
@@ -226,197 +49,15 @@ char* P_TempSaveGameFile (void) {
 }
 
 char* P_SaveGameFile (int slot) {
-    static char* filename = NULL;
-    static size_t size = 0;
+    static char filename[1024];
     char base[32];
-    if (filename == NULL) {
-        size = strlen(savegamedir) + 32;
-        filename = malloc(size);
-    }
     DEH_snprintf(base, 32, SAVEGAMENAME "%d.dsg", slot);
-    M_snprintf(filename, size, "%s%s", savegamedir, base);
+    M_snprintf(filename, sizeof(filename), "%s%s", savegamedir, base);
     return filename;
 }
 
-static char sv_desc[SAVESTRINGSIZE + 1];
-static char* sv_text = NULL;
-
-// The writing of G_DoSaveGame: the description, then all at once. The
-// limit of the size of the save of DOS is not the one of this file.
-void P_WriteSaveGameHeader (char* description) {
-    M_StringCopy(sv_desc, description, sizeof(sv_desc));
-    vanilla_savegame_limit = 0;
-}
-void P_ArchivePlayers (void) {}
-void P_ArchiveWorld (void) {}
-void P_ArchiveThinkers (void) {}
-void P_ArchiveSpecials (void) {
-    doom_emit("save.file");
-}
-void P_WriteSaveGameEOF (void) {}
-
-// The reading of G_DoLoadGame: the header gives the game, the map and
-// the time, for G_InitNew; then all at once, after it.
-boolean P_ReadSaveGameHeader (void) {
-    fseek(save_stream, 0, SEEK_END);
-    long n = ftell(save_stream);
-    fseek(save_stream, 0, SEEK_SET);
-    sv_text = realloc(sv_text, n + 1);
-    n = fread(sv_text, 1, n, save_stream);
-    sv_text[n] = '\0';
-    doom_emit("save.header");
-    return true;
-}
-void P_UnArchivePlayers (void) {}
-void P_UnArchiveWorld (void) {}
-void P_UnArchiveThinkers (void) {}
-void P_UnArchiveSpecials (void) {
-    doom_emit("save.apply");
-}
-boolean P_ReadSaveGameEOF (void) {
-    return true;
-}
-
-// THE READER
-
-static AVal sv_f (AVal t, const char* k) {          // a field (borrowed)
-    return a_tab_get(A_TABLE_OF(t), a_tagz(k));
-}
-static long sv_g (AVal t, const char* k) {
-    AVal v = sv_f(t, k);
-    return (v.type == A_NIL) ? 0 : (v.type == A_BOOLEAN ? v.u.b : a_dbl(v));
-}
-static AVal sv_x (AVal t, long i) {                 // a place (borrowed)
-    return a_tab_get(A_TABLE_OF(t), a_int(i));
-}
-static long sv_xi (AVal t, long i) {
-    AVal v = sv_x(t, i);
-    return (v.type == A_NIL) ? 0 : a_dbl(v);
-}
-static int sv_n (AVal t) {                          // the places 0.. of a vector
-    int n = 0;
-    while (sv_x(t, n).type != A_NIL) n++;
-    return n;
-}
-static mobj_t* sv_thing (long i) {
-    return (i < 0 || i >= SV_N) ? NULL : (mobj_t*) SV_TH[i];
-}
-
-// The dynamic state of the level goes: the thinkers (and so the tasks
-// of the specials, at :thinkers.reset), the links of the things, the
-// arrays of C of the specials.
-static void sv_clear (int n) {
-    thinker_t* th = P_FirstThinker();
-    while (th != NULL) {
-        thinker_t* next = P_NextThinker(th);
-        Z_Free(th);
-        th = next;
-    }
-    P_InitThinkers();
-    for (int i = 0; i < numsectors; i++) {
-        sectors[i].thinglist = NULL;
-    }
-    memset(blocklinks, 0, bmapwidth * bmapheight * sizeof(*blocklinks));
-    memset(buttonlist, 0, MAXBUTTONS * sizeof(button_t));
-    SV_N = n;
-    SV_TH = realloc(SV_TH, (n + 1) * sizeof(*SV_TH));
-    memset(SV_TH, 0, (n + 1) * sizeof(*SV_TH));
-}
-
-// The sections of C, but the thinkers.
-static void sv_apply (AVal s) {
-    AVal t = sv_f(s, "time");
-    leveltime = sv_g(t, "leveltime");
-    levelstarttic = sv_g(t, "levelstarttic");
-    t = sv_f(s, "random");
-    rndindex = sv_g(t, "rnd");
-    prndindex = sv_g(t, "prnd");
-    t = sv_f(s, "level");
-    totalkills = sv_g(t, "totalkills");
-    totalitems = sv_g(t, "totalitems");
-    totalsecret = sv_g(t, "totalsecret");
-    levelTimer = sv_g(t, "timer");
-    levelTimeCount = sv_g(t, "timecount");
-    bodyqueslot = sv_g(t, "bodyqueslot");
-    iquehead = sv_g(t, "iquehead");
-    iquetail = sv_g(t, "iquetail");
-    AVal iq = sv_f(t, "ique");
-    for (int k = 0, n = sv_n(iq); k < n; k++) {
-        AVal q = sv_x(iq, k);
-        int i = sv_g(q, "place");
-        itemrespawnque[i].x = sv_g(q, "x");
-        itemrespawnque[i].y = sv_g(q, "y");
-        itemrespawnque[i].angle = sv_g(q, "angle");
-        itemrespawnque[i].type = sv_g(q, "type");
-        itemrespawnque[i].options = sv_g(q, "options");
-        itemrespawntime[i] = sv_g(q, "time");
-    }
-    AVal sds = sv_f(s, "sides");
-    for (int i = 0; i < numsides; i++) {
-        AVal x = sv_x(sds, i);
-        sides[i].textureoffset = sv_g(x, "textureoffset");
-        sides[i].rowoffset = sv_g(x, "rowoffset");
-        sides[i].toptexture = sv_g(x, "toptexture");
-        sides[i].midtexture = sv_g(x, "midtexture");
-        sides[i].bottomtexture = sv_g(x, "bottomtexture");
-    }
-    AVal lns = sv_f(s, "lines");
-    for (int i = 0; i < numlines; i++) {
-        AVal x = sv_x(lns, i);
-        lines[i].flags = sv_g(x, "flags");
-    }
-    AVal scr = sv_f(s, "scrollers");
-    numlinespecials = sv_n(scr);
-    for (int i = 0; i < numlinespecials; i++) linespeciallist[i] = &lines[sv_xi(scr, i)];
-}
-
-// A thing, at the place i of the list.
-static void sv_mobj_new (int i, AVal m) {
-    mobj_t* mo = Z_Malloc(sizeof(*mo), PU_LEVEL, NULL);
-    memset(mo, 0, sizeof(*mo));
-    mo->type = sv_g(m, "kind");
-    int p = sv_g(m, "player");
-    mo->player = (p < 0) ? NULL : &players[p];
-    mo->subsector = R_PointInSubsector(sv_g(m, "x"), sv_g(m, "y"));
-    mo->thinker.function.acp1 = (actionf_p1) P_MobjThinker;
-    P_AddThinker(&mo->thinker);
-    SV_TH[i] = &mo->thinker;
-}
-
-// The references and the links of the things, the players, the buttons.
-static void sv_links (AVal s) {
-    AVal secs = sv_f(s, "sectors");
-    for (int i = 0; i < numsectors; i++) {
-        AVal x = sv_x(secs, i);
-        AVal l = sv_f(x, "things");
-        mobj_t* prev = NULL;
-        for (int k = 0, n = sv_n(l); k < n; k++) {
-            mobj_t* mo = sv_thing(sv_xi(l, k));
-            mo->sprev = prev;
-            mo->snext = NULL;
-            if (prev) prev->snext = mo; else sectors[i].thinglist = mo;
-            prev = mo;
-        }
-    }
-    AVal blks = sv_f(s, "blocks");
-    for (int c = 0; c < bmapwidth * bmapheight; c++) {
-        AVal l = sv_x(blks, c);
-        if (l.type == A_NIL) continue;
-        mobj_t* prev = NULL;
-        for (int k = 0, n = sv_n(l); k < n; k++) {
-            mobj_t* mo = sv_thing(sv_xi(l, k));
-            mo->bprev = prev;
-            mo->bnext = NULL;
-            if (prev) prev->bnext = mo; else blocklinks[c] = mo;
-            prev = mo;
-        }
-    }
-    AVal bq = sv_f(sv_f(s, "level"), "bodyque");
-    for (int i = 0; i < 32; i++) bodyque[i] = sv_thing(sv_xi(bq, i));
-}
-
-// The test platform writes the save at a frame (`<frame> dump <file>`):
-// a weak function there, this one in the program.
+// The test platform (tst/i_video.c, weak there): the save of a frame to a
+// file (`<frame> dump <file>`), and a save and a load at once.
 void TST_Reload_Data (void) {
     doom_emit("save.reload");
 }
@@ -426,108 +67,126 @@ void TST_Dump (const char* file) {
     a_tab_set(A_TABLE_OF(e), a_tagz("file"), a_bytesz(file));
     doom_emit_v(e);
 }
-
-static AVal sv_buttons (void) {
-    AVal t = sv_new(NULL);
-    for (int i = 0; i < MAXBUTTONS; i++) {
-        if (!buttonlist[i].btimer) continue;
-        AVal b = sv_new(NULL);
-        sv_int(b, "line", buttonlist[i].line - lines);
-        sv_int(b, "where", buttonlist[i].where);
-        sv_int(b, "texture", buttonlist[i].btexture);
-        sv_int(b, "timer", buttonlist[i].btimer);
-        sv_at(t, i, b);
-    }
-    return t;
-}
 ```
 
+;; The shape of the table: a file of another one is not read.
+val VERSION = 1
+
 val T = objs.T
+val S = world.S
+val L = world.L
 
-;; The index in `thinkers` of the thing of the slot `s` (nil: none), or
-;; -1.
-func index (s) {
-    if s == nil => -1 => `:number.integer sv_ref(th_ptr($s:int))`
-}
-
-;; What the record `r` has of a thing (objs.atm), to its table `t`; and
-;; back.
-func save_thing (t, r) {
-    loop k, v in iter.kv(r) {
-        set t[k] = v
+;; A copy of the table `t`, not of what is in it.
+func copy (t) {
+    val c = []
+    loop k, v in iter.kv(t) {
+        set c[k] = v
     }
-    set t.slot = nil
-    set t.target = index(objs.target(r.slot))
-    set t.tracer = index(objs.tracer(r.slot))
-    set t.player = if r.player == nil => -1 => r.player
-}
-func load_thing (t) {
-    val r = objs.new()
-    loop k, _ in iter.kv(objs.new()) {
-        set r[k] = t[k]
-    }
-    ;; half a turn, the least integer, comes back from data.load as a float
-    val a = t.angle
-    set r.angle = `:number.integer (int32_t) (int64_t) a_dbl($a)`
-    set r.spawnpoint = t.spawnpoint
-    set r.player = if t.player < 0 => nil => t.player
-    r
+    tag(c, tag(t))
+    c
 }
 
-;; A player: its record (players.atm), with its thing, and who hurt it
-;; last, as indexes.
-func save_player (r) {
-    val t = :Player []
-    loop k, v in iter.kv(r) {
-        set t[k] = v
-    }
-    set t.mo = index(r.mo)
-    set t.attacker = index(r.attacker && r.attacker.slot)
-    t
-}
+;; WRITE
 
-;; The state of the level, as a table.
+;; The level as a table. `index`: slot -> the index of the thinker.
 func save () {
-    val s = `:atmos sv_world()`
-    ;; the specials: the records of their modules, at their slots
-    val specials = []
-    emit @:global :save.collect [out=specials]
-    loop i, t in iter.kv(s.thinkers) {
-        if tag(t) == :Mobj {
-            save_thing(t, T[`:number.integer th_find(SV_TH[$i:int])`])
-        }
-        if tag(t) == :Special {
-            val r = specials[t.slot]
-            if r == nil {
-                `I_Error("save: a thinker of C with no record");`
+    val index = []
+    val order = thinkers.slots()
+    loop i, slot in order {
+        set index[slot] = i
+    }
+    ;; of a slot (nil: none), and of a record (it may have gone)
+    val ref = \(slot) { if slot == nil => -1 => index[slot] }
+    val who = \(r) { ref(r && r.slot) }
+
+    val specials = []                   ;; slot -> record
+    val buttons = []
+    emit @:global :save.collect [out=specials, buttons=buttons]
+
+    val s = :Save [
+        version = VERSION,
+        game = [
+            skill = `:number.integer gameskill`, episode = `:number.integer gameepisode`,
+            map = `:number.integer gamemap`,
+        ],
+        time = [leveltime = `:number.integer leveltime`, levelstarttic = `:number.integer levelstarttic`],
+        random = [rnd = `:number.integer rndindex`, prnd = `:number.integer prndindex`],
+        level = [
+            totalkills = `:number.integer totalkills`, totalitems = `:number.integer totalitems`,
+            totalsecret = `:number.integer totalsecret`,
+            timer = `:boolean levelTimer`, timecount = `:number.integer levelTimeCount`,
+            bodies = [], items = objs.ITEMS,
+        ],
+        sectors = [], sides = [], lines = [], blocks = [], thinkers = [], players = [],
+        buttons = buttons,
+    ]
+    loop _, r in objs.BODIES {
+        set s.level.bodies[+] = who(r)
+    }
+    loop i, r in S {
+        val things = []
+        map.sector_things(i, \(o) {
+            set things[+] = ref(o)
+        })
+        set s.sectors[i] = [
+            floor = r.floor, ceiling = r.ceiling, flat = r.flat, light = r.light,
+            special = r.special, traversed = r.traversed, heard = who(r.heard),
+            things = things,
+        ]
+    }
+    loop i in `:number.integer numsides` {
+        set s.sides[i] = [
+            x      = `:number.integer sides[$i:int].textureoffset`,
+            y      = `:number.integer sides[$i:int].rowoffset`,
+            top    = `:number.integer sides[$i:int].toptexture`,
+            middle = `:number.integer sides[$i:int].midtexture`,
+            bottom = `:number.integer sides[$i:int].bottomtexture`,
+        ]
+    }
+    loop i, r in L {
+        set s.lines[i] = [special = r.special, flags = `:number.integer lines[$i:int].flags`]
+    }
+    loop y in `:number.integer bmapheight` {
+        loop x in `:number.integer bmapwidth` {
+            val things = []
+            map.block_things(x, y, \(o) {
+                set things[+] = ref(o)
+                true
+            })
+            if #things > 0 {
+                set s.blocks[(y * `:number.integer bmapwidth`) + x] = things
             }
-            if t.stopped != 0 {
+        }
+    }
+    loop i, slot in order {
+        if T[slot] {
+            val t = copy(T[slot])
+            tag(t, :Mobj)
+            set t.slot = nil
+            set t.target = ref(objs.target(slot))
+            set t.tracer = ref(objs.tracer(slot))
+            set s.thinkers[i] = t
+        } else {
+            val r = specials[slot]
+            if !r {
+                `I_Error("save: a thinker with no record");`
+            }
+            if `:boolean th_stopped($slot:int)` {
                 set r.stopped = true
             }
             set s.thinkers[i] = r
         }
     }
-    ;; the sectors and the lines: what changes of them (world.atm)
-    loop i, r in world.S {
-        val t = s.sectors[i]
-        set t.floor = r.floor
-        set t.ceiling = r.ceiling
-        set t.flat = r.flat
-        set t.light = r.light
-        set t.special = r.special
-        set t.traversed = r.traversed
-        set t.heard = index(r.heard && r.heard.slot)
-    }
-    loop i, r in world.L {
-        set s.lines[i].special = r.special
-    }
-    set s.buttons = `:atmos sv_buttons()`
-    set s.players = []
     loop p, r in pls.PL {
-        set s.players[p] = save_player(r)
+        val t = copy(r)
+        set t.mo = ref(r.mo)
+        set t.attacker = who(r.attacker)
+        set s.players[p] = t
     }
     s
 }
+
+;; READ
 
 ;; The module of each kind of special, by the tag of its record.
 val RESTORE = &[
@@ -536,106 +195,136 @@ val RESTORE = &[
     Ceiling = :ceil.ev.restore, Floor = :floor.ev.restore,
 ]
 
-;; The player `p` as the record `r` says; its command and its message
-;; are of now.
-func load_player (p, r, by) {
-    val me = by(r.mo)
-    set r.mo = me && me.slot
-    set r.attacker = by(r.attacker)
-    val s = r.mo
-    if s != nil {
-        `players[$p:int].mo = th_ptr($s:int);`
-    }
-    set r.cmd = pls.PL[p].cmd
-    set r.message = pls.PL[p].message
-    set pls.PL[p] = r
+;; A thing of the table `t`: its slot. Its references come after, when
+;; all the things are there.
+func thing (t) {
+    val r = copy(t)
+    set r.target = nil
+    set r.tracer = nil
+    ;; half a turn, the least integer, comes back from data.load as a float
+    val a = t.angle
+    set r.angle = `:number.integer (int32_t) (int64_t) a_dbl($a)`
+    objs.make(r)
 }
 
-;; The level as the table `s` says: its dynamic state goes, then each
-;; section, the thinkers in their order (the things by C, the specials by
-;; their modules, at their labels), then the references and the links.
+;; The level as the table `s` says: its thinkers go, then each section,
+;; the thinkers in their order (the specials by their modules, at their
+;; labels), then the references and the links.
 func load (s) {
-    val n = #s.thinkers
-    `sv_clear($n:int);`
-    `sv_apply($s);`
+    thinkers.empty()
+    map.empty()
+
+    val g = s.time
+    val lt = g.leveltime
+    val start = g.levelstarttic
+    val rn = s.random.rnd
+    val pr = s.random.prnd
+    val lv = s.level
+    val kills = lv.totalkills
+    val items = lv.totalitems
+    val secrets = lv.totalsecret
+    val timer = if lv.timer => 1 => 0
+    val count = lv.timecount
+    `leveltime = $lt:int; levelstarttic = $start:int; rndindex = $rn:int; prndindex = $pr:int;`
+    `totalkills = $kills:int; totalitems = $items:int; totalsecret = $secrets:int;`
+    `levelTimer = $timer:int; levelTimeCount = $count:int;`
+
     loop i, t in s.sectors {
         world.raise(i, :floor, t.floor)
         world.raise(i, :ceiling, t.ceiling)
         world.set_flat(i, t.flat)
         world.set_light(i, t.light)
         world.set_special(i, t.special)
-        set world.S[i].traversed = t.traversed
-        set world.S[i].mover = nil              ;; the specials come below
+        set S[i].traversed = t.traversed
+        set S[i].mover = nil            ;; the specials come below
+    }
+    loop i, t in s.sides {
+        val x = t.x
+        val y = t.y
+        val top = t.top
+        val middle = t.middle
+        val bottom = t.bottom
+        `{ side_t* d = &sides[$i:int]; d->textureoffset = $x:int; d->rowoffset = $y:int;`
+        `  d->toptexture = $top:int; d->midtexture = $middle:int; d->bottomtexture = $bottom:int; }`
     }
     loop i, t in s.lines {
+        val flags = t.flags
         world.line_special(i, t.special)
+        `lines[$i:int].flags = $flags:int;`
     }
-    loop i in n {
-        val t = s.thinkers[i]
+
+    val slots = []                      ;; the index of a thing -> its slot
+    loop i, t in s.thinkers {
         if tag(t) == :Mobj {
-            objs.born(load_thing(t))
-            `sv_mobj_new($i:int, $t);`
+            set slots[i] = thing(t)
         } else {
             val e = [rec=t]
             tag(e, RESTORE[tag(t)])
             emit @:global (e)
         }
     }
-    `sv_links($s);`
-    val by = \(i) { if i < 0 => nil => T[`:number.integer th_find(SV_TH[$i:int])`] }
-    loop i in n {
-        val t = s.thinkers[i]
-        if tag(t) == :Mobj {
-            set by(i).target = by(t.target)
-            set by(i).tracer = by(t.tracer)
+    val by = \(i) { if i < 0 => nil => T[slots[i]] }
+    loop i, slot in iter.kv(slots) {
+        set T[slot].target = by(s.thinkers[i].target)
+        set T[slot].tracer = by(s.thinkers[i].tracer)
+    }
+
+    ;; the lists of the map: a thing enters at the head, so from the last
+    loop i, t in s.sectors {
+        set S[i].heard = by(t.heard)
+        loop k in #t.things {
+            map.sector_link(slots[t.things[#t.things - 1 - k]])
         }
     }
-    loop i, t in s.sectors {
-        set world.S[i].heard = by(t.heard)
+    loop b, things in iter.kv(s.blocks) {
+        loop k in #things {
+            map.block_link(slots[things[#things - 1 - k]], b)
+        }
     }
+
+    objs.empty()
+    loop _, i in lv.bodies {
+        set objs.BODIES[+] = by(i) || objs.new()        ;; one that went
+    }
+    loop _, q in lv.items {
+        set objs.ITEMS[+] = q
+    }
+
+    ;; the players; their commands and their messages are of now
     loop p, r in s.players {
-        load_player(p, r, by)
+        val slot = if r.mo < 0 => nil => slots[r.mo]
+        set r.mo = slot
+        set r.attacker = by(r.attacker)
+        if slot != nil {
+            `players[$p:int].mo = th_ptr($slot:int);`
+        }
+        set r.cmd = pls.PL[p].cmd
+        set r.message = pls.PL[p].message
+        set pls.PL[p] = r
     }
     emit @:global :switch.ev.restore [buttons=s.buttons]
-    emit @:global :wp.restore          ;; the weapons go on where their rows say
+    emit @:global :wp.restore           ;; the weapons go on where their rows say
 }
 
-;; The reload of the test platform: the save, as text, and back.
+;; The table of the text of a file; nil if it is not one of this version.
+func parse (text) {
+    val s = data.load(text)
+    if (tag(s) == :Save) && (s.version == VERSION) => s => nil
+}
+
+;; THE TEST PLATFORM
 
 spawn {
     loop {
-        val e = await :save.write
-        pin f = io.open(e.file, "w")
-        io.write(f, data.dump(save()), "\n")
-    }
-}
-
-spawn {
-    loop {
-        val e = await <:save.file || :save.header || :save.apply>
+        val e = await <:save.write || :save.reload>
         match tag(e) {
-            :save.file => {
-                val text = ";; " ++ `:bytes sv_desc` ++ "\n" ++ data.dump(save()) ++ "\n"
-                `fputs($text:text, save_stream);`
+            :save.write => {
+                pin f = io.open(e.file, "w")
+                io.write(f, data.dump(save()), "\n")
             }
-            :save.header => {
-                val s = data.load(`:bytes sv_text`)
-                val sk = s.game.skill
-                val ep = s.game.episode
-                val mp = s.game.map
-                val lt = s.time.leveltime
-                `gameskill = $sk:int; gameepisode = $ep:int; gamemap = $mp:int; leveltime = $lt:int;`
-            }
-            :save.apply => load(data.load(`:bytes sv_text`))
+            :save.reload => load(parse(data.dump(save())))
         }
     }
 }
 
-spawn {
-    loop {
-        await :save.reload
-        load(data.load(data.dump(save())))
-    }
-}
-
-[ save = save, load = load ]
+[ text = \{ data.dump(save()) }, parse = parse, load = load ]

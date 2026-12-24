@@ -356,13 +356,13 @@ func spawn_specials () {
     }
     ;; the walls that scroll
     val max = if `:boolean gameversion <= exe_doom_1_2` => `:number.integer MAXLINEANIMS1_2` => `:number.integer MAXLINEANIMS`
-    `numlinespecials = 0;`
+    vector.clear(world.SCROLL)
     loop i in `:number.integer numlines` {
         if special(i) == 48 {
-            if `:number.integer numlinespecials` >= max {
+            if #world.SCROLL >= max {
                 `I_Error("P_SpawnSpecials: Too many scrolling wall linedefs (%d)! (Vanilla limit is %d)", NumScrollers(), $max:int);`
             }
-            `linespeciallist[numlinespecials++] = &lines[$i:int];`
+            set world.SCROLL[+] = i
         }
     }
     `for (int i = 0; i < MAXBUTTONS; i++) memset(&buttonlist[i], 0, sizeof(button_t));`

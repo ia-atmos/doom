@@ -484,6 +484,27 @@ func find_thing (f) {
     return(nil)
 }
 
+;; The slots of the thinkers, in the order (a removed one has none).
+func slots () {
+    val v = []
+    loop _, th in order {
+        if th && `:boolean !th_removed($th:pointer)` {
+            set v[+] = `:number.integer th_find($th:pointer)`
+        }
+    }
+    v
+}
+
+;; All of them go, and their tasks (:thinkers.reset).
+func empty () {
+    loop _, th in order {
+        if th {
+            `Z_Free($th:pointer);`
+        }
+    }
+    `P_InitThinkers();`
+}
+
 ;; P_Ticker: a tic of the level, unless paused (or in a menu, alone,
 ;; after the first tic): the players, the thinkers, the specials, the
 ;; items that come back; the time of the level (for the par times).
@@ -511,4 +532,4 @@ func ticker () {
 `TH_RUN   = $run;   a_inc(TH_RUN);`
 `TH_RESET = $reset; a_inc(TH_RESET);`
 
-[ find_thing = find_thing ]
+[ find_thing = find_thing, slots = slots, empty = empty ]

@@ -17,11 +17,13 @@
 ;; slot, and lets its own references go: the ones to it say no thing
 ;; (`target` and `tracer` below), and no cycle of records stays.
 
-import iter, bit
+import iter, bit, vector
 
 ```:prelude.c
 #include "p_local.h"
 #include "doomstat.h"
+#include "r_main.h"
+#include "z_zone.h"
 
 int doom_fn (AVal f, int n, ...);
 void* th_ptr (int slot);
@@ -47,6 +49,19 @@ static void ob_view (int s, int x, int y, int z, int angle, int sprite, int fram
 static mobj_t ob_nowhere;
 int th_add (void* th);
 int th_find (void* th);
+
+// The mobj_t of a new thing, with its thinker: its slot.
+void P_MobjThinker (mobj_t* mo);
+static int ob_make (int kind, int player, int x, int y) {
+    mobj_t* mo = Z_Malloc(sizeof(*mo), PU_LEVEL, NULL);
+    memset(mo, 0, sizeof(*mo));
+    mo->type = kind;
+    mo->player = (player < 0) ? NULL : &players[player];
+    mo->subsector = R_PointInSubsector(x, y);
+    mo->thinker.function.acp1 = (actionf_p1) P_MobjThinker;
+    P_AddThinker(&mo->thinker);
+    return th_find(mo);
+}
 ```
 
 val T = []
@@ -82,6 +97,17 @@ func take (s) {
     set newborn = nil
 }
 
+;; The thing of the record `r` (of a save): its slot. It is in no list of
+;; the map yet.
+func make (r) {
+    val kind = r.kind
+    val player = if r.player == nil => -1 => r.player
+    val x = r.x
+    val y = r.y
+    born(r)
+    `:number.integer ob_make($kind:int, $player:int, $x:int, $y:int)`
+}
+
 func gone (s) {
     val me = T[s]
     set me.slot = nil
@@ -99,6 +125,18 @@ func clear () {
     loop _, s in slots {
         gone(s)
     }
+}
+
+;; WHAT A LEVEL KEEPS OF THE THINGS THAT WENT
+
+;; The corpses of the players that came back (their records), the oldest
+;; first (game.atm); and the items taken, [spot, time], which come back in
+;; deathmatch 2 (rows.atm takes them down, things.atm brings them back).
+val BODIES = []
+val ITEMS  = []
+func empty () {
+    vector.clear(BODIES)
+    vector.clear(ITEMS)
 }
 
 ;; The slot of the target and of the tracer of the thing `s`; nil if it
@@ -175,7 +213,8 @@ func mirror () {
 `OB_MIRROR = $mirror; a_inc(OB_MIRROR);`
 
 [
-    T = T, new = new, born = born, take = take, gone = gone, clear = clear,
+    T = T, BODIES = BODIES, ITEMS = ITEMS, empty = empty, make = make,
+    new = new, born = born, take = take, gone = gone, clear = clear,
     target = target, tracer = tracer, stop = stop, shorter = shorter,
     has = has, set_flags = set_flags, clear_flags = clear_flags, nowhere = nowhere, view = view,
 ]

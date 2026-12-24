@@ -35,6 +35,9 @@ val S = []
 ;; and of the back (nil: one side).
 val L = []
 
+;; The lines whose walls scroll (lines.atm finds them when a level starts).
+val SCROLL = []
+
 ;; The level that the loaders of C have just made; the last one goes.
 func empty (t) {
     loop {
@@ -106,6 +109,6 @@ func script (l, s, v) {
 `WD_SPECIAL = $script; a_inc(WD_SPECIAL);`
 
 [
-    S = S, L = L, load = load, at = at, raise = raise, set_light = set_light,
+    S = S, L = L, SCROLL = SCROLL, load = load, at = at, raise = raise, set_light = set_light,
     set_flat = set_flat, set_special = set_special, line_special = line_special,
 ]

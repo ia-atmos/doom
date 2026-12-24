@@ -14,12 +14,13 @@
 ;; and so are their things (objs.atm); a spot is a pointer to a map thing of C
 ;; (`:native.pointer`).
 
-import bit, math, to
+import bit, math, to, io, vector
 val fx = import "../fx.atm"
 import "thinkers.atm"
 val pls = import "players.atm"
 val objs = import "objs.atm"
 val world = import "world.atm"
+val saves = import "save.atm"
 val rnd = import "random.atm"
 val collide = import "collide.atm"
 val tb = import "table.atm"
@@ -99,6 +100,7 @@ void G_DoSaveGame (void) { doom_fn(GG_SAVEGAME, 0); }
 static char* GG_SAVEFILE;
 static char* GG_TEMPFILE;
 static char* GG_RECOVERY;
+static FILE* GG_FILE;
 
 void G_BeginRecording (void)     { doom_fn(GG_BEGINREC, 0); }
 
@@ -217,10 +219,13 @@ func check_spot (p, mt) {
     if !collide.check_position(PL[p].mo, x, y) {
         return(false)
     }
-    if `:boolean bodyqueslot >= BODYQUESIZE` {
-        `P_RemoveMobj(bodyque[bodyqueslot % BODYQUESIZE]);`
+    if #objs.BODIES == BODYQUESIZE {
+        val old = vector.remove(objs.BODIES, 0).slot
+        if old != nil {
+            `P_RemoveMobj(th_ptr($old:int));`
+        }
     }
-    `bodyque[bodyqueslot % BODYQUESIZE] = players[$p:int].mo; bodyqueslot++;`
+    set objs.BODIES[+] = T[PL[p].mo]
     val an = `:number.integer (int) (((uint32_t) ANG45 * (uint32_t) ((signed int) MT($mt:pointer)->angle / 45)) >> ANGLETOFINESHIFT)`
     val a = ahead(an)
     val xa = a[0]
@@ -1343,23 +1348,17 @@ func new_game () {
 ;; game, then its level as it was.
 func load_game () {
     `gameaction = ga_nothing;`
-    `save_stream = M_fopen(savename, "rb");`
-    if `:boolean save_stream == NULL` {
+    val path = `:bytes savename`
+    if `:boolean !M_FileExists(savename)` {
         `I_Error("Could not load savegame %s", savename);`
     }
-    `savegame_error = false;`
-    if !`:boolean P_ReadSaveGameHeader()` {
-        `fclose(save_stream);`
-        return(nil)
+    pin f = io.open(path)
+    val s = saves.parse(io.read(f, :all))
+    if s == nil {
+        `I_Error("Could not load savegame %s: it is of another version of the game", savename);`
     }
-    val time = `:number.integer leveltime`
-    init_new(`:number.integer gameskill`, `:number.integer gameepisode`, gamemap())
-    `leveltime = $time:int;`
-    `P_UnArchivePlayers(); P_UnArchiveWorld(); P_UnArchiveThinkers(); P_UnArchiveSpecials();`
-    if !`:boolean P_ReadSaveGameEOF()` {
-        `I_Error("Bad savegame");`
-    }
-    `fclose(save_stream);`
+    init_new(s.game.skill, s.game.episode, s.game.map)
+    saves.load(s)
     if `:boolean setsizeneeded` {
         `R_ExecuteSetViewSize();`
     }
@@ -1371,21 +1370,16 @@ func load_game () {
 ;; an error that names it).
 func save_game () {
     `GG_RECOVERY = NULL; GG_TEMPFILE = P_TempSaveGameFile(); GG_SAVEFILE = P_SaveGameFile(savegameslot);`
-    `save_stream = M_fopen(GG_TEMPFILE, "wb");`
-    if `:boolean save_stream == NULL` {
-        `GG_RECOVERY = M_TempFile("recovery.dsg"); save_stream = M_fopen(GG_RECOVERY, "wb");`
-        if `:boolean save_stream == NULL` {
+    `GG_FILE = M_fopen(GG_TEMPFILE, "wb");`
+    if `:boolean GG_FILE == NULL` {
+        `GG_RECOVERY = M_TempFile("recovery.dsg"); GG_FILE = M_fopen(GG_RECOVERY, "wb");`
+        if `:boolean GG_FILE == NULL` {
             `I_Error("Failed to open either '%s' or '%s' to write savegame.", GG_TEMPFILE, GG_RECOVERY);`
         }
     }
-    `savegame_error = false;`
-    `P_WriteSaveGameHeader(savedescription);`
-    `P_ArchivePlayers(); P_ArchiveWorld(); P_ArchiveThinkers(); P_ArchiveSpecials();`
-    `P_WriteSaveGameEOF();`
-    if `:boolean vanilla_savegame_limit && ftell(save_stream) > SAVEGAMESIZE` {
-        `I_Error("Savegame buffer overrun");`
-    }
-    `fclose(save_stream);`
+    val text = saves.text()
+    `fprintf(GG_FILE, ";; %.*s\n%s\n", SAVESTRINGSIZE, savedescription, $text:text);`
+    `fclose(GG_FILE);`
     if `:boolean GG_RECOVERY != NULL` {
         `I_Error("Failed to open savegame file '%s' for writing.\nBut your game has been saved to '%s' for recovery.", GG_TEMPFILE, GG_RECOVERY);`
     }

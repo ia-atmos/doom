@@ -167,6 +167,10 @@ static void mp_block_unlink (mobj_t* mo, int b) {
     else if (b >= 0) blocklinks[b] = mo->bnext;
 }
 
+// The things of a sector, from a function of the program that does not
+// change them: its first, and the next of one (their slots, or -1).
+static int mp_slot (mobj_t* mo) { return mo ? th_find(mo) : -1; }
+
 // The overrun of the intercepts of vanilla Doom (InterceptsOverrun),
 // for the intercept `n` of the list.
 static void mp_overrun (int n, int frac, int isaline, int ref) {
@@ -410,6 +414,26 @@ func block_things (x, y, f) {
         ok
     }
 }
+
+;; f(s) for each thing of the sector `sec`, by its slot.
+func sector_things (sec, f) {
+    var s = `:number.integer mp_slot(sectors[$sec:int].thinglist)`
+    loop {
+        until s == -1
+        f(s)
+        val t = s
+        set s = `:number.integer mp_slot(TG(th_ptr($t:int))->snext)`
+    }
+}
+
+;; The lists, for a save: all empty, then a thing at the head of the one
+;; of its sector, or of the block `b`.
+func empty () {
+    `for (int i = 0; i < numsectors; i++) sectors[i].thinglist = NULL;`
+    `memset(blocklinks, 0, bmapwidth * bmapheight * sizeof(*blocklinks));`
+}
+func sector_link (s)   { `mp_sector_link(TG(th_ptr($s:int)));` }
+func block_link (s, b) { `mp_block_link(TG(th_ptr($s:int)), $b:int);` }
 
 ;; THE TRAVERSALS: the lines and the things that a trace crosses, in the
 ;; order of the trace. The trace is also in `trace` of C, which the
@@ -664,6 +688,10 @@ func c_path_traverse (x1, y1, x2, y2, flags) {
     apart                 = apart,
     toward                = toward,
     angle_to              = angle_to,
+    sector_things         = sector_things,
+    empty                 = empty,
+    sector_link           = sector_link,
+    block_link            = block_link,
     set_position          = set_position,
     unset_position        = unset_position,
 ]

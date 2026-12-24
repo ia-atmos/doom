@@ -5,12 +5,13 @@
 ;; p_mobj.c): each row entered, its action called, and on to the next
 ;; at once while a row has no time; the row :null removes the thing.
 ;; And the removal itself (P_RemoveMobj): an item of deathmatch 2 waits
-;; to come back (the queue of C, which a level empties), the thing leaves
+;; to come back (objs.ITEMS, which a level empties), the thing leaves
 ;; its block and its sector, its sound stops, its thinker goes.
 ;;
 ;; A monster of a kind that the program plays (monsters/body.atm) enters
 ;; its rows here, and runs from the table only a row out of its phases.
 
+import vector
 import "thinkers.atm"
 val objs = import "objs.atm"
 val map = import "map.atm"
@@ -21,15 +22,10 @@ val tb = import "table.atm"
 #include "doomstat.h"
 #include "s_sound.h"
 #define MO(s) ((mobj_t*) th_ptr(s))
-
-// The queue of the items to come back, of p_mobj.c (p_setup.c empties it).
-#define ITEMQUESIZE 128
-extern mapthing_t itemrespawnque[ITEMQUESIZE];
-extern int itemrespawntime[ITEMQUESIZE];
-extern int iquehead, iquetail;
 ```
 
 val T = objs.T
+val ITEMS = objs.ITEMS
 val NULL = tb.at(:null)       ;; the row that removes a thing
 
 ;; Enters the row `st` of the thing `s` (game/info.atm): what the
@@ -81,19 +77,10 @@ func remove (s) {
     val me = T[s]
     if objs.has(s, `:number.integer MF_SPECIAL`) && !objs.has(s, `:number.integer MF_DROPPED`)
         && (me.kind != `:number.integer MT_INV`) && (me.kind != `:number.integer MT_INS`) {
-        `memset(&itemrespawnque[iquehead], 0, sizeof(mapthing_t));`
-        val spot = me.spawnpoint
-        if spot {
-            val x = spot.x
-            val y = spot.y
-            val angle = spot.angle
-            val type_ = spot.type
-            val options = spot.options
-            `{ mapthing_t* q = &itemrespawnque[iquehead]; q->x = $x:int; q->y = $y:int; q->angle = $angle:int; q->type = $type_:int; q->options = $options:int; }`
+        if #ITEMS == 127 {              ;; the queue of C is full: the oldest goes
+            vector.remove(ITEMS, 0)
         }
-        `itemrespawntime[iquehead] = leveltime;`
-        `iquehead = (iquehead + 1) & (ITEMQUESIZE - 1);`
-        `if (iquehead == iquetail) iquetail = (iquetail + 1) & (ITEMQUESIZE - 1);`
+        set ITEMS[+] = [spot = me.spawnpoint, time = `:number.integer leveltime`]
     }
     map.unset_position(me, `:atmos a_ptr(MO($s:int))`)
     `S_StopSound(MO($s:int));`
