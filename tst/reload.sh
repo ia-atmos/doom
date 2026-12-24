@@ -25,7 +25,7 @@ ROOT=$(dirname "$TST")
 BIN=${BIN:-$ROOT/out/doom-tst}
 N=${N:-35}
 [ $# -eq 0 ] && set -- level death
-[ "$1" = all ] && set -- $(cd "$TST" && ls *.args | sed 's/\.args$//' | grep -v '^demo\|^fd-demo')
+[ "$1" = all ] && set -- $(cd "$TST" && ls *.args | sed 's/\.args$//' | grep -v '^demo\|^fd-demo\|^net2\|^fd-net')
 
 # run <binary> <name> <script> <trace>
 run () {

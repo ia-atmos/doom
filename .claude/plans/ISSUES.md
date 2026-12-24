@@ -130,3 +130,4 @@ no decision needed), **done**, **closed** (settled with no change),
 | 129 | A player that died by its own shot (a rocket at a wall) ended the task of its weapon in the middle of the shot: the rest of the explosion was lost | fixed 2026-12-24: the weapon goes down after the action; `tst/fuzz.py play`, tests `play1`, `fd-play1` |
 | 130 | A row set on a monster by its own action (a lost soul that flies and hits something in a step of its chase) waited for the action to end, and C does it at once | fixed 2026-12-24: it goes by the table, and the life of the monster starts again there (`:mo.again`); test `fd-play2` |
 | 131 | In C, a monster went on after a thing that was gone (bug 4 of `doc/bugs.md`), so the two differed | fixed in the copy of C 2026-12-24; test `fd-play3` |
+| 132 | `tst/fuzz.py` for net games, deathmatch and the menus (the author, 2026-12-24) | done 2026-12-24: no difference from C (600 demos of 2 to 4 players, 300 games of one, 500 of the menus) |

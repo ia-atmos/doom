@@ -1,0 +1,30 @@
+# A demo at random of 3 players, cooperative (tst/fuzz.py net script 1 0).
+60 spawn 70 16
+90 spawn 30 68
+120 hurt 0 10
+150 spawn 45 33
+210 spawn 70 32
+240 spawn 77 39
+270 spawn 2 118
+300 wake 2
+360 hurt 2 200
+390 wake 2
+420 spawn 65 50
+450 wake 2
+540 spawn 77 43
+570 spawn 1 107
+600 spawn 64 22
+630 spawn 12 338
+660 spawn 11 364
+750 spawn 70 16
+780 spawn 43 55
+840 spawn 2 154
+870 spawn 65 82
+930 spawn 64 20
+960 spawn 1 387
+1020 spawn 1 345
+1080 spawn 64 96
+1110 spawn 54 76
+1140 spawn 2 406
+1170 spawn 2 249
+1385 quit

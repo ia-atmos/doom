@@ -47,7 +47,7 @@ NAMES=$(ls tst/*.args | sed 's|^tst/||; s|\.args$||')
 for s in "$@"; do
     for n in $NAMES; do
         case $s:$n in
-            reload:demo*|reload:fd-demo*) ;;                                    # a load ends a demo
+            reload:demo*|reload:fd-demo*|reload:net2|reload:fd-net*) ;;        # a load ends a demo
             *) echo "$s $n" ;;
         esac
     done

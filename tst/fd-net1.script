@@ -1,0 +1,21 @@
+# A demo at random of 4 players, deathmatch 2 (tst/fuzz.py net script 1 15).
+60 hurt 0 200
+120 spawn 74 13
+150 spawn 24 285
+180 spawn 20 494
+240 spawn 18 121
+270 spawn 1 436
+300 spawn 80 88
+330 spawn 63 57
+360 spawn 43 15
+390 spawn 48 8
+420 spawn 63 94
+450 spawn 50 99
+480 spawn 81 20
+510 wake 20
+570 spawn 80 78
+660 wake 24
+690 wake 20
+720 spawn 8 344
+750 spawn 73 51
+1008 quit
