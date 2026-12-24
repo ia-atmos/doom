@@ -84,10 +84,13 @@ recorded runs, kept for the eye.
 | `automap` | The automap: its keys, its marks, and the player followed |
 | `deh`, `deh2` | Patches of DeHackEd: the play of a weapon and of a monster; the sounds, the weapons, the cheats |
 | `mouse`, `joy`, `joyanalog` | The mouse, and the stick, digital and analog: moves, buttons, the double click |
+| `joymenu` | The menus by the joystick: a save with a name by itself, the answers to the questions |
 | `cheats` | Every cheat of the keys |
 | `screen` | The sizes of the screen, with a menu, the help, the pause and the automap over them |
 | `frags` | The bar of a deathmatch: its frags, below zero too |
 | `fd-demo1` to `fd-demo3`, `fd-guns`, `fd-magic`, `fd-near`, `fd-vile`, `fd-pain`, `fd-map07`, `fd-brain`, `fd-ssg` | Freedoom (`./wad.sh freedoom2`): its demos, each monster of Doom 2, the arch-vile and its dead, the ends of MAP07 and of MAP30, the super shotgun |
+| `fd-cast` | The cast of Doom 2, with keys that kill |
+| `f1-bunny` | The end of the episode 3 (`./wad.sh freedoom1`) |
 | `fd-tab-guns`, `fd-tab-magic`, `fd-tab-vile`, `fd-tab-brain` | The same monsters by the table of states, by a patch of DeHackEd |
 | `specials1` to `specials4`, `play1`, `fd-play1` to `fd-play3`, `net2`, `fd-net1` | Scripts of `tst/fuzz.py` |
 

@@ -112,7 +112,7 @@ no decision needed), **done**, **closed** (settled with no change),
 | 96 | Constant tables on the call (`<- &[...]`) | done 2026-12-15 |
 | 97 | `goto` with labels: doors and the like as tasks with saved games (possibility) | the author's to decide |
 | 98 | The whole logic in Atmos, frame by frame; a hierarchical save | new goal of the author, 2026-12-16 |
-| 99 | State variables must go: `doc/state.md` | in work |
+| 99 | State variables must go: `doc/state.md` | done 2026-12-24; what remains is there, with why |
 | 100 | The implementation plan of the whole logic | written 2026-12-16 |
 | 116 | Slice 3, the player and its weapons | done 2026-12-17 |
 | 117 | Slice 4, the objects and the monsters | done 2026-12-18 |
@@ -131,3 +131,5 @@ no decision needed), **done**, **closed** (settled with no change),
 | 130 | A row set on a monster by its own action (a lost soul that flies and hits something in a step of its chase) waited for the action to end, and C does it at once | fixed 2026-12-24: it goes by the table, and the life of the monster starts again there (`:mo.again`); test `fd-play2` |
 | 131 | In C, a monster went on after a thing that was gone (bug 4 of `doc/bugs.md`), so the two differed | fixed in the copy of C 2026-12-24; test `fd-play3` |
 | 132 | `tst/fuzz.py` for net games, deathmatch and the menus (the author, 2026-12-24) | done 2026-12-24: no difference from C (600 demos of 2 to 4 players, 300 games of one, 500 of the menus) |
+| 133 | Are the idioms and the state variables right? (the author, 2026-12-24; "faca tudo"): constant tables, names through their modules, sets by `is.in`; the state variables of `doc/state.md`; the globals of a call | done 2026-12-24 |
+| 134 | An `emit` to a task whose own action runs ends it in the middle: counters in `rows.atm` and `weapons.atm` | asked to `atmos` 2026-12-24 |

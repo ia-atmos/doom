@@ -41,6 +41,7 @@ task Ask (text, question, quit) { solo <:m.key || :m.draw> { await Asking(...) }
 task SaveSelect (choice) { par :any { solo :m.key { loop on :m.key { ... } } } with { loop on :m.draw { ... } } }
 ```
 
-Kept as data, with why: the skull's frame (S4), the pending slot of the
-quick save (S2, D11), the fact that an action asked (S1, D12); and the
-flags of C that the engine reads (S5, S6).
+Since 2026-12-24 (S1 to S5 of state.md): an action returns whether it
+asked, and then the menus close; the quick save with no slot is a trail
+that awaits the next save; and each screen says which keys the two buttons
+of the joystick are. `menuactive` stays in C, which reads it (S6).

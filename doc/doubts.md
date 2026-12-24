@@ -101,6 +101,9 @@ Choice: keep C's behavior: the traces are the oracle. Each one is
 rewritten only where the shape of C can be kept exactly (see state.md for
 what was done).
 
+Later (2026-12-24, "faca tudo"): the whole map and the faces are sequences
+now, with the frames of C (`doc/state.md`, S10, S12).
+
 ## D9. The pointer of the intermission blinks by a flag (S16)
 
 What: `WI_POINTER` says whether "you are here" is drawn; it persists from
@@ -112,6 +115,8 @@ Options: (a) keep; (b) a task that draws the pointer while it lives.
 Choice: (a). A task of its own would draw it after the rest of the map
 (the order of the trails), not between the splats and the text, and the
 state that persists between intermissions would remain as data anyway.
+
+Later (2026-12-24): `leaving` is gone; the pointer stays, for this reason.
 
 ## D10. The menu asks the next message to stay by a flag (S8)
 
@@ -137,6 +142,9 @@ Choice: (a). In C the pending slot outlives the menus: closed and opened
 again later, the next save still picks it. A task awaited by QuickSave
 would end with the menus, and the next save would not pick it.
 
+Later (2026-12-24): a trail that outlives the menus awaits the next save, so
+the sentinel is gone.
+
 ## D12. The menus close after an action that asked (S1)
 
 What: `Ask` sets `M.asked`; `Act` reads it after the action, to close the
@@ -149,6 +157,8 @@ Choice: (a). It is a fact about the action (it asked something), read
 once after it, not a phase; and an emit at the task Menus from C's
 reference (`MENUS`, held with no count) is how #113 began.
 
+Later (2026-12-24): the action returns that it asked; no event is needed.
+
 ## D13. The finale of episodes 2 to 4 and of Doom 2 has no test (S13, S14)
 
 What: the cast of Doom 2 (`dying`, `attacking`, ... in `fi.atm`) and the
@@ -156,3 +166,6 @@ bunny of the end (`FI_END`, `pressed`) keep phases in variables.
 
 Choice: keep: the shareware WAD has neither, so no trace checks a
 rewrite; written as sequences they would be untested code.
+
+Later (2026-12-24): Freedoom has both (`./wad.sh freedoom1`, `freedoom2`):
+tests `f1-bunny` and `fd-cast`, and both are sequences.
