@@ -1,0 +1,75 @@
+# The menus by the joystick, whose buttons depend on what is on screen (1:
+# fire, 8: use, 256: the menus): the name of an empty slot by itself, and
+# the old one; yes and no to a question; a notice; and back. The level
+# starts at frame 41.
+50 joy 256 0 0 0   # open
+53 joy 0 0 0 0
+70 joy 256 0 0 0   # closed
+73 joy 0 0 0 0
+90 joy 256 0 0 0
+93 joy 0 0 0 0
+110 press s   # to save
+122 joy 1 0 0 0   # the menu to save
+125 joy 0 0 0 0
+142 joy 1 0 0 0   # an empty slot, with a name
+145 joy 0 0 0 0
+162 shot name.ppm
+164 joy 1 0 0 0   # done
+167 joy 0 0 0 0
+224 joy 256 0 0 0
+227 joy 0 0 0 0
+244 press s
+256 joy 1 0 0 0
+259 joy 0 0 0 0
+276 press down
+288 joy 1 0 0 0
+291 joy 0 0 0 0
+308 joy 8 0 0 0   # not this one
+311 joy 0 0 0 0
+328 joy 1 0 0 0
+331 joy 0 0 0 0
+348 joy 8 0 0 0
+351 joy 0 0 0 0
+368 joy 8 0 0 0   # back
+371 joy 0 0 0 0
+388 joy 8 0 0 0
+391 joy 0 0 0 0
+408 joy 256 0 0 0
+411 joy 0 0 0 0
+428 joy 256 0 0 0
+431 joy 0 0 0 0
+448 press e
+460 press o
+472 joy 1 0 0 0   # options
+475 joy 0 0 0 0
+492 press e   # end the game
+504 joy 1 0 0 0
+507 joy 0 0 0 0
+524 joy 8 0 0 0   # no
+527 joy 0 0 0 0
+544 press f6
+556 press down
+568 press enter   # a slot of the quick save, by the keys
+580 shot quick.ppm
+582 joy 1 0 0 0
+585 joy 0 0 0 0
+642 press f6
+654 joy 8 0 0 0   # no
+657 joy 0 0 0 0
+674 press f6
+686 joy 1 0 0 0   # yes
+689 joy 0 0 0 0
+746 press f9
+758 joy 8 0 0 0
+761 joy 0 0 0 0
+778 press f9
+790 joy 1 0 0 0   # yes
+793 joy 0 0 0 0
+870 press f7
+882 joy 1 0 0 0   # yes: the title
+885 joy 0 0 0 0
+962 press f6
+974 press f2   # a notice
+986 joy 1 0 0 0
+989 joy 0 0 0 0
+1046 quit

@@ -73,13 +73,10 @@ static int m_ch;            // the character typed, or 0
 static event_t* m_ev;
 static boolean m_eat;       // the key was taken
 
-// What the joystick needs to know to make its keys: a question is on
-// screen, a name is being typed, the menu to save is open. The task
-// keeps them.
-static int m_asking = 0;
-static int m_typing = 0;
-static int m_saving = 0;
-static boolean m_joypad_save = false;
+// The two buttons of the joystick in a menu, as keys that no keyboard has:
+// what they do depends on what is on screen (`pad`, below).
+#define M_PAD_FIRE (-2)
+#define M_PAD_USE  (-3)
 
 static const char* gammamsg[5] = {
     GAMMALVL0, GAMMALVL1, GAMMALVL2, GAMMALVL3, GAMMALVL4
@@ -149,26 +146,11 @@ boolean M_Responder (event_t* ev) {
 #define JOY_BUTTON_MAPPED(x) ((x) >= 0)
 #define JOY_BUTTON_PRESSED(x) (JOY_BUTTON_MAPPED(x) && (ev->data1 & (1 << (x))) != 0)
             if (JOY_BUTTON_PRESSED(joybfire)) {
-                if (m_asking) {
-                    key = key_menu_confirm;     // yes, to a question
-                } else if (m_typing) {
-                    key = KEY_ENTER;            // the name is done
-                } else {
-                    if (m_saving) {
-                        m_joypad_save = true;
-                    }
-                    key = key_menu_forward;
-                }
+                key = M_PAD_FIRE;
                 joywait = I_GetTime() + 5;
             }
             if (JOY_BUTTON_PRESSED(joybuse)) {
-                if (m_asking) {
-                    key = key_menu_abort;       // no, to a question
-                } else if (m_typing) {
-                    key = KEY_ESCAPE;
-                } else {
-                    key = key_menu_back;
-                }
+                key = M_PAD_USE;
                 joywait = I_GetTime() + 5;
             }
         }
@@ -353,20 +335,21 @@ func keys () {
 ;; THE STATE OF THE MENUS
 ;;
 ;; `cur` is the menu on screen (or the last one, while they are closed),
-;; `item` the item of the skull; `quick` the slot of the quick save (-1:
-;; none yet, -2: the next save picks it); `saves` the names of the six
-;; slots, nil for an empty one, which is drawn as "empty slot" (the one
-;; whose name is typed draws its cursor: SaveSelect); `epi` the episode of a
-;; new game; `asked`, that a question or a notice was answered.
+;; `item` the item of the skull, `skull` its graphic; `quick` the slot of
+;; the quick save, or nil; `saves` the names of the six slots, nil for an
+;; empty one, which is drawn as "empty slot" (the one whose name is typed
+;; draws its cursor: SaveSelect); `epi` the episode of a new game; `pad`,
+;; that the next empty slot to save gets a name by itself (the joystick
+;; chose it, and has no letters).
 pin M = [
     cur    = nil,
     item   = 0,
-    skull  = 0,
-    quick  = -1,
+    skull  = "M_SKULL1",
+    quick  = nil,
     saves  = ["", "", "", "", "", ""],
     epi    = 0,
     size   = 0,
-    asked  = false,
+    pad    = false,
     opl    = false,
 ]
 
@@ -429,14 +412,23 @@ func m_slots (menu) {
     }
 }
 
+;; The key; the buttons of the joystick are the keys `fire` and `use`.
+func pad (fire, use) {
+    val k = `:number m_key`
+    ifs {
+        k == `:number M_PAD_FIRE` => fire
+        k == `:number M_PAD_USE`  => use
+        else => k
+    }
+}
+
 ;; THE QUESTIONS AND THE NOTICES
 ;;
 ;; A text over everything, until a key answers it: any key for a notice,
 ;; and only yes, no, space, or escape for a question (the others are not
 ;; taken). It takes the keys and the drawing from the menus behind it,
 ;; which see nothing until it ends. The question to quit also takes the
-;; close button of the window, as a yes. It returns the key, and leaves
-;; the menus to close when the one that asked is done (see `Act`).
+;; close button of the window, as a yes. It returns the key.
 task Asking (text, question, quit) {
     par :any {
         loop on :m.draw {
@@ -447,7 +439,7 @@ task Asking (text, question, quit) {
         K.confirm
     } with {
         loop on :m.key {
-            val k = `:number m_key`
+            val k = pad(K.confirm, K.abort)
             until (!question) || is.in(k, &[32, K.escape, K.confirm, K.abort]), k
             `m_eat = false;`
         }
@@ -457,7 +449,6 @@ task Asking (text, question, quit) {
 task Ask (text, question, quit) {
     val last = `:boolean menuactive`
     `menuactive = true;`
-    `m_asking = a_truthy($question);`
     ;; the question to quit takes the close button too; the others leave
     ;; it to the menus, which then ask to quit in their place
     val key = if quit {
@@ -469,9 +460,7 @@ task Ask (text, question, quit) {
             await Asking(text, question, quit)
         }
     }
-    `m_asking = 0;`
     `menuactive = a_truthy($last);`
-    set M.asked = true
     key
 }
 
@@ -581,7 +570,8 @@ func close () {
 ;; THE ACTIONS OF THE ITEMS
 ;;
 ;; A function, or a task when it asks, with the choice (the item, or 0
-;; and 1 for the arrows of a slider).
+;; and 1 for the arrows of a slider). The value of the task is true if it
+;; asked: the menus close then (see `Act`).
 
 func read_saves () {
     loop i in 6 {
@@ -596,9 +586,7 @@ func do_save (slot) {
     val name = M.saves[slot]
     `G_SaveGame((int) a_dbl($slot), (char*) $name:text);`
     close()
-    if M.quick == -2 {          ;; the quick save picks its slot
-        set M.quick = slot
-    }
+    emit @:global :m.saved, slot
 }
 
 func load_select (choice) {
@@ -609,18 +597,24 @@ func load_select (choice) {
 task LoadGame (choice) {
     if `:boolean netgame` {
         await Ask(deh(`:bytes LOADNET`), false, false)
+        true
     } else {
         setup(LOAD)
         read_saves()
+        false
     }
 }
 
 task SaveGame (choice) {
     ifs {
-        !`:boolean usergame` => await Ask(deh(`:bytes SAVEDEAD`), false, false)
+        !`:boolean usergame` => {
+            await Ask(deh(`:bytes SAVEDEAD`), false, false)
+            true
+        }
         `:boolean gamestate == GS_LEVEL` => {
             setup(SAVE)
             read_saves()
+            false
         }
     }
 }
@@ -631,21 +625,20 @@ task SaveGame (choice) {
 task SaveSelect (choice) {
     val old = M.saves[choice]
     if old == nil {
-        set M.saves[choice] = if `:boolean m_joypad_save` {
-            `m_joypad_save = false;`
+        set M.saves[choice] = if M.pad {
+            set M.pad = false
             `:bytes m_default_name()`
         } else {
             ""
         }
     }
-    `m_typing = 1;`
     val x = SAVE.x - 11
     val y = SAVE.y + (choice * LINEHEIGHT) - 4
     `I_StartTextInput(a_dbl($x), a_dbl($y), a_dbl($x) + 8 + 24 * 8 + 8, a_dbl($y) + 16 - 2);`
     par :any {
         solo :m.key {
             loop on :m.key {
-                val k = `:number m_key`
+                val k    = pad(K.enter, K.escape)
                 val name = M.saves[choice]
                 ifs {
                     k == K.backspace => {
@@ -686,19 +679,23 @@ task SaveSelect (choice) {
             }
         }
     }
-    `m_typing = 0;`
     `I_StopTextInput();`
+    false
 }
 
 task QuickSave () {
     ifs {
-        !`:boolean usergame` => sounds.all(:oof)
-        !`:boolean gamestate == GS_LEVEL` => nil
-        M.quick < 0 => {
+        !`:boolean usergame` => {
+            sounds.all(:oof)
+            false
+        }
+        !`:boolean gamestate == GS_LEVEL` => false
+        !M.quick => {
             open()
             read_saves()
             setup(SAVE)
-            set M.quick = -2
+            emit @:global :m.quick
+            false
         }
         else => {
             val text = to.stringf(deh(`:bytes QSPROMPT`), M.saves[M.quick])
@@ -707,6 +704,7 @@ task QuickSave () {
                 do_save(M.quick)
                 sounds.all(:swtchx)
             }
+            true
         }
     }
 }
@@ -714,7 +712,7 @@ task QuickSave () {
 task QuickLoad () {
     ifs {
         `:boolean netgame` => await Ask(deh(`:bytes QLOADNET`), false, false)
-        M.quick < 0        => await Ask(deh(`:bytes QSAVESPOT`), false, false)
+        !M.quick           => await Ask(deh(`:bytes QSAVESPOT`), false, false)
         else => {
             val text = to.stringf(deh(`:bytes QLPROMPT`), M.saves[M.quick])
             val answer = await Ask(text, true, false)
@@ -724,13 +722,16 @@ task QuickLoad () {
             }
         }
     }
+    true
 }
 
 task NewGame (choice) {
     if `:boolean netgame && !demoplayback` {
         await Ask(deh(`:bytes NEWGAME`), false, false)
+        true
     } else {
         setup(if `:boolean gamemode == commercial || gameversion == exe_chex` => SKILL => EPISODE)
+        false
     }
 }
 
@@ -738,9 +739,11 @@ task Episode (choice) {
     if `:boolean gamemode == shareware` && (choice != 0) {
         setup(READ1)
         await Ask(deh(`:bytes SWSTRING`), false, false)
+        true
     } else {
         set M.epi = choice
         setup(SKILL)
+        false
     }
 }
 
@@ -752,17 +755,25 @@ task ChooseSkill (choice) {
             `G_DeferedInitNew(a_dbl($choice), a_dbl($epi) + 1, 1);`
             close()
         }
+        true
     } else {
         val epi = M.epi
         `G_DeferedInitNew((int) a_dbl($choice), a_dbl($epi) + 1, 1);`
         close()
+        false
     }
 }
 
 task EndGame (choice) {
     ifs {
-        !`:boolean usergame` => sounds.all(:oof)
-        `:boolean netgame`   => await Ask(deh(`:bytes NETEND`), false, false)
+        !`:boolean usergame` => {
+            sounds.all(:oof)
+            false
+        }
+        `:boolean netgame` => {
+            await Ask(deh(`:bytes NETEND`), false, false)
+            true
+        }
         else => {
             val answer = await Ask(deh(`:bytes ENDGAME`), true, false)
             if answer == K.confirm {
@@ -770,6 +781,7 @@ task EndGame (choice) {
                 close()
                 `D_StartTitle();`
             }
+            true
         }
     }
 }
@@ -801,6 +813,7 @@ task QuitDOOM (choice) {
         }
         `I_Quit();`
     }
+    true
 }
 
 func change_messages (choice) {
@@ -932,8 +945,7 @@ func versions () {
 ;; answer, as in the original. A question or a notice closes the menus
 ;; when the action is done.
 task Act (f, choice, sfx) {
-    set M.asked = false
-    if f ?? :task {
+    val asked = if f ?? :task {
         pin t = spawn f(choice)
         if sfx {
             sounds.all(sfx)
@@ -944,9 +956,9 @@ task Act (f, choice, sfx) {
         if sfx {
             sounds.all(sfx)
         }
+        false
     }
-    if M.asked {
-        set M.asked = false
+    if asked {
         close()
         sounds.all(:swtchx)
     }
@@ -1041,15 +1053,9 @@ task Closed () {
 ;; THE MENUS, OPEN: the skull moves over the items, an item is chosen or
 ;; slid, the key back goes to the menu before, the key of the menus
 ;; closes them, and a shortcut moves the skull.
-func saving () {
-    val s = M.cur == SAVE
-    `m_saving = a_truthy($s);`
-}
-
 task Open () {
-    saving()
     loop on :m.key {
-        val k    = `:number m_key`
+        val k    = pad(K.forward, K.back)
         val ch   = `:number m_ch`
         val menu = M.cur
         val n    = #menu.items
@@ -1071,6 +1077,9 @@ task Open () {
                 }
             }
             k == K.forward => {
+                if (menu == SAVE) && `:boolean m_key == M_PAD_FIRE` {
+                    set M.pad = true
+                }
                 if it.act && (it.kind != 0) {
                     set menu.last = M.item
                     if it.kind == 2 {
@@ -1108,10 +1117,8 @@ task Open () {
             }
             else => `m_eat = false;`
         }
-        saving()
         until !`:boolean menuactive`
     }
-    `m_saving = 0;`
 }
 
 ;; THE MENUS: closed, then open, until they close, again. The close
@@ -1131,8 +1138,18 @@ task Menus () {
             ;; the skull blinks, the first time after 10 tics, then every 8
             await :m.tic -> drop(9)
             loop {
-                set M.skull = 1 - M.skull
+                set M.skull = "M_SKULL2"
                 await :m.tic -> drop(7)
+                set M.skull = "M_SKULL1"
+                await :m.tic -> drop(7)
+            }
+        } with {
+            ;; a quick save with no slot: the next save, whenever it comes,
+            ;; picks it
+            loop {
+                await :m.quick
+                val _, slot = await :m.saved
+                set M.quick = slot
             }
         } with {
             loop on :m.draw {
@@ -1150,8 +1167,7 @@ task Menus () {
                             patch.draw(menu.x, menu.y + (LINEHEIGHT * i), name)
                         }
                     }
-                    patch.draw(menu.x + SKULLXOFF, (menu.y - 5) + (M.item * LINEHEIGHT),
-                               if M.skull == 1 => "M_SKULL2" => "M_SKULL1")
+                    patch.draw(menu.x + SKULLXOFF, (menu.y - 5) + (M.item * LINEHEIGHT), M.skull)
                 }
             }
         } with {
