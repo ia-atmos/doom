@@ -132,4 +132,4 @@ no decision needed), **done**, **closed** (settled with no change),
 | 131 | In C, a monster went on after a thing that was gone (bug 4 of `doc/bugs.md`), so the two differed | fixed in the copy of C 2026-12-24; test `fd-play3` |
 | 132 | `tst/fuzz.py` for net games, deathmatch and the menus (the author, 2026-12-24) | done 2026-12-24: no difference from C (600 demos of 2 to 4 players, 300 games of one, 500 of the menus) |
 | 133 | Are the idioms and the state variables right? (the author, 2026-12-24; "faca tudo"): constant tables, names through their modules, sets by `is.in`; the state variables of `doc/state.md`; the globals of a call | done 2026-12-24 |
-| 134 | An `emit` to a task whose own action runs ends it in the middle: counters in `rows.atm` and `weapons.atm` | asked to `atmos` 2026-12-24 |
+| 134 | An `emit` to a task whose own action runs ends it in the middle: counters in `rows.atm` and `weapons.atm` | done 2026-12-25: the author's idiom `effect-task`, each action a task of its own |

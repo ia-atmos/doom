@@ -88,30 +88,21 @@ func enter (p, k, st) {
     }
 }
 
-;; The action `a` on the sprite `k` of `p`. A shot may kill who fires it (a
-;; rocket at a wall): the weapon goes down after the action, which would
-;; end in the middle if its task ended then.
-pin GUNS  = []                          ;; player -> the task of its weapon (Gun)
-pin RUNS  = []                          ;; player -> how many of its actions run
-pin LATER = []                          ;; player -> the start that waits for them
-func run (p, k, a) {
-    set RUNS[p] = (RUNS[p] || 0) + 1
+;; The action `a` on the sprite `k` of `p`: a task of its own, not of the
+;; weapon. A shot may kill who fires it (a rocket at a wall): the weapon goes
+;; down at once, which ends what it was doing, and the action goes on.
+pin GUNS    = []                        ;; player -> the task of its weapon (Gun)
+pin actions = tasks()
+task Action (p, k, a) {
     ACTIONS[a](p, k)
-    set RUNS[p] -= 1
-    val e = LATER[p]
-    if e && (RUNS[p] == 0) {
-        set LATER[p] = nil
-        emit @(GUNS[p]) e
-    }
+}
+func run (p, k, a) {
+    spawn @actions Action(p, k, a)
 }
 
 ;; The weapon of `p` starts again: :gun.start [at, aat, row] (Gun, below).
 func restart (p, e) {
-    if (RUNS[p] || 0) > 0 {
-        set LATER[p] = e
-    } else {
-        emit @(GUNS[p]) e
-    }
+    emit @(GUNS[p]) e
 }
 
 ;; P_SetPsprite: the sprite `k` of `p` goes to the row `st`, and on

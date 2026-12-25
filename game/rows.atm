@@ -77,25 +77,22 @@ pin PLAYED = []
 ;; The event `e` to the task of the monster `s`.
 func tell (s, e) { `{ a_inc($e); th_emit_v($s:int, $e); }` }
 
-;; How many actions of each monster run (one may hurt another monster, whose
-;; own may hurt the first), and if one of them set a row on it.
-pin ACTING = []
-pin MOVED  = []
+;; The monsters whose own action runs. An action is a task of its own, not of
+;; the monster: what it does may end the life of the monster as it was (its
+;; shot hits a barrel that hurts it), and the action goes on.
+pin RUNS    = []
+pin actions = tasks()
+task Action (s, f) {
+    val before = RUNS[s]        ;; one may be inside another
+    set RUNS[s] = true
+    set pub.result = f(s)
+    set RUNS[s] = before
+}
 
-;; Calls the action `f` of the monster `s`: its result. If a row was set on
-;; it while it ran, its life goes on from the row that is on.
+;; Calls the action `f` of the monster `s`: its result.
 func act (s, f) {
-    val me = objs.T[s]
-    set ACTING[s] = (ACTING[s] || 0) + 1
-    val r = f(s)
-    set ACTING[s] -= 1
-    if MOVED[s] && (ACTING[s] == 0) {
-        set MOVED[s] = nil
-        if me.slot != nil {
-            tell(s, :mo.again)
-        }
-    }
-    r
+    val t = spawn @actions Action(s, f)
+    t.result
 }
 
 ;; The row `st` that something sets on the monster `s`, as the event of its
@@ -117,17 +114,23 @@ func event (s, st) {
 
 ;; P_SetMobjState: the thing `s` shows the row `st`: false if it went. A
 ;; monster that the program plays gets the event; the others step through
-;; the table, and so does a monster whose own action runs (its shot hits a
-;; barrel that hurts it), at once: its task cannot end in the middle of it.
+;; the table. So does a monster whose own action runs, at once, as in C, and
+;; then its life goes on from the row that is on.
 func show (s, st) {
-    if PLAYED[s] {
-        if (ACTING[s] || 0) == 0 {
-            tell(s, event(s, st))
-            return true
+    ifs {
+        !PLAYED[s] => table(s, st)
+        RUNS[s] => {
+            val alive = table(s, st)
+            if alive {
+                tell(s, :mo.again)
+            }
+            alive
         }
-        set MOVED[s] = true
+        else => {
+            tell(s, event(s, st))
+            true
+        }
     }
-    table(s, st)
 }
 
 ;; P_ExplodeMissile: the missile `s` stops, and dies (a few tics sooner,

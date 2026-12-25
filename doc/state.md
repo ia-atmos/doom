@@ -48,13 +48,12 @@ last one that moved: a bug of the original that demos need.
 another leaves its numbers to the one outside, and an overrun of the
 original writes over them (`spechit_overrun`): they are shared on purpose.
 
-**Bookkeeping of actions that run** (`rows.atm`: `PLAYED`, `ACTING`,
-`MOVED`; `weapons.atm`: `RUNS`, `LATER`). A monster (or a weapon) hit by its
-own shot would get an event that ends its task in the middle of the action,
-and the rest of the action would be lost (#129, #130). The event waits
-for the action to end. This is ours, not of the original; it would go with
-an `emit` that the language delivers when the reaction of the task ends
-(asked to `atmos`, 2026-12-24).
+**Who runs, and who plays** (`rows.atm`: `RUNS`, `PLAYED`). A row set on a
+monster during its own action goes by the table at once, as in C, so the
+action marks the monster while it runs. The counters of this and of the
+weapons (`MOVED`, `LATER`) went on 2026-12-25: an action is a task of its
+own, outside the one that causes it (the idiom `effect-task`), and what it
+does to that one no longer ends it.
 
 **What the engine reads or keeps, in C.** `menuactive` (S6: the pause, the
 border; the menus only set it), `automapactive`, `gameaction`, `hu_altdown` (S9); the answers of the
