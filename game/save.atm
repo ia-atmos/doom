@@ -247,7 +247,7 @@ func load (s) {
         set world.S[i].heard = by(t.heard)
         set world.S[i].mover = specials[t.mover]  ;; a donut may have moved it from another
         loop k in #t.things {
-            map.sector_link(slots[t.things[#t.things - 1 - k]])
+            map.sector_link(slots[t.things[#t.things - 1 - k]], i)
         }
     }
     loop b, things in iter.kv(s.blocks) {

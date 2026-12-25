@@ -3,7 +3,8 @@
 # load at once) every N frames, and compares its trace.
 #
 #     tst/reload.sh [<name>...]     default: level death; N=35
-#     N=10 tst/reload.sh level
+#     N=10 tst/reload.sh level      (tst/<name>.every: the N of a test, if
+#                                   it needs its own)
 #     REF=c tst/reload.sh           compares with the same reloads on C
 #     LIMIT=600 tst/reload.sh       the most seconds of a run (900)
 #     tst/reload.sh all             every test but the demos (a load
@@ -23,7 +24,7 @@
 TST=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(dirname "$TST")
 BIN=${BIN:-$ROOT/out/doom-tst}
-N=${N:-35}
+EVERY=$N
 [ $# -eq 0 ] && set -- level death
 [ "$1" = all ] && set -- $(cd "$TST" && ls *.args | sed 's/\.args$//' | grep -v '^demo\|^fd-demo\|^net2\|^fd-net')
 
@@ -46,6 +47,7 @@ run () {
 
 FAIL=0
 for name in "$@"; do
+    N=${EVERY:-$(cat "$TST/$name.every" 2>/dev/null || echo 35)}
     DIR=$(mktemp -d)
     LAST=$(wc -l < "$TST/$name.trace")
     { cat "$TST/$name.script"; seq "$N" "$N" "$LAST" | sed 's/$/ reload/'; } \

@@ -63,6 +63,18 @@ static void mp_sector_link (mobj_t* mo) {
     sec->thinglist = mo;
 }
 
+// For a save: the thing in the list of the sector `sec`, which may not be the
+// one of its place (a missile that explodes as it is born has moved half a
+// step in no list).
+static void mp_sector_put (mobj_t* mo, int sec) {
+    for (int i = 0; i < numsubsectors && mo->subsector->sector != &sectors[sec]; i++) {
+        if (subsectors[i].sector == &sectors[sec]) {
+            mo->subsector = &subsectors[i];
+        }
+    }
+    mp_sector_link(mo);
+}
+
 static void mp_sector_unlink (mobj_t* mo) {
     if (mo->snext) mo->snext->sprev = mo->sprev;
     if (mo->sprev) mo->sprev->snext = mo->snext;
@@ -342,7 +354,7 @@ func empty () {
     `for (int i = 0; i < numsectors; i++) sectors[i].thinglist = NULL;`
     `memset(blocklinks, 0, bmapwidth * bmapheight * sizeof(*blocklinks));`
 }
-func sector_link (s)   { `mp_sector_link(TG(th_ptr($s:int)));` }
+func sector_link (s, sec) { `mp_sector_put(TG(th_ptr($s:int)), $sec:int);` }
 func block_link (s, b) { `mp_block_link(TG(th_ptr($s:int)), $b:int);` }
 
 ;; THE TRAVERSALS: the lines and the things that a trace crosses, in the

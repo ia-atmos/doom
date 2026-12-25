@@ -92,7 +92,7 @@ recorded runs, kept for the eye.
 | `fd-cast` | The cast of Doom 2, with keys that kill |
 | `f1-bunny` | The end of the episode 3 (`./wad.sh freedoom1`) |
 | `fd-tab-guns`, `fd-tab-magic`, `fd-tab-vile`, `fd-tab-brain` | The same monsters by the table of states, by a patch of DeHackEd |
-| `specials1` to `specials4`, `play1`, `fd-play1` to `fd-play3`, `net2`, `fd-net1` | Scripts of `tst/fuzz.py` |
+| `specials1` to `specials4`, `play1`, `fd-play1` to `fd-play4`, `net2`, `fd-net1` | Scripts of `tst/fuzz.py` |
 
 `tst/` has some more, each with a comment at the top of its script.
 `tst/all.sh` builds and runs every suite in parallel: the program, the

@@ -1,0 +1,53 @@
+# Of tst/fuzz.py (play, seed 30731, run 36): a missile explodes as it is born,
+# half a step out of the sector that lists it; a load in the middle of it
+# (the suite of the reloads) must keep it there.
+50 press i
+51 press d
+52 press k
+53 press f
+54 press a
+63 down ctrl
+78 down up
+93 spawn 20 93
+103 down alt
+106 spawn 2 183
+109 up up
+112 wake 2
+127 up ctrl
+130 down shift
+133 spawn 55 110
+136 down up
+139 spawn 5 195
+140 down down
+150 press space
+151 press 2
+166 press 3
+169 spawn 5 78
+184 hurt 5 200
+199 press 4
+209 down left
+219 spawn 12 197
+222 wake 5
+227 press 4
+228 spawn 18 344
+243 spawn 23 167
+253 press 6
+258 press space
+261 up up
+262 down ctrl
+263 wake 23
+273 down right
+278 press space
+293 spawn 55 155
+308 up shift
+309 up down
+314 spawn 19 127
+315 press 4
+318 press space
+333 wake 12
+336 hurt 18 10000
+346 spawn 20 170
+349 spawn 14 103
+364 wake 20
+369 down up
+370 quit
