@@ -44,4 +44,8 @@ task SaveSelect (choice) { par :any { solo :m.key { loop on :m.key { ... } } } w
 Since 2026-12-24 (S1 to S5 of state.md): an action returns whether it
 asked, and then the menus close; the quick save with no slot is a trail
 that awaits the next save; and each screen says which keys the two buttons
-of the joystick are. `menuactive` stays in C, which reads it (S6).
+of the joystick are.
+
+Since 2026-12-25 (S6): the value of an action says if the menus open or
+close; the task `Open` draws the menu and sets `menuactive` while it
+lives (and `Ask`, while it asks), only for the engine to read.

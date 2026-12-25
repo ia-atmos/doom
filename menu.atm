@@ -447,8 +447,8 @@ task Asking (text, question, quit) {
 }
 
 task Ask (text, question, quit) {
-    val last = `:boolean menuactive`
-    `menuactive = true;`
+    `menuactive = true;`        ;; over the game or the menus, which close after it
+    defer { `menuactive = false;` }
     ;; the question to quit takes the close button too; the others leave
     ;; it to the menus, which then ask to quit in their place
     val key = if quit {
@@ -460,7 +460,6 @@ task Ask (text, question, quit) {
             await Asking(text, question, quit)
         }
     }
-    `menuactive = a_truthy($last);`
     key
 }
 
@@ -556,22 +555,12 @@ func setup (menu) {
     set M.item = menu.last
 }
 
-func open () {
-    if !`:boolean menuactive` {
-        `menuactive = true;`
-        setup(MAIN)
-    }
-}
-
-func close () {
-    `menuactive = false;`
-}
-
 ;; THE ACTIONS OF THE ITEMS
 ;;
 ;; A function, or a task when it asks, with the choice (the item, or 0
-;; and 1 for the arrows of a slider). The value of the task is true if it
-;; asked: the menus close then (see `Act`).
+;; and 1 for the arrows of a slider). Its value says what the menus do
+;; next: `:asked`, they close, with a sound, after a question or a notice;
+;; `:close`, they close; `:open`, they open; any other, they stay.
 
 func read_saves () {
     loop i in 6 {
@@ -585,19 +574,18 @@ func read_saves () {
 func do_save (slot) {
     val name = M.saves[slot]
     `G_SaveGame((int) a_dbl($slot), (char*) $name:text);`
-    close()
     emit @:global :m.saved, slot
 }
 
 func load_select (choice) {
     `G_LoadGame(P_SaveGameFile((int) a_dbl($choice)));`
-    close()
+    :close
 }
 
 task LoadGame (choice) {
     if `:boolean netgame` {
         await Ask(deh(`:bytes LOADNET`), false, false)
-        true
+        :asked
     } else {
         setup(LOAD)
         read_saves()
@@ -609,7 +597,7 @@ task SaveGame (choice) {
     ifs {
         !`:boolean usergame` => {
             await Ask(deh(`:bytes SAVEDEAD`), false, false)
-            true
+            :asked
         }
         `:boolean gamestate == GS_LEVEL` => {
             setup(SAVE)
@@ -635,7 +623,7 @@ task SaveSelect (choice) {
     val x = SAVE.x - 11
     val y = SAVE.y + (choice * LINEHEIGHT) - 4
     `I_StartTextInput(a_dbl($x), a_dbl($y), a_dbl($x) + 8 + 24 * 8 + 8, a_dbl($y) + 16 - 2);`
-    par :any {
+    val next = par :any {
         solo :m.key {
             loop on :m.key {
                 val k    = pad(K.enter, K.escape)
@@ -655,6 +643,7 @@ task SaveSelect (choice) {
                     k == K.enter => {
                         if #name > 0 {
                             do_save(choice)
+                            break(:close)
                         }
                         break
                     }
@@ -673,14 +662,11 @@ task SaveSelect (choice) {
     } with {
         ;; the cursor, at the end of the name, while it is typed
         loop on :m.draw {
-            if `:boolean menuactive` && (M.cur == SAVE) {
-                val cy = M.cur.y + (LINEHEIGHT * choice)
-                m_text(M.cur.x + patch.font_width(M.saves[choice]), cy, "_")
-            }
+            m_text(SAVE.x + patch.font_width(M.saves[choice]), SAVE.y + (LINEHEIGHT * choice), "_")
         }
     }
     `I_StopTextInput();`
-    false
+    next
 }
 
 task QuickSave () {
@@ -691,11 +677,10 @@ task QuickSave () {
         }
         !`:boolean gamestate == GS_LEVEL` => false
         !M.quick => {
-            open()
             read_saves()
             setup(SAVE)
             emit @:global :m.quick
-            false
+            :open
         }
         else => {
             val text = to.stringf(deh(`:bytes QSPROMPT`), M.saves[M.quick])
@@ -704,7 +689,7 @@ task QuickSave () {
                 do_save(M.quick)
                 sounds.all(:swtchx)
             }
-            true
+            :asked
         }
     }
 }
@@ -722,13 +707,13 @@ task QuickLoad () {
             }
         }
     }
-    true
+    :asked
 }
 
 task NewGame (choice) {
     if `:boolean netgame && !demoplayback` {
         await Ask(deh(`:bytes NEWGAME`), false, false)
-        true
+        :asked
     } else {
         setup(if `:boolean gamemode == commercial || gameversion == exe_chex` => SKILL => EPISODE)
         false
@@ -739,7 +724,7 @@ task Episode (choice) {
     if `:boolean gamemode == shareware` && (choice != 0) {
         setup(READ1)
         await Ask(deh(`:bytes SWSTRING`), false, false)
-        true
+        :asked
     } else {
         set M.epi = choice
         setup(SKILL)
@@ -753,14 +738,12 @@ task ChooseSkill (choice) {
         if answer == K.confirm {
             val epi = M.epi
             `G_DeferedInitNew(a_dbl($choice), a_dbl($epi) + 1, 1);`
-            close()
         }
-        true
+        :asked
     } else {
         val epi = M.epi
         `G_DeferedInitNew((int) a_dbl($choice), a_dbl($epi) + 1, 1);`
-        close()
-        false
+        :close
     }
 }
 
@@ -772,16 +755,15 @@ task EndGame (choice) {
         }
         `:boolean netgame` => {
             await Ask(deh(`:bytes NETEND`), false, false)
-            true
+            :asked
         }
         else => {
             val answer = await Ask(deh(`:bytes ENDGAME`), true, false)
             if answer == K.confirm {
                 set M.cur.last = M.item
-                close()
                 `D_StartTitle();`
             }
-            true
+            :asked
         }
     }
 }
@@ -813,7 +795,7 @@ task QuitDOOM (choice) {
         }
         `I_Quit();`
     }
-    true
+    :asked
 }
 
 func change_messages (choice) {
@@ -940,28 +922,27 @@ func versions () {
     }
 }
 
-;; Does an action: a task is awaited, and a function called. The sound
-;; of the key comes after the action starts, before it waits for an
-;; answer, as in the original. A question or a notice closes the menus
-;; when the action is done.
+;; Does an action: a task is awaited, and a function called; its value.
+;; The sound of the key comes after the action starts, before it waits for
+;; an answer, as in the original.
 task Act (f, choice, sfx) {
-    val asked = if f ?? :task {
+    val next = if f ?? :task {
         pin t = spawn f(choice)
         if sfx {
             sounds.all(sfx)
         }
         await t
     } else {
-        f(choice)
+        val v = f(choice)
         if sfx {
             sounds.all(sfx)
         }
-        false
+        v
     }
-    if asked {
-        close()
+    if next == :asked {
         sounds.all(:swtchx)
     }
+    next
 }
 
 ;; The screenshot, with the menus open or closed.
@@ -975,7 +956,8 @@ task Closed () {
     loop {
         val e = await <:m.key || :m.open>
         if e == :m.open {
-            open()
+            setup(MAIN)
+            break
         } else {
             val k = `:number m_key`
             ifs {
@@ -989,26 +971,28 @@ task Closed () {
                     }
                 }
                 k == K.help => {
-                    open()
                     set M.cur  = if `:boolean gameversion >= exe_ultimate` => READ2 => READ1
                     set M.item = 0
                     sounds.all(:swtchn)
+                    break
                 }
                 k == K.save => {
-                    open()
+                    setup(MAIN)
                     sounds.all(:swtchn)
-                    await Act(SaveGame, 0, nil)
+                    val next = await Act(SaveGame, 0, nil)
+                    until next != :asked
                 }
                 k == K.load => {
-                    open()
+                    setup(MAIN)
                     sounds.all(:swtchn)
-                    await Act(LoadGame, 0, nil)
+                    val next = await Act(LoadGame, 0, nil)
+                    until next != :asked
                 }
                 k == K.volume => {
-                    open()
                     set M.cur  = SOUND
                     set M.item = 0
                     sounds.all(:swtchn)
+                    break
                 }
                 k == K.detail => {
                     change_detail(0)
@@ -1016,7 +1000,8 @@ task Closed () {
                 }
                 k == K.qsave => {
                     sounds.all(:swtchn)
-                    await Act(QuickSave, 0, nil)
+                    val next = await Act(QuickSave, 0, nil)
+                    until next == :open
                 }
                 k == K.endgame => {
                     sounds.all(:swtchn)
@@ -1040,20 +1025,41 @@ task Closed () {
                     `I_SetPalette (W_CacheLumpName (DEH_String("PLAYPAL"),PU_CACHE));`
                 }
                 k == K.activate => {
-                    open()
+                    setup(MAIN)
                     sounds.all(:swtchn)
+                    break
                 }
                 else => `m_eat = false;`
             }
         }
-        until `:boolean menuactive`
     }
 }
 
 ;; THE MENUS, OPEN: the skull moves over the items, an item is chosen or
 ;; slid, the key back goes to the menu before, the key of the menus
 ;; closes them, and a shortcut moves the skull.
+func closes (next) { is.in(next, &[:asked, :close]) }
+
+func draw_menu () {
+    val menu = M.cur
+    menu.draw()
+    loop i, it in menu.items {
+        val name = it.name
+        if (#name > 0) && `:boolean W_CheckNumForName(DEH_String($name:text)) > 0` {
+            patch.draw(menu.x, menu.y + (LINEHEIGHT * i), name)
+        }
+    }
+    patch.draw(menu.x + SKULLXOFF, (menu.y - 5) + (M.item * LINEHEIGHT), M.skull)
+}
+
 task Open () {
+    `menuactive = true;`
+    defer { `menuactive = false;` }
+    spawn {
+        loop on :m.draw {
+            draw_menu()
+        }
+    }
     loop on :m.key {
         val k    = pad(K.forward, K.back)
         val ch   = `:number m_ch`
@@ -1073,7 +1079,8 @@ task Open () {
             is.in(k, &[K.left, K.right]) => {
                 if it.act && (it.kind == 2) {
                     sounds.all(:stnmov)
-                    await Act(it.act, if k == K.right => 1 => 0, nil)
+                    val next = await Act(it.act, if k == K.right => 1 => 0, nil)
+                    until closes(next)
                 }
             }
             k == K.forward => {
@@ -1082,17 +1089,18 @@ task Open () {
                 }
                 if it.act && (it.kind != 0) {
                     set menu.last = M.item
-                    if it.kind == 2 {
+                    val next = if it.kind == 2 {
                         await Act(it.act, 1, :stnmov)       ;; as the right arrow
                     } else {
                         await Act(it.act, M.item, :pistol)
                     }
+                    until closes(next)
                 }
             }
             k == K.activate => {
                 set menu.last = M.item
-                close()
                 sounds.all(:swtchx)
+                break
             }
             k == K.back => {
                 set menu.last = M.item
@@ -1117,7 +1125,6 @@ task Open () {
             }
             else => `m_eat = false;`
         }
-        until !`:boolean menuactive`
     }
 }
 
@@ -1158,17 +1165,6 @@ task Menus () {
                         m_text(0, i * 8, line)
                     }
                 }
-                if `:boolean menuactive` {
-                    val menu = M.cur
-                    menu.draw()
-                    loop i, it in menu.items {
-                        val name = it.name
-                        if (#name > 0) && `:boolean W_CheckNumForName(DEH_String($name:text)) > 0` {
-                            patch.draw(menu.x, menu.y + (LINEHEIGHT * i), name)
-                        }
-                    }
-                    patch.draw(menu.x + SKULLXOFF, (menu.y - 5) + (M.item * LINEHEIGHT), M.skull)
-                }
             }
         } with {
             loop {
@@ -1180,7 +1176,6 @@ task Menus () {
                 }
                 sounds.all(:swtchn)
                 await Act(QuitDOOM, 0, nil)
-                close()
             }
         }
     }

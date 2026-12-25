@@ -19,6 +19,7 @@ the author's "faca tudo". The skeletons are in `doc/*-labels.md`.
 | S3 | `menu.atm` | `M.typing` | the task that types draws its cursor (2026-12-19) |
 | S4 | `menu.atm` | `M.skull`, 0 or 1 | the graphic itself, which a trail changes |
 | S5 | `menu.atm` | `m_asking`, `m_typing`, `m_saving` (C) | the joystick sends its two buttons, and each screen says which keys they are (`pad`) |
+| S6 | `menu.atm` | `menuactive`, read by the menus | the task `Open` lives while the menus are open, and draws them; the value of an action ends it. It sets the variable for the engine only (2026-12-25) |
 | S7 | `hu.atm` | `H.fixed` | the label `::fixed::` (2026-12-19) |
 | S10 | `am.atm` | `A.big` | the task `Size`: the whole map, then back. It outlives a map that the engine closes, as in C |
 | S11 | `am.atm` | the zoom, or `nil` | the factor of each tic (1: none), with the speed of the pan: data |
@@ -56,7 +57,7 @@ an `emit` that the language delivers when the reaction of the task ends
 (asked to `atmos`, 2026-12-24).
 
 **What the engine reads or keeps, in C.** `menuactive` (S6: the pause, the
-border), `automapactive`, `gameaction`, `hu_altdown` (S9); the answers of the
+border; the menus only set it), `automapactive`, `gameaction`, `hu_altdown` (S9); the answers of the
 responders `m_eat`, `hu_eat`, `am_eat` (G1); whether a task exists to get an
 event, `*_ON` (G2).
 
