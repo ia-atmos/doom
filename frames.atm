@@ -9,21 +9,17 @@ val wipe   = import "wipe.atm"
 val screen = import "display.atm"
 val sounds = import "game/sound.atm"
 
-task Frames () {
-    loop on :frame {              ;; idiom-ok step-on-clock: the frame itself
-        `I_StartFrame();`
-        `TryRunTics(); st = a_chk_aborted(DOOM_ST);`
-        sounds.update()
-        if `:boolean screenvisible && !nodrawers` {
-            val changed = screen.display()
-            `st = a_chk_aborted(DOOM_ST);`
-            if changed {
-                await wipe.Wipe()
-            } else {
-                `I_FinishUpdate();`
-            }
+loop on :frame {              ;; idiom-ok step-on-clock: the frame itself
+    `I_StartFrame();`
+    `TryRunTics(); st = a_chk_aborted(DOOM_ST);`
+    sounds.update()
+    if `:boolean screenvisible && !nodrawers` {
+        val changed = screen.display()
+        `st = a_chk_aborted(DOOM_ST);`
+        if changed {
+            await wipe.Wipe()
+        } else {
+            `I_FinishUpdate();`
         }
     }
 }
-
-[Frames=Frames]

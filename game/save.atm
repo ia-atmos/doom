@@ -180,9 +180,6 @@ func thing (t) {
     val r = copy(t)
     set r.target = nil
     set r.tracer = nil
-    ;; half a turn, the least integer, comes back from data.load as a float
-    val a = t.angle
-    set r.angle = `:number.integer (int32_t) (int64_t) a_dbl($a)`
     objs.make(r)
 }
 

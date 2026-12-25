@@ -2,6 +2,6 @@
 ;; See doom.atm.
 
 import "doom.atm"
-val frames = import "frames.atm"
+val Frames = import task "frames.atm"
 
-await frames.Frames()
+await Frames()

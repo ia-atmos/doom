@@ -354,3 +354,9 @@ Instructions of the demo 3 with no drawing (callgrind):
 | records of the call in the place of globals (collision, traces, sight) | 15,222 |
 
 In all, +16%: +6% of the names, +8% of the records.
+
+With each action as a task (`effect-task`, 2026-12-25): 15,281 M. With
+the compiler 3073b25d, which reads the names of a module and the fields of a
+table with no search: 11,174 M (-27%), and the best time of 5 runs goes from
+1,647 to 1,217 ms (-26%). It is less than before the idioms (13,133 M, with
+the old compiler).
